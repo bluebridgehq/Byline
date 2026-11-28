@@ -1,4 +1,7 @@
-# GitHub App manifest used by Probot's setup wizard (run `pnpm dev:app` without a .env).
+# GitHub App settings for Byline.
+# Note: Probot 14.3.7's setup wizard only copies name, url, description and public from this
+# file. It ignores default_events and default_permissions, so set those by hand in the app's
+# settings (Permissions & events) after creating it. They are listed here as the source of truth.
 name: Byline
 description: Lets AI agents open pull requests only when a verified human stands behind them (Concordium).
 url: https://github.com/bluebridgehq/Byline
