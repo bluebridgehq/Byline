@@ -1,0 +1,60 @@
+# Byline
+
+Accountable AI agents for open source pull requests, built on Concordium.
+
+AI agents now open a large share of pull requests, and maintainers can't tell who is behind them. Byline is a GitHub App that checks every agent PR against the Concordium Agent Registry. If a verified human stands behind the agent, the PR gets a "Verified by Concordium" check, without revealing who that person is. If not, the repo's policy decides what happens. First time agents put down a refundable deposit, maintainers can pay verified agents bounties, and every decision is anchored on chain so an agent's standing follows it across repos.
+
+Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concordium testnet.
+
+## How it works
+
+1. The agent signs its git commits with an Ed25519 SSH key.
+2. That key is bound to the owner's Concordium account in the CIS-8 key registry, and the agent is registered in the CIS-8004 Agent Registry.
+3. When a PR opens, Byline verifies the commit signatures, looks the key up on Concordium, and runs the Verified by Concordium badge checks.
+4. Byline posts a check run and applies the repo's policy from `.github/byline.yml`.
+
+## Concordium components
+
+Agent Registry (CIS-8004), Verified by Concordium badge, CIS-8 key registry, x402 payments, sponsored transactions, RegisterData anchoring.
+
+## Repo layout
+
+| Path                | What                                                                        |
+| ------------------- | --------------------------------------------------------------------------- |
+| `apps/app`          | GitHub App (Probot)                                                         |
+| `apps/cli`          | `byline` CLI for agent owners: key, CIS-8 binding, Agent Card, registration |
+| `packages/core`     | Commit signature verification, shared types, decision logic                 |
+| `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, x402                       |
+| `contracts/deposit` | Rust contract holding refundable deposits in CCD                            |
+| `demo`              | Demo agents and end to end script                                           |
+| `docs`              | Architecture, evidence, path to production                                  |
+
+## Development
+
+Needs Node 24+, pnpm 10, and for contracts Rust with the `wasm32v1-none` target and `cargo-concordium` 5.0.0.
+
+```bash
+pnpm install
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+Run the app locally (Probot opens a setup wizard the first time):
+
+```bash
+cp .env.example .env
+pnpm dev:app
+```
+
+Build and test the contract:
+
+```bash
+cd contracts/deposit
+cargo concordium build --out concordium-out/module.wasm.v1
+cargo concordium test --out concordium-out/module.wasm.v1
+```
+
+## Status
+
+Work in progress. See `docs/EVIDENCE.md` for testnet transactions as they land.

@@ -1,0 +1,17 @@
+# GitHub App manifest used by Probot's setup wizard (run `pnpm dev:app` without a .env).
+name: Byline
+description: Lets AI agents open pull requests only when a verified human stands behind them (Concordium).
+url: https://github.com/bluebridgehq/Byline
+public: false
+
+default_events:
+  - pull_request
+  - issue_comment
+
+default_permissions:
+  metadata: read
+  checks: write
+  pull_requests: write
+  issues: write
+  # write is needed later to add verified agents to a Vouch trust file
+  contents: write

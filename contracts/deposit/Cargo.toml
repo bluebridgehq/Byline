@@ -1,0 +1,22 @@
+[package]
+name = "byline_deposit"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Byline refundable PR deposits in CCD, released or forfeited by a signed Byline verdict (Concordium testnet)"
+
+[features]
+default = []
+
+[dependencies]
+concordium-std = { version = "=11.0.0" }
+
+[dev-dependencies]
+concordium-smart-contract-testing = "=5.0.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
