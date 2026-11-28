@@ -1,0 +1,50 @@
+// Shared contract between the GitHub side (apps/app) and the Concordium side (packages/chain).
+// Change it only when both sides agree.
+
+export type AgentIdentity = {
+  /** 32 byte Ed25519 key from the commit signature, hex. */
+  pubKeyHex: string;
+  /** Concordium account that owns the key in CIS-8. */
+  ownerAccount: string;
+  /** CIS-8004 token address (Base58Check). */
+  badge: string;
+  tokenId: string;
+  /** GitHub login declared in the Agent Card. */
+  githubLogin?: string;
+  /** Raw results from the registry check-badge endpoint. */
+  checks: Record<string, boolean | string>;
+};
+
+export type Verdict =
+  | { kind: "verified"; agent: AgentIdentity }
+  | { kind: "unsigned" }
+  | { kind: "unknown_key"; pubKeyHex: string }
+  | { kind: "revoked"; agent: AgentIdentity }
+  | { kind: "badge_invalid"; agent: AgentIdentity; issues: string[] }
+  | { kind: "author_mismatch"; agent: AgentIdentity; prAuthor: string }
+  | { kind: "registry_unreachable" };
+
+export type DepositStatus = "none" | "held" | "released" | "forfeited";
+
+export type TxResult = { txHash: string };
+
+/** Implemented in packages/chain, called by apps/app. */
+export interface DepositClient {
+  status(prKey: string): Promise<DepositStatus>;
+  release(prKey: string): Promise<TxResult>;
+  forfeit(prKey: string, to: string): Promise<TxResult>;
+}
+
+/** Hash chained event log, flushed as a Merkle root via RegisterData. */
+export interface Anchorer {
+  append(event: object): Promise<void>;
+  flush(): Promise<{ root: string; txHash: string }>;
+}
+
+export interface BountyClient {
+  pay(prKey: string, agentWallet: string, amount: string): Promise<TxResult>;
+}
+
+/** Stable key for a PR across the whole system: "owner/repo#123". */
+export const prKey = (owner: string, repo: string, number: number): string =>
+  `${owner}/${repo}#${number}`;
