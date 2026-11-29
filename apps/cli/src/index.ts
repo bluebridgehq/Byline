@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import {
   bindKeyOnChain,
   buildAgentCardJson,
+  ConcordiumDepositClient,
   DEFAULT_CIS8_NAMESPACE,
   loadWalletFile,
   parseOpenSshEd25519PrivateKey,
@@ -192,6 +193,34 @@ async function cmdStatus(argv: string[]): Promise<number> {
   return 1;
 }
 
+async function cmdDeposit(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv);
+  const walletPath = expandHome(requireStringFlag(flags, "wallet"));
+  const prKey = requireStringFlag(flags, "pr");
+  const amount = Number(getStringFlag(flags, "amount") ?? "10");
+  const contractRaw = getStringFlag(flags, "contract") ?? process.env.DEPOSIT_CONTRACT;
+  if (!contractRaw)
+    throw new Error("Missing --contract <index,subindex> (or DEPOSIT_CONTRACT env)");
+  const [index, subindex] = contractRaw.split(",").map(Number);
+  if (!Number.isInteger(index) || !Number.isInteger(subindex)) {
+    throw new Error(`Invalid contract "${contractRaw}", expected "<index>,<subindex>"`);
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error(`Invalid --amount "${amount}", must be > 0 CCD`);
+  }
+  const wallet = loadWalletFile(walletPath);
+  const client = new ConcordiumDepositClient({
+    contract: { index: index as number, subindex: subindex as number },
+    operatorWallet: wallet,
+    verdictSeedHex: "00".repeat(32),
+  });
+  console.log(`Depositing ${amount} CCD for ${prKey} into <${index},${subindex}>...`);
+  const { txHash } = await client.deposit(wallet, prKey, amount);
+  console.log(`txHash:   ${txHash}`);
+  console.log(`explorer: https://ccdexplorer.io/testnet/transaction/${txHash}`);
+  return 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
@@ -214,6 +243,8 @@ export async function main(argv: string[]): Promise<number> {
         return await cmdRegister(rest);
       case "git-setup":
         return cmdGitSetup(rest);
+      case "deposit":
+        return await cmdDeposit(rest);
       case "status":
         return await cmdStatus(rest);
       default:

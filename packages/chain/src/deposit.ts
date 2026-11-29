@@ -1,0 +1,367 @@
+import { readFileSync } from "node:fs";
+import type { DepositClient, DepositStatus, TxResult } from "@byline/core";
+import {
+  AccountAddress,
+  buildAccountSigner,
+  CcdAmount,
+  ContractAddress,
+  ContractName,
+  calculateModuleReference,
+  Energy,
+  InitName,
+  ModuleReference,
+  Parameter,
+  ReceiveName,
+  Transaction,
+  TransactionExpiry,
+  versionedModuleSourceFromBuffer,
+} from "@concordium/web-sdk";
+import { ConcordiumGRPCNodeClient, credentials } from "@concordium/web-sdk/nodejs";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import type { SponsorService } from "./sponsor.ts";
+import { type GrpcConfig, type LoadedWallet, TESTNET_GRPC } from "./submit.ts";
+
+export const VERDICT_DOMAIN_PREFIX = Buffer.from("BYLINE-VERDICT-V1", "utf8");
+export const DEPOSIT_CONTRACT_NAME = "byline_deposit";
+
+export type ContractRef = { index: number; subindex: number };
+
+export type VerdictAction = { kind: "release" } | { kind: "forfeit"; recipient: string };
+
+export type DepositVerdict = {
+  contract: ContractRef;
+  prKey: string;
+  action: VerdictAction;
+};
+
+function encodeU32LE(n: number): Buffer {
+  const b = Buffer.alloc(4);
+  b.writeUInt32LE(n, 0);
+  return b;
+}
+
+function encodeU64LE(n: number | bigint): Buffer {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(BigInt(n), 0);
+  return b;
+}
+
+function encodeString(s: string): Buffer {
+  const utf8 = Buffer.from(s, "utf8");
+  return Buffer.concat([encodeU32LE(utf8.length), utf8]);
+}
+
+function decodeAccountBytes(base58: string): Buffer {
+  return Buffer.from(AccountAddress.fromBase58(base58).decodedAddress);
+}
+
+/** Serialize InitParams { verdict_key: PublicKeyEd25519 }. */
+export function serializeInitParams(verdictPublicKey: Uint8Array): Buffer {
+  if (verdictPublicKey.length !== 32) {
+    throw new Error(`Expected 32-byte Ed25519 public key, got ${verdictPublicKey.length}`);
+  }
+  return Buffer.from(verdictPublicKey);
+}
+
+/** Serialize DepositParams / ViewDepositParams { pr_key: String }. */
+export function serializePrKeyParam(prKey: string): Buffer {
+  return encodeString(prKey);
+}
+
+/**
+ * Exact canonical signing bytes matching `verdict_signing_bytes` in `contracts/deposit/src/lib.rs`:
+ * `b"BYLINE-VERDICT-V1" || contract.index (u64 LE) || contract.subindex (u64 LE)
+ *  || action_tag (0 = Release, 1 = Forfeit) || [recipient (32B) if Forfeit]
+ *  || pr_key.len() (u32 LE) || pr_key.as_bytes()`
+ */
+export function serializeVerdictSigningBytes(verdict: DepositVerdict): Buffer {
+  const parts: Buffer[] = [
+    VERDICT_DOMAIN_PREFIX,
+    encodeU64LE(verdict.contract.index),
+    encodeU64LE(verdict.contract.subindex),
+  ];
+  if (verdict.action.kind === "release") {
+    parts.push(Buffer.from([0]));
+  } else {
+    parts.push(Buffer.from([1]), decodeAccountBytes(verdict.action.recipient));
+  }
+  parts.push(encodeString(verdict.prKey));
+  return Buffer.concat(parts);
+}
+
+/** Sign a DepositVerdict with Byline's 32-byte Ed25519 verdict seed. */
+export function signDepositVerdict(verdict: DepositVerdict, verdictSeedHex: string): Uint8Array {
+  const seed = Buffer.from(verdictSeedHex, "hex");
+  if (seed.length !== 32) {
+    throw new Error(`Expected 32-byte hex verdict seed, got ${seed.length} bytes`);
+  }
+  return ed25519.sign(serializeVerdictSigningBytes(verdict), seed);
+}
+
+/** Serialize VerdictParams { verdict: Verdict, signature: SignatureEd25519 } matching concordium-std Serial. */
+export function serializeVerdictParams(verdict: DepositVerdict, signature: Uint8Array): Buffer {
+  if (signature.length !== 64) {
+    throw new Error(`Expected 64-byte Ed25519 signature, got ${signature.length}`);
+  }
+  const actionBytes =
+    verdict.action.kind === "release"
+      ? Buffer.from([0])
+      : Buffer.concat([Buffer.from([1]), decodeAccountBytes(verdict.action.recipient)]);
+  return Buffer.concat([
+    encodeU64LE(verdict.contract.index),
+    encodeU64LE(verdict.contract.subindex),
+    encodeString(verdict.prKey),
+    actionBytes,
+    Buffer.from(signature),
+  ]);
+}
+
+/** Deserialize DepositStatus enum returned by `byline_deposit.view_status`. */
+export function deserializeDepositStatus(bytes: Uint8Array): DepositStatus {
+  if (bytes.length < 1) throw new Error("Empty DepositStatus return value");
+  switch (bytes[0]) {
+    case 0:
+      return "none";
+    case 1:
+      return "held";
+    case 2:
+      return "released";
+    case 3:
+      return "forfeited";
+    default:
+      throw new Error(`Unknown DepositStatus tag: ${bytes[0]}`);
+  }
+}
+
+export function createGrpcClient(grpc: GrpcConfig = {}): ConcordiumGRPCNodeClient {
+  return new ConcordiumGRPCNodeClient(
+    grpc.host ?? TESTNET_GRPC.host,
+    grpc.port ?? TESTNET_GRPC.port,
+    credentials.createSsl(),
+  );
+}
+
+export type DeployDepositResult = {
+  moduleRef: string;
+  deployTxHash: string;
+  initTxHash: string;
+  contract: ContractRef;
+  explorerInstanceUrl: string;
+};
+
+/** Deploy module.wasm.v1 and initialize `byline_deposit` on Concordium testnet. */
+export async function deployDepositContract(opts: {
+  wasmPath: string;
+  operatorWallet: LoadedWallet;
+  verdictPublicKey: Uint8Array;
+  grpc?: GrpcConfig;
+}): Promise<DeployDepositResult> {
+  const client = createGrpcClient(opts.grpc);
+  const sender = AccountAddress.fromBase58(opts.operatorWallet.address);
+  const signer = buildAccountSigner(opts.operatorWallet.exportData);
+
+  // 1. Deploy Wasm v1 module (skip if already deployed on chain)
+  const wasmBuf = readFileSync(opts.wasmPath);
+  const wasmAb = wasmBuf.buffer.slice(wasmBuf.byteOffset, wasmBuf.byteOffset + wasmBuf.byteLength);
+  const source = versionedModuleSourceFromBuffer(wasmAb);
+  const modRef = calculateModuleReference(source);
+  const moduleRef = ModuleReference.toHexString(modRef);
+  let deployTxHash = "already-deployed";
+
+  let alreadyExists = false;
+  try {
+    await client.getModuleSource(modRef);
+    alreadyExists = true;
+  } catch {
+    alreadyExists = false;
+  }
+
+  if (!alreadyExists) {
+    const { nonce: deployNonce } = await client.getNextAccountNonce(sender);
+    const deployTx = Transaction.deployModule(source)
+      .addMetadata({ sender, nonce: deployNonce, expiry: TransactionExpiry.futureMinutes(10) })
+      .build();
+    const deploySigned = await Transaction.sign(deployTx, signer);
+    const deployHash = await client.sendTransaction(Transaction.finalize(deploySigned));
+    const deployFinal = await client.waitForTransactionFinalization(deployHash);
+    const deploySummary = deployFinal.summary as { rejectReason?: unknown };
+    if (deploySummary.rejectReason) {
+      throw new Error(`Deploy module rejected: ${JSON.stringify(deploySummary.rejectReason)}`);
+    }
+    deployTxHash = deployHash.toString();
+  }
+
+  // 2. Initialize contract instance
+  const { nonce: initNonce } = await client.getNextAccountNonce(sender);
+  const initParam = Parameter.fromHexString(
+    serializeInitParams(opts.verdictPublicKey).toString("hex"),
+  );
+  const initTx = Transaction.initContract(
+    {
+      amount: CcdAmount.zero(),
+      moduleRef: modRef,
+      initName: ContractName.fromString(DEPOSIT_CONTRACT_NAME),
+      param: initParam,
+    },
+    Energy.create(30_000n),
+  )
+    .addMetadata({ sender, nonce: initNonce, expiry: TransactionExpiry.futureMinutes(10) })
+    .build();
+  const initSigned = await Transaction.sign(initTx, signer);
+  const initHash = await client.sendTransaction(Transaction.finalize(initSigned));
+  const initFinal = await client.waitForTransactionFinalization(initHash);
+  const initSummary = initFinal.summary as {
+    contractInitialized?: { address: { index: bigint; subindex: bigint } };
+    rejectReason?: unknown;
+  };
+  if (initSummary.rejectReason || !initSummary.contractInitialized) {
+    throw new Error(`Init contract rejected: ${JSON.stringify(initSummary)}`);
+  }
+  const addr = initSummary.contractInitialized.address;
+  const contract: ContractRef = {
+    index: Number(addr.index),
+    subindex: Number(addr.subindex),
+  };
+
+  return {
+    moduleRef,
+    deployTxHash,
+    initTxHash: initHash.toString(),
+    contract,
+    explorerInstanceUrl: `https://ccdexplorer.io/testnet/instance/${contract.index}/${contract.subindex}`,
+  };
+}
+
+export type ConcordiumDepositClientOptions = {
+  contract: ContractRef;
+  operatorWallet: LoadedWallet;
+  verdictSeedHex: string;
+  sponsor?: SponsorService;
+  grpc?: GrpcConfig;
+};
+
+/** Real Concordium testnet implementation of `DepositClient` from `@byline/core`. */
+export class ConcordiumDepositClient implements DepositClient {
+  private readonly client: ConcordiumGRPCNodeClient;
+  readonly contract: ContractRef;
+
+  constructor(private readonly opts: ConcordiumDepositClientOptions) {
+    this.contract = opts.contract;
+    this.client = createGrpcClient(opts.grpc);
+  }
+
+  async status(prKey: string): Promise<DepositStatus> {
+    const res = await this.client.invokeContract({
+      contract: ContractAddress.create(this.contract.index, this.contract.subindex),
+      method: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.view_status`),
+      parameter: Parameter.fromHexString(serializePrKeyParam(prKey).toString("hex")),
+    });
+    if (!res || res.tag === "failure") {
+      throw new Error(`view_status failed: ${res ? JSON.stringify(res.reason) : "empty response"}`);
+    }
+    if (!res.returnValue) throw new Error("view_status returned empty value");
+    return deserializeDepositStatus(res.returnValue.buffer);
+  }
+
+  /** Agent locks CCD against a PR key. Uses SponsorService if configured so the agent pays 0 fee. */
+  async deposit(
+    agentWallet: LoadedWallet,
+    prKey: string,
+    amountCcd: number | bigint,
+  ): Promise<TxResult> {
+    const sender = AccountAddress.fromBase58(agentWallet.address);
+    const { nonce } = await this.client.getNextAccountNonce(sender);
+    const payload = {
+      amount: CcdAmount.fromCcd(amountCcd),
+      address: ContractAddress.create(this.contract.index, this.contract.subindex),
+      receiveName: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.deposit`),
+      message: Parameter.fromHexString(serializePrKeyParam(prKey).toString("hex")),
+    };
+    const energy = Energy.create(20_000n);
+    const signer = buildAccountSigner(agentWallet.exportData);
+
+    if (this.opts.sponsor) {
+      const signable = Transaction.updateContract(payload, energy)
+        .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(5) })
+        .addSponsor(AccountAddress.fromBase58(this.opts.sponsor.sponsorAddress))
+        .build();
+      const halfSigned = await Transaction.sign(signable, signer);
+      const res = await this.opts.sponsor.sponsorAndSubmit(Transaction.toJSON(halfSigned));
+      return { txHash: res.txHash };
+    }
+
+    const tx = Transaction.updateContract(payload, energy)
+      .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(10) })
+      .build();
+    const signed = await Transaction.sign(tx, signer);
+    const hash = await this.client.sendTransaction(Transaction.finalize(signed));
+    const final = await this.client.waitForTransactionFinalization(hash);
+    assertSucceeded(final.summary, hash.toString());
+    return { txHash: hash.toString() };
+  }
+
+  async release(prKey: string): Promise<TxResult> {
+    const verdict: DepositVerdict = {
+      contract: this.contract,
+      prKey,
+      action: { kind: "release" },
+    };
+    return this.submitVerdict("release", verdict);
+  }
+
+  async forfeit(prKey: string, to: string): Promise<TxResult> {
+    const verdict: DepositVerdict = {
+      contract: this.contract,
+      prKey,
+      action: { kind: "forfeit", recipient: to },
+    };
+    return this.submitVerdict("forfeit", verdict);
+  }
+
+  private async submitVerdict(
+    entrypoint: "release" | "forfeit",
+    verdict: DepositVerdict,
+  ): Promise<TxResult> {
+    const signature = signDepositVerdict(verdict, this.opts.verdictSeedHex);
+    const sender = AccountAddress.fromBase58(this.opts.operatorWallet.address);
+    const { nonce } = await this.client.getNextAccountNonce(sender);
+    const payload = {
+      amount: CcdAmount.zero(),
+      address: ContractAddress.create(this.contract.index, this.contract.subindex),
+      receiveName: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.${entrypoint}`),
+      message: Parameter.fromHexString(serializeVerdictParams(verdict, signature).toString("hex")),
+    };
+    const energy = Energy.create(20_000n);
+    const signer = buildAccountSigner(this.opts.operatorWallet.exportData);
+
+    if (this.opts.sponsor) {
+      const signable = Transaction.updateContract(payload, energy)
+        .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(5) })
+        .addSponsor(AccountAddress.fromBase58(this.opts.sponsor.sponsorAddress))
+        .build();
+      const halfSigned = await Transaction.sign(signable, signer);
+      const res = await this.opts.sponsor.sponsorAndSubmit(Transaction.toJSON(halfSigned));
+      return { txHash: res.txHash };
+    }
+
+    const tx = Transaction.updateContract(payload, energy)
+      .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(10) })
+      .build();
+    const signed = await Transaction.sign(tx, signer);
+    const hash = await this.client.sendTransaction(Transaction.finalize(signed));
+    const final = await this.client.waitForTransactionFinalization(hash);
+    assertSucceeded(final.summary, hash.toString());
+    return { txHash: hash.toString() };
+  }
+}
+
+function assertSucceeded(summary: unknown, txHash: string): void {
+  const s = summary as { rejectReason?: unknown };
+  if (s?.rejectReason) {
+    throw new Error(
+      `Transaction ${txHash} rejected: ${JSON.stringify(s.rejectReason, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+    );
+  }
+}
+
+export { InitName };
