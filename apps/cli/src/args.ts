@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { resolve } from "node:path";
 
 export type ParsedFlags = {
   flags: Record<string, string | boolean>;
@@ -7,6 +8,18 @@ export type ParsedFlags = {
 
 export function expandHome(p: string): string {
   return p.startsWith("~/") ? `${homedir()}/${p.slice(2)}` : p;
+}
+
+/**
+ * `pnpm cli` runs inside apps/cli, so relative paths are resolved against INIT_CWD, the folder
+ * the user ran the command from.
+ */
+export function invocationDir(env: NodeJS.ProcessEnv = process.env): string {
+  return env.INIT_CWD ?? process.cwd();
+}
+
+export function resolvePath(p: string, base = invocationDir()): string {
+  return resolve(base, expandHome(p));
 }
 
 const DEFAULT_BOOL_FLAGS = new Set(["repin", "force", "global", "dry-run"]);

@@ -89,7 +89,6 @@ const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 export class RegistryClient implements Registry {
   private readonly fetch: typeof fetch;
-  private rpcId = 0;
 
   constructor(private readonly cfg: RegistryConfig = TESTNET) {
     this.fetch = cfg.fetch ?? globalThis.fetch;
@@ -167,8 +166,64 @@ export class RegistryClient implements Registry {
     return { sha256Hex, githubLogin: githubLoginFromCard(card) };
   }
 
-  private async tool<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
-    const res = await this.request(`${this.cfg.baseUrl}/mcp`, {
+  private tool<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
+    return callMcpTool<T>(
+      {
+        url: `${this.cfg.baseUrl}/mcp`,
+        network: this.cfg.network,
+        timeoutMs: this.cfg.timeoutMs,
+        fetch: this.fetch,
+      },
+      name,
+      args,
+    );
+  }
+
+  private request(url: string, init: RequestInit): Promise<Response> {
+    return request(this.fetch, url, init, this.cfg.timeoutMs);
+  }
+}
+
+async function request(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetchFn(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    throw new RegistryUnreachable(`${new URL(url).host}: ${(err as Error).message}`);
+  }
+  if (res.status === 429) {
+    const retry = Number(res.headers.get("retry-after"));
+    throw new RegistryUnreachable("rate limited", Number.isFinite(retry) ? retry : undefined);
+  }
+  if (!res.ok) throw new RegistryUnreachable(`${new URL(url).host}: HTTP ${res.status}`);
+  return res;
+}
+
+export type McpCallOptions = {
+  /** Full MCP endpoint, e.g. https://agent-registry-mcp.concordium.com/mcp */
+  url: string;
+  network: Network;
+  timeoutMs: number;
+  fetch?: typeof fetch;
+};
+
+let rpcId = 0;
+
+/** Calls one registry MCP tool. Every failure throws RegistryUnreachable; a null result is returned as null. */
+export async function callMcpTool<T>(
+  opts: McpCallOptions,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<T | null> {
+  const res = await request(
+    opts.fetch ?? globalThis.fetch,
+    opts.url,
+    {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -176,34 +231,20 @@ export class RegistryClient implements Registry {
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
-        id: ++this.rpcId,
+        id: ++rpcId,
         method: "tools/call",
-        params: { name, arguments: { ...args, network: this.cfg.network } },
+        params: { name, arguments: { ...args, network: opts.network } },
       }),
-    });
-    const msg = parseRpc(await res.text(), res.headers.get("content-type"));
-    if (msg.error) throw new RegistryUnreachable(`${name}: ${msg.error.message ?? "rpc error"}`);
-    const text = msg.result?.content?.[0]?.text;
-    if (msg.result?.isError || text === undefined) {
-      throw new RegistryUnreachable(`${name}: ${text ?? "empty result"}`);
-    }
-    return JSON.parse(text) as T | null;
+    },
+    opts.timeoutMs,
+  );
+  const msg = parseRpc(await res.text(), res.headers.get("content-type"));
+  if (msg.error) throw new RegistryUnreachable(`${name}: ${msg.error.message ?? "rpc error"}`);
+  const text = msg.result?.content?.[0]?.text;
+  if (msg.result?.isError || text === undefined) {
+    throw new RegistryUnreachable(`${name}: ${text ?? "empty result"}`);
   }
-
-  private async request(url: string, init: RequestInit): Promise<Response> {
-    let res: Response;
-    try {
-      res = await this.fetch(url, { ...init, signal: AbortSignal.timeout(this.cfg.timeoutMs) });
-    } catch (err) {
-      throw new RegistryUnreachable(`${new URL(url).host}: ${(err as Error).message}`);
-    }
-    if (res.status === 429) {
-      const retry = Number(res.headers.get("retry-after"));
-      throw new RegistryUnreachable("rate limited", Number.isFinite(retry) ? retry : undefined);
-    }
-    if (!res.ok) throw new RegistryUnreachable(`${new URL(url).host}: HTTP ${res.status}`);
-    return res;
-  }
+  return JSON.parse(text) as T | null;
 }
 
 type RpcMessage = {
@@ -229,6 +270,19 @@ function parseRpc(body: string, contentType: string | null): RpcMessage {
 }
 
 /**
+ * Accepts "login", "@login" or a github.com profile URL and returns the bare login, or undefined
+ * when it is not a valid GitHub login. Used when building cards and when reading them.
+ */
+export function normalizeGithubLogin(raw: string): string | undefined {
+  const login = raw
+    .trim()
+    .replace(/^@/, "")
+    .replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "")
+    .replace(/\/+$/, "");
+  return GITHUB_LOGIN.test(login) ? login : undefined;
+}
+
+/**
  * Byline convention: the owner passes services: { github: "https://github.com/<login>" } to
  * build_agent_card, which lands in the Concordium badge extension params.
  */
@@ -241,7 +295,5 @@ export function githubLoginFromCard(card: unknown): string | undefined {
   };
   const ext = c?.capabilities?.extensions?.find((e) => e?.uri?.endsWith(BADGE_EXTENSION));
   const raw = ext?.params?.services?.github ?? c?.concordium?.services?.github;
-  if (typeof raw !== "string") return undefined;
-  const login = raw.replace(/^https:\/\/github\.com\//i, "").replace(/\/+$/, "");
-  return GITHUB_LOGIN.test(login) ? login : undefined;
+  return typeof raw === "string" ? normalizeGithubLogin(raw) : undefined;
 }

@@ -118,4 +118,42 @@ describe("ConcordiumMcpClient", () => {
       },
     });
   });
+
+  it("rejects a GitHub value that Byline could not read back, before calling MCP", async () => {
+    let called = false;
+    const client = new ConcordiumMcpClient({
+      fetch: mockFetch(() => {
+        called = true;
+        return { json: {} };
+      }),
+    });
+    await expect(
+      client.buildAgentCard({
+        name: "a",
+        description: "d",
+        agentUri: "https://example.com/card.json",
+        ownerAccount: "4AyviNdwpaUvdaRNVenfK1kEFk1vm2oWcZSqyrE6LRbMBBdg9v",
+        githubLogin: "https://gitlab.com/agent",
+      }),
+    ).rejects.toThrow(/not a GitHub login/);
+    expect(called).toBe(false);
+  });
+
+  it("accepts the usual ways of writing a GitHub profile", async () => {
+    let seenArgs: Record<string, unknown> = {};
+    const client = new ConcordiumMcpClient({
+      fetch: mockFetch((body) => {
+        seenArgs = (body.params as { arguments: Record<string, unknown> }).arguments;
+        return { json: { card_json: "{}", sha256_hex: "ab".repeat(32) } };
+      }),
+    });
+    await client.buildAgentCard({
+      name: "a",
+      description: "d",
+      agentUri: "https://example.com/card.json",
+      ownerAccount: "4AyviNdwpaUvdaRNVenfK1kEFk1vm2oWcZSqyrE6LRbMBBdg9v",
+      githubLogin: "http://www.github.com/byline-good-agent/",
+    });
+    expect(seenArgs.services).toEqual({ github: "https://github.com/byline-good-agent" });
+  });
 });
