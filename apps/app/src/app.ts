@@ -1,5 +1,5 @@
+import { type CommitSignature, checkCommit } from "@byline/core";
 import type { Probot } from "probot";
-import { type CommitSignature, checkCommit } from "./signatures.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
 

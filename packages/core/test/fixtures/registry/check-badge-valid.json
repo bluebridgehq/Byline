@@ -1,0 +1,40 @@
+{
+  "token_id": 1372,
+  "token_address": "JyP9Vd7jebVDAPNaAPM7W",
+  "agent_uri": "https://www.bothire.io/agents/571bb4a9-e32a-423a-961e-2b61e209e111/agent-card.json",
+  "http_status": 200,
+  "card_sha256": "6ff7200c4b7f9299ef426830533bde714da03086141327744424c066c5e7155d",
+  "on_chain": {
+    "owner_account": "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST",
+    "status": "Active",
+    "agent_uri": "https://www.bothire.io/agents/571bb4a9-e32a-423a-961e-2b61e209e111/agent-card.json",
+    "metadata_hash_hex": "6ff7200c4b7f9299ef426830533bde714da03086141327744424c066c5e7155d"
+  },
+  "checks": {
+    "on_chain_agent_found": true,
+    "status_active": true,
+    "has_agent_uri": true,
+    "card_fetched": true,
+    "hash_matches_on_chain": true,
+    "badge_present": true,
+    "badge_embedding": "extension",
+    "badge_well_formed": true,
+    "token_address_matches": true,
+    "owner_matches": true,
+    "contracts_match": true,
+    "verify_present": true,
+    "extension_conformant": true,
+    "verification_present": true,
+    "verify_url_matches": true
+  },
+  "badge_valid": true,
+  "issues": [],
+  "network": "testnet",
+  "expected": {
+    "chain": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+    "contracts": {
+      "cis8004": "12802,0",
+      "cis8": "12801,0"
+    }
+  }
+}

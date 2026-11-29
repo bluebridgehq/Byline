@@ -1,0 +1,22 @@
+{
+  "network": "testnet",
+  "owner": "4Vrg5rkHN7m2STNTgYAqrxHE1jMAhkeZZ3rfifmtattD9PE5dK",
+  "external_key": {
+    "namespace": "skillmark:v1",
+    "key_type": "ed25519",
+    "public_key_hex": "9125d2b7c75a89806009aae75446829b59e8b22507b5f365a132bbcd7cc0417d"
+  },
+  "proof_scheme": "solana-ed25519",
+  "metadata": [
+    {
+      "key": "label",
+      "value": "hermes"
+    },
+    {
+      "key": "purpose",
+      "value": "skillmark-signing"
+    }
+  ],
+  "status": "Active",
+  "last_updated": "2026-11-23T09:15:26.623+00:00"
+}

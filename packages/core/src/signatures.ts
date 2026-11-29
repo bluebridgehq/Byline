@@ -1,4 +1,4 @@
-import { SshSigError, verifySshSig } from "@byline/core";
+import { SshSigError, verifySshSig } from "./sshsig.ts";
 
 export type CommitVerification = {
   signature: string | null;

@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import {
+  githubLoginFromCard,
+  RegistryClient,
+  RegistryUnreachable,
+  registryConfigFromEnv,
+  TESTNET,
+} from "../src/registry.ts";
+import { fakeFetch, fixture, fixtureJson, mcpResult } from "./helpers.ts";
+
+const KEY = "9125d2b7c75a89806009aae75446829b59e8b22507b5f365a132bbcd7cc0417d";
+const client = (fn: typeof fetch) => new RegistryClient({ ...TESTNET, fetch: fn });
+
+describe("RegistryClient.ownerOfKey", () => {
+  it("parses a real CIS-8 registration and always asks testnet", async () => {
+    const f = fakeFetch(() => mcpResult(fixtureJson("owner-of-key.json")));
+    const reg = await client(f.fn).ownerOfKey(KEY.toUpperCase());
+
+    expect(reg).toEqual({
+      owner: "4Vrg5rkHN7m2STNTgYAqrxHE1jMAhkeZZ3rfifmtattD9PE5dK",
+      status: "Active",
+      proofScheme: "solana-ed25519",
+    });
+    expect(f.calls[0]?.tool).toBe("owner_of_key");
+    expect(f.calls[0]?.args).toEqual({
+      network: "testnet",
+      external_key: { namespace: "byline:git-ssh", key_type: "ed25519", public_key_hex: KEY },
+    });
+  });
+
+  it("returns null for a key nobody bound", async () => {
+    const f = fakeFetch(() => mcpResult(null));
+    expect(await client(f.fn).ownerOfKey(KEY)).toBeNull();
+  });
+});
+
+describe("RegistryClient.agentByKey", () => {
+  it("looks the agent up by its Cis8 external reference", async () => {
+    const f = fakeFetch(() => mcpResult(fixtureJson("agent-by-external-reference.json")));
+    const agent = await client(f.fn).agentByKey(KEY);
+
+    expect(agent).toMatchObject({
+      tokenAddress: "JyP9X5PpNatg3zfjCcn3S",
+      tokenId: "1449",
+      ownerAccount: "4Vrg5rkHN7m2STNTgYAqrxHE1jMAhkeZZ3rfifmtattD9PE5dK",
+      status: "Active",
+    });
+    expect(f.calls[0]?.args?.external_reference).toEqual({
+      contract_address: { index: 12801, subindex: 0 },
+      kind: "Cis8",
+      key: { namespace: "byline:git-ssh", key_type: "ed25519", public_key_hex: KEY },
+    });
+  });
+
+  it("handles a response sent as server sent events", async () => {
+    const body = `event: message\ndata: ${JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { content: [{ type: "text", text: "null" }] },
+    })}\n\n`;
+    const f = fakeFetch(
+      () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    );
+    expect(await client(f.fn).agentByKey(KEY)).toBeNull();
+  });
+});
+
+describe("RegistryClient.checkBadge", () => {
+  it("reads a valid badge", async () => {
+    const f = fakeFetch(() => Response.json(fixtureJson("check-badge-valid.json")));
+    const res = await client(f.fn).checkBadge("JyP9Vd7jebVDAPNaAPM7W");
+
+    expect(res.badgeValid).toBe(true);
+    expect(res.issues).toEqual([]);
+    expect(res.checks.owner_matches).toBe(true);
+    expect(f.calls[0]?.url).toBe(
+      "https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9Vd7jebVDAPNaAPM7W?network=testnet",
+    );
+  });
+
+  it("passes on the registry's reasons when a card host is down", async () => {
+    const f = fakeFetch(() => Response.json(fixtureJson("check-badge-card-down.json")));
+    const res = await client(f.fn).checkBadge("JyP9X5PpNatg3zfjCcn3S");
+    expect(res.badgeValid).toBe(false);
+    expect(res.checks.card_fetched).toBe(false);
+    expect(res.issues[0]).toMatch(/could not fetch card/);
+  });
+});
+
+describe("RegistryClient.fetchCard", () => {
+  it("hashes the exact bytes served and reads the GitHub login", async () => {
+    const meta = fixtureJson<{ metadata_hash_hex: string }>("agent-card.meta.json");
+    const f = fakeFetch(() => new Response(fixture("agent-card.json")));
+    const card = await client(f.fn).fetchCard("https://example.com/card.json");
+    expect(card).toEqual({ sha256Hex: meta.metadata_hash_hex, githubLogin: "byline-good-agent" });
+  });
+
+  it("still hashes a card that is not JSON", async () => {
+    const f = fakeFetch(() => new Response("not json"));
+    const card = await client(f.fn).fetchCard("https://example.com/card.json");
+    expect(card.sha256Hex).toMatch(/^[0-9a-f]{64}$/);
+    expect(card.githubLogin).toBeUndefined();
+  });
+});
+
+describe("failures are reported as unreachable", () => {
+  it("rate limiting carries Retry-After", async () => {
+    const f = fakeFetch(
+      () => new Response("{}", { status: 429, headers: { "retry-after": "12" } }),
+    );
+    const err = await client(f.fn)
+      .checkBadge("x")
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(RegistryUnreachable);
+    expect(err.retryAfterSec).toBe(12);
+  });
+
+  it.each([
+    ["server error", () => new Response("oops", { status: 502 })],
+    ["tool error", () => mcpResult("boom", true)],
+    ["rpc error", () => Response.json({ jsonrpc: "2.0", id: 1, error: { message: "nope" } })],
+    ["garbage body", () => new Response("<html>")],
+    [
+      "network failure",
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ],
+  ])("%s", async (_, handler) => {
+    const f = fakeFetch(handler);
+    await expect(client(f.fn).ownerOfKey(KEY)).rejects.toBeInstanceOf(RegistryUnreachable);
+  });
+
+  it("a slow registry times out", async () => {
+    const slow = ((_: unknown, init?: RequestInit) =>
+      new Promise((_r, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    const c = new RegistryClient({ ...TESTNET, timeoutMs: 20, fetch: slow });
+    await expect(c.ownerOfKey(KEY)).rejects.toBeInstanceOf(RegistryUnreachable);
+  });
+});
+
+describe("githubLoginFromCard", () => {
+  const card = (github: unknown) => ({
+    capabilities: {
+      extensions: [
+        {
+          uri: "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+          params: { services: { github } },
+        },
+      ],
+    },
+  });
+
+  it("accepts a profile URL or a bare login", () => {
+    expect(githubLoginFromCard(card("https://github.com/some-agent"))).toBe("some-agent");
+    expect(githubLoginFromCard(card("some-agent"))).toBe("some-agent");
+  });
+
+  it("reads the legacy top level concordium block", () => {
+    expect(githubLoginFromCard({ concordium: { services: { github: "legacy" } } })).toBe("legacy");
+  });
+
+  it("rejects anything that is not a GitHub login", () => {
+    expect(githubLoginFromCard(card("https://evil.example/x"))).toBeUndefined();
+    expect(githubLoginFromCard(card(42))).toBeUndefined();
+    expect(githubLoginFromCard({})).toBeUndefined();
+    expect(githubLoginFromCard(null)).toBeUndefined();
+  });
+});
+
+describe("registryConfigFromEnv", () => {
+  it("reads the values from .env.example", () => {
+    const cfg = registryConfigFromEnv({
+      CONCORDIUM_NETWORK: "testnet",
+      REGISTRY_REST_URL: "https://registry.test",
+      CIS8_CONTRACT: "12801,0",
+      CIS8_NAMESPACE: "byline:git-ssh",
+    });
+    expect(cfg).toMatchObject({
+      network: "testnet",
+      baseUrl: "https://registry.test",
+      cis8: { index: 12801, subindex: 0 },
+      namespace: "byline:git-ssh",
+    });
+  });
+
+  it("falls back to testnet defaults", () => {
+    expect(registryConfigFromEnv({})).toMatchObject({ network: "testnet", cis8: TESTNET.cis8 });
+  });
+});

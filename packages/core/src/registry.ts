@@ -1,0 +1,247 @@
+import { createHash } from "node:crypto";
+
+// Read side of the Concordium Agent Registry. owner_of_key and agent_by_external_reference
+// only exist as MCP tools, check-badge is REST. The server defaults to mainnet, so every call
+// names the network explicitly.
+
+export type Network = "testnet" | "mainnet" | "devnet";
+
+export type RegistryConfig = {
+  network: Network;
+  /** Host serving both /mcp and /v1/check-badge. */
+  baseUrl: string;
+  /** CIS-8 key registry the agent's external reference points at. */
+  cis8: { index: number; subindex: number };
+  /** CIS-8 namespace our git signing keys are bound under. */
+  namespace: string;
+  timeoutMs: number;
+  fetch?: typeof fetch;
+};
+
+export const TESTNET: RegistryConfig = {
+  network: "testnet",
+  baseUrl: "https://agent-registry-mcp.concordium.com",
+  cis8: { index: 12801, subindex: 0 },
+  namespace: "byline:git-ssh",
+  timeoutMs: 8000,
+};
+
+export function registryConfigFromEnv(env: NodeJS.ProcessEnv = process.env): RegistryConfig {
+  const [index, subindex] = (env.CIS8_CONTRACT ?? "").split(",").map(Number);
+  return {
+    ...TESTNET,
+    network: (env.CONCORDIUM_NETWORK as Network | undefined) ?? TESTNET.network,
+    baseUrl: env.REGISTRY_REST_URL ?? TESTNET.baseUrl,
+    namespace: env.CIS8_NAMESPACE ?? TESTNET.namespace,
+    cis8:
+      Number.isInteger(index) && Number.isInteger(subindex)
+        ? { index: index as number, subindex: subindex as number }
+        : TESTNET.cis8,
+  };
+}
+
+/** The registry or the card host could not give a trustworthy answer. Never treat as verified. */
+export class RegistryUnreachable extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterSec?: number,
+  ) {
+    super(message);
+  }
+}
+
+export type KeyRegistration = {
+  owner: string;
+  status: string;
+  proofScheme: string;
+};
+
+export type AgentRecord = {
+  tokenAddress: string;
+  tokenId: string;
+  ownerAccount: string;
+  agentUri: string | null;
+  metadataHashHex: string | null;
+  status: string;
+};
+
+export type BadgeCheck = {
+  badgeValid: boolean;
+  checks: Record<string, boolean | string>;
+  issues: string[];
+};
+
+export type AgentCard = {
+  sha256Hex: string;
+  githubLogin?: string;
+};
+
+export interface Registry {
+  ownerOfKey(pubKeyHex: string): Promise<KeyRegistration | null>;
+  agentByKey(pubKeyHex: string): Promise<AgentRecord | null>;
+  checkBadge(badge: string): Promise<BadgeCheck>;
+  fetchCard(uri: string): Promise<AgentCard>;
+}
+
+const MAX_CARD_BYTES = 64 * 1024;
+const BADGE_EXTENSION = "/concordium-badge/v1";
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+
+export class RegistryClient implements Registry {
+  private readonly fetch: typeof fetch;
+  private rpcId = 0;
+
+  constructor(private readonly cfg: RegistryConfig = TESTNET) {
+    this.fetch = cfg.fetch ?? globalThis.fetch;
+  }
+
+  private externalKey(pubKeyHex: string) {
+    return {
+      namespace: this.cfg.namespace,
+      key_type: "ed25519",
+      public_key_hex: pubKeyHex.toLowerCase(),
+    };
+  }
+
+  async ownerOfKey(pubKeyHex: string): Promise<KeyRegistration | null> {
+    const r = await this.tool<{ owner: string; status: string; proof_scheme: string }>(
+      "owner_of_key",
+      { external_key: this.externalKey(pubKeyHex) },
+    );
+    return r && { owner: r.owner, status: r.status, proofScheme: r.proof_scheme };
+  }
+
+  async agentByKey(pubKeyHex: string): Promise<AgentRecord | null> {
+    const r = await this.tool<{
+      token_address: string;
+      token_id: string;
+      owner_account: string;
+      agent_uri?: string | null;
+      metadata_hash_hex?: string | null;
+      status: string;
+    }>("agent_by_external_reference", {
+      external_reference: {
+        contract_address: this.cfg.cis8,
+        kind: "Cis8",
+        key: this.externalKey(pubKeyHex),
+      },
+    });
+    return (
+      r && {
+        tokenAddress: r.token_address,
+        tokenId: String(r.token_id),
+        ownerAccount: r.owner_account,
+        agentUri: r.agent_uri ?? null,
+        metadataHashHex: r.metadata_hash_hex?.toLowerCase() ?? null,
+        status: r.status,
+      }
+    );
+  }
+
+  async checkBadge(badge: string): Promise<BadgeCheck> {
+    const url = `${this.cfg.baseUrl}/v1/check-badge/${encodeURIComponent(badge)}?network=${this.cfg.network}`;
+    const res = await this.request(url, { headers: { accept: "application/json" } });
+    const body = (await res.json()) as {
+      badge_valid?: boolean;
+      checks?: Record<string, boolean | string>;
+      issues?: { message?: string }[];
+    };
+    return {
+      badgeValid: body.badge_valid === true,
+      checks: body.checks ?? {},
+      issues: (body.issues ?? []).map((i) => i.message ?? "unknown issue"),
+    };
+  }
+
+  async fetchCard(uri: string): Promise<AgentCard> {
+    const res = await this.request(uri, {});
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length > MAX_CARD_BYTES) throw new RegistryUnreachable("Agent Card is too large");
+    const sha256Hex = createHash("sha256").update(bytes).digest("hex");
+    let card: unknown;
+    try {
+      card = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      return { sha256Hex };
+    }
+    return { sha256Hex, githubLogin: githubLoginFromCard(card) };
+  }
+
+  private async tool<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
+    const res = await this.request(`${this.cfg.baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: ++this.rpcId,
+        method: "tools/call",
+        params: { name, arguments: { ...args, network: this.cfg.network } },
+      }),
+    });
+    const msg = parseRpc(await res.text(), res.headers.get("content-type"));
+    if (msg.error) throw new RegistryUnreachable(`${name}: ${msg.error.message ?? "rpc error"}`);
+    const text = msg.result?.content?.[0]?.text;
+    if (msg.result?.isError || text === undefined) {
+      throw new RegistryUnreachable(`${name}: ${text ?? "empty result"}`);
+    }
+    return JSON.parse(text) as T | null;
+  }
+
+  private async request(url: string, init: RequestInit): Promise<Response> {
+    let res: Response;
+    try {
+      res = await this.fetch(url, { ...init, signal: AbortSignal.timeout(this.cfg.timeoutMs) });
+    } catch (err) {
+      throw new RegistryUnreachable(`${new URL(url).host}: ${(err as Error).message}`);
+    }
+    if (res.status === 429) {
+      const retry = Number(res.headers.get("retry-after"));
+      throw new RegistryUnreachable("rate limited", Number.isFinite(retry) ? retry : undefined);
+    }
+    if (!res.ok) throw new RegistryUnreachable(`${new URL(url).host}: HTTP ${res.status}`);
+    return res;
+  }
+}
+
+type RpcMessage = {
+  result?: { content?: { text?: string }[]; isError?: boolean };
+  error?: { message?: string };
+};
+
+function parseRpc(body: string, contentType: string | null): RpcMessage {
+  let json = body;
+  // Streamable HTTP servers may answer as SSE; the last data line holds the response.
+  if (contentType?.includes("text/event-stream")) {
+    const data = body
+      .split("\n")
+      .filter((l) => l.startsWith("data:"))
+      .pop();
+    json = data?.slice(5) ?? "";
+  }
+  try {
+    return JSON.parse(json) as RpcMessage;
+  } catch {
+    throw new RegistryUnreachable("registry sent a response that is not JSON");
+  }
+}
+
+/**
+ * Byline convention: the owner passes services: { github: "https://github.com/<login>" } to
+ * build_agent_card, which lands in the Concordium badge extension params.
+ */
+export function githubLoginFromCard(card: unknown): string | undefined {
+  const c = card as {
+    capabilities?: {
+      extensions?: { uri?: string; params?: { services?: { github?: unknown } } }[];
+    };
+    concordium?: { services?: { github?: unknown } };
+  };
+  const ext = c?.capabilities?.extensions?.find((e) => e?.uri?.endsWith(BADGE_EXTENSION));
+  const raw = ext?.params?.services?.github ?? c?.concordium?.services?.github;
+  if (typeof raw !== "string") return undefined;
+  const login = raw.replace(/^https:\/\/github\.com\//i, "").replace(/\/+$/, "");
+  return GITHUB_LOGIN.test(login) ? login : undefined;
+}
