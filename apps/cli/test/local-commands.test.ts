@@ -71,3 +71,23 @@ describe("byline init --force", () => {
     expect(readFileSync(`${key}.pub`, "utf8")).not.toBe(first);
   });
 });
+
+describe("byline deposit", () => {
+  it("refuses a PR key Byline would never release, before touching any wallet", async () => {
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((m: string) => {
+      errors.push(m);
+    });
+    const code = await main([
+      "deposit",
+      "--wallet",
+      "/nonexistent/agent.export",
+      "--pr",
+      "byline-demo#7",
+      "--contract",
+      "13180,0",
+    ]);
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toMatch(/owner\/repo#number/);
+  });
+});

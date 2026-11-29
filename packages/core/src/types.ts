@@ -26,11 +26,34 @@ export type Verdict =
 
 export type DepositStatus = "none" | "held" | "released" | "forfeited";
 
+/** Full on-chain record for a PR's deposit. depositor is null when nothing was deposited. */
+export type DepositInfo = {
+  status: DepositStatus;
+  depositor: string | null;
+  amountMicroCcd: bigint;
+};
+
+/**
+ * A deposit only counts when the agent's own owner paid at least the repo's minimum.
+ * Anyone can deposit for any PR key, so status "held" alone proves nothing.
+ */
+export function depositSatisfies(
+  info: DepositInfo,
+  req: { ownerAccount: string; minMicroCcd: bigint },
+): boolean {
+  return (
+    info.status === "held" &&
+    info.depositor === req.ownerAccount &&
+    info.amountMicroCcd >= req.minMicroCcd
+  );
+}
+
 export type TxResult = { txHash: string };
 
 /** Implemented in packages/chain, called by apps/app. */
 export interface DepositClient {
   status(prKey: string): Promise<DepositStatus>;
+  info(prKey: string): Promise<DepositInfo>;
   release(prKey: string): Promise<TxResult>;
   forfeit(prKey: string, to: string): Promise<TxResult>;
 }
@@ -48,3 +71,6 @@ export interface BountyClient {
 /** Stable key for a PR across the whole system: "owner/repo#123". */
 export const prKey = (owner: string, repo: string, number: number): string =>
   `${owner}/${repo}#${number}`;
+
+/** True for keys shaped like prKey() output. Byline never signs verdicts for any other shape. */
+export const isPrKey = (s: string): boolean => /^[^/\s#]+\/[^/\s#]+#\d+$/.test(s);

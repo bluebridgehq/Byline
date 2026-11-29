@@ -1,7 +1,10 @@
+import { AccountAddress } from "@concordium/web-sdk";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
 import {
+  deserializeDepositRecord,
   deserializeDepositStatus,
+  jsonSafe,
   serializeInitParams,
   serializePrKeyParam,
   serializeVerdictParams,
@@ -69,5 +72,33 @@ describe("deposit contract binary codecs", () => {
     expect(deserializeDepositStatus(Uint8Array.of(2))).toBe("released");
     expect(deserializeDepositStatus(Uint8Array.of(3))).toBe("forfeited");
     expect(() => deserializeDepositStatus(Uint8Array.of(9))).toThrow(/Unknown/);
+  });
+
+  it("decodes view_deposit so the app can see who paid and how much", () => {
+    expect(deserializeDepositRecord(Uint8Array.from([0]))).toEqual({
+      status: "none",
+      depositor: null,
+      amountMicroCcd: 0n,
+    });
+    const amount = Buffer.alloc(8);
+    amount.writeBigUInt64LE(10_000_000n);
+    const bytes = Buffer.concat([
+      Buffer.from([1]),
+      Buffer.from(AccountAddress.fromBase58(TEST_ACCOUNT).decodedAddress),
+      amount,
+      Buffer.from([1]),
+    ]);
+    expect(deserializeDepositRecord(bytes)).toEqual({
+      status: "held",
+      depositor: TEST_ACCOUNT,
+      amountMicroCcd: 10_000_000n,
+    });
+    expect(() => deserializeDepositRecord(Uint8Array.from([1, 2]))).toThrow(/Malformed/);
+  });
+
+  it("stringifies SDK objects that hold bigints", () => {
+    expect(jsonSafe({ address: { index: 13180n, subindex: 0n } })).toBe(
+      '{"address":{"index":"13180","subindex":"0"}}',
+    );
   });
 });
