@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@byline/chain": "workspace:*",
     "@byline/core": "workspace:*"
   }
 }
