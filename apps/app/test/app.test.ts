@@ -6,7 +6,9 @@ import fixture from "../../../packages/core/test/fixtures/ssh-signed-commit.json
   type: "json",
 };
 import { CHECK_NAME, createApp } from "../src/app.ts";
+import { KeyedQueue } from "../src/queue.ts";
 import { COMMENT_MARKER } from "../src/report.ts";
+import { Store } from "../src/store.ts";
 
 const API = "https://api.github.com";
 const REPO = "/repos/bluebridgehq/byline-demo";
@@ -42,14 +44,23 @@ const downRegistry = (): Registry => {
   return { ownerOfKey: down, agentByKey: down, checkBadge: down, fetchCard: down };
 };
 
-function prEvent(over: { author?: string; association?: string; labels?: string[] } = {}) {
+function prEvent(
+  over: {
+    author?: string;
+    association?: string;
+    labels?: string[];
+    action?: string;
+    sha?: string;
+  } = {},
+) {
   return {
-    action: "opened",
+    action: over.action ?? "opened",
+    number: 1,
     repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
     pull_request: {
       number: 1,
       state: "open",
-      head: { sha: "head123" },
+      head: { sha: over.sha ?? "head123" },
       user: { login: over.author ?? AGENT },
       author_association: over.association ?? "NONE",
       labels: (over.labels ?? []).map((name) => ({ name })),
@@ -78,18 +89,25 @@ describe("Byline app", () => {
     return true;
   };
 
-  const run = async (registry: Registry, event = prEvent()) => {
+  let store: Store;
+  let errors: unknown[];
+
+  const run = async (registry: Registry, event = prEvent(), deliveryId = "1") => {
     const probot = new Probot({
       githubToken: "test",
       Octokit: ProbotOctokit.defaults({ retry: { enabled: false }, throttle: { enabled: false } }),
     });
-    probot.load(createApp({ registry }));
+    const queue = new KeyedQueue((_, err) => errors.push(err));
+    probot.load(createApp({ registry, store, queue }));
     // biome-ignore lint/suspicious/noExplicitAny: minimal webhook payload for the test
-    await probot.receive({ id: "1", name: "pull_request", payload: event as any });
+    await probot.receive({ id: deliveryId, name: "pull_request", payload: event as any });
+    await queue.idle();
   };
 
   beforeEach(() => {
     sent = {};
+    store = new Store();
+    errors = [];
     nock.disableNetConnect();
   });
 
@@ -250,5 +268,67 @@ describe("Byline app", () => {
     expect(github.isDone()).toBe(true);
     expect(sent.check?.conclusion).toBe("neutral");
     expect(output().summary).toContain("could not reach");
+  });
+
+  const verifiedRoutes = (scope: nock.Scope, sha = "head123") =>
+    policy(scope.get(`${REPO}/pulls/1/commits`).query(true).reply(200, [signed]), null)
+      .post(`${REPO}/check-runs`, (b) => {
+        sent[`check-${b.head_sha}`] = b;
+        return b.head_sha === sha;
+      })
+      .reply(201, {})
+      .post(`${REPO}/issues/1/labels`)
+      .reply(200, [])
+      .get(`${REPO}/issues/1/comments`)
+      .query(true)
+      .reply(200, []);
+
+  it("processes a repeated delivery only once", async () => {
+    const github = verifiedRoutes(nock(API));
+    await run(healthyRegistry(), prEvent(), "dup-1");
+    await run(healthyRegistry(), prEvent(), "dup-1");
+
+    expect(github.isDone()).toBe(true);
+    expect(store.events()).toHaveLength(1);
+    expect(nock.pendingMocks()).toEqual([]);
+  });
+
+  it("lets GitHub redeliver after processing failed", async () => {
+    nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(500, "boom");
+    await run(healthyRegistry(), prEvent(), "retry-1");
+    expect(errors).toHaveLength(1);
+    expect(store.events()).toHaveLength(0);
+
+    const github = verifiedRoutes(nock(API));
+    await run(healthyRegistry(), prEvent(), "retry-1");
+    expect(github.isDone()).toBe(true);
+    expect(store.events()).toHaveLength(1);
+  });
+
+  it("posts a fresh check on the new head when commits are pushed", async () => {
+    verifiedRoutes(nock(API));
+    await run(healthyRegistry(), prEvent(), "d-open");
+    const github = verifiedRoutes(nock(API), "head456");
+    await run(healthyRegistry(), prEvent({ action: "synchronize", sha: "head456" }), "d-sync");
+
+    expect(github.isDone()).toBe(true);
+    expect(sent["check-head456"]?.conclusion).toBe("success");
+    expect(store.events().map((e) => e.headSha)).toEqual(["head123", "head456"]);
+  });
+
+  it("records every decision in the hash-chained log", async () => {
+    verifiedRoutes(nock(API));
+    await run(healthyRegistry());
+
+    const [event] = store.events();
+    expect(event).toMatchObject({
+      seq: 1,
+      kind: "verdict",
+      repo: "bluebridgehq/byline-demo",
+      pr: 1,
+      headSha: "head123",
+    });
+    expect(event?.body).toMatchObject({ outcome: "verified", author: AGENT, closed: false });
+    expect(store.verifyChain()).toBeNull();
   });
 });

@@ -1,0 +1,14 @@
+**/node_modules
+**/data
+**/.env
+**/.env.*
+!.env.example
+**/*.pem
+**/*.export
+.git
+contracts
+spikes
+demo
+docs
+*.md
+*.pdf

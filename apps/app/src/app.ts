@@ -9,60 +9,93 @@ import {
 } from "@byline/core";
 import type { Context, Probot } from "probot";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
+import { KeyedQueue } from "./queue.ts";
 import { COMMENT_MARKER, checkOutput, commentBody, conclusionOf, outcomeOf } from "./report.ts";
+import { Store } from "./store.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
 
 type PrContext = Context<"pull_request">;
 
-export type AppDeps = { registry?: Registry };
+export type AppDeps = { registry?: Registry; store?: Store; queue?: KeyedQueue };
 
 export function createApp(deps: AppDeps = {}) {
   let registry = deps.registry;
+  let store = deps.store;
 
   return (app: Probot) => {
+    const queue =
+      deps.queue ?? new KeyedQueue((key, err) => app.log.error({ err, key }, "check failed"));
+
     app.on(
       ["pull_request.opened", "pull_request.synchronize", "pull_request.reopened"],
       async (context) => {
-        registry ??= cachedRegistry(new RegistryClient(registryConfigFromEnv()));
-        const pr = context.payload.pull_request;
-        const author = pr.user?.login ?? "";
-
-        const commits = await context.octokit.paginate(
-          context.octokit.rest.pulls.listCommits,
-          context.pullRequest({ per_page: 100 }),
-        );
-        const signatures = commits.map((c) => checkCommit(c.sha, c.commit.verification));
-        const verdict = await decide({ commits: signatures, prAuthor: author }, registry);
-        const policy = parsePolicy(await context.config(POLICY_FILE));
-        const outcome = outcomeOf(verdict, isExempt(policy, author, pr.author_association));
-
-        await context.octokit.rest.checks.create(
-          context.repo({
-            name: CHECK_NAME,
-            head_sha: pr.head.sha,
-            status: "completed",
-            conclusion: conclusionOf(outcome),
-            output: checkOutput(verdict, outcome, signatures),
-          }),
-        );
-
-        if (outcome === "verified") {
-          await addLabel(context, policy.labels.verified);
-          await removeLabel(context, policy.labels.unverified);
-          await updateExistingComment(context, verdict);
-        } else if (outcome === "enforced") {
-          const close = policy.onUnverified === "close" && pr.state === "open";
-          await addLabel(context, policy.labels.unverified);
-          await removeLabel(context, policy.labels.verified);
-          await upsertComment(context, commentBody(verdict, close));
-          if (close)
-            await context.octokit.rest.pulls.update(context.pullRequest({ state: "closed" }));
+        store ??= new Store(process.env.DATABASE_PATH ?? "./data/byline.sqlite");
+        const db = store;
+        if (!db.claimDelivery(context.id, context.name)) {
+          context.log.info({ delivery: context.id }, "duplicate delivery, skipped");
+          return;
         }
-        // Registry down or an exempt collaborator: the check says why, nothing else changes.
+        // Reply to GitHub now (it gives up after 10s); the registry lookups run in the queue.
+        const { owner, repo } = context.repo();
+        queue.enqueue(`${owner}/${repo}#${context.payload.number}`, async () => {
+          try {
+            registry ??= cachedRegistry(new RegistryClient(registryConfigFromEnv()));
+            await judge(context, registry, db);
+          } catch (err) {
+            db.releaseDelivery(context.id);
+            throw err;
+          }
+        });
       },
     );
   };
+}
+
+async function judge(context: PrContext, registry: Registry, store: Store): Promise<void> {
+  const pr = context.payload.pull_request;
+  const author = pr.user?.login ?? "";
+
+  const commits = await context.octokit.paginate(
+    context.octokit.rest.pulls.listCommits,
+    context.pullRequest({ per_page: 100 }),
+  );
+  const signatures = commits.map((c) => checkCommit(c.sha, c.commit.verification));
+  const verdict = await decide({ commits: signatures, prAuthor: author }, registry);
+  const policy = parsePolicy(await context.config(POLICY_FILE));
+  const outcome = outcomeOf(verdict, isExempt(policy, author, pr.author_association));
+
+  await context.octokit.rest.checks.create(
+    context.repo({
+      name: CHECK_NAME,
+      head_sha: pr.head.sha,
+      status: "completed",
+      conclusion: conclusionOf(outcome),
+      output: checkOutput(verdict, outcome, signatures),
+    }),
+  );
+
+  const close = outcome === "enforced" && policy.onUnverified === "close" && pr.state === "open";
+  if (outcome === "verified") {
+    await addLabel(context, policy.labels.verified);
+    await removeLabel(context, policy.labels.unverified);
+    await updateExistingComment(context, verdict);
+  } else if (outcome === "enforced") {
+    await addLabel(context, policy.labels.unverified);
+    await removeLabel(context, policy.labels.verified);
+    await upsertComment(context, commentBody(verdict, close));
+    if (close) await context.octokit.rest.pulls.update(context.pullRequest({ state: "closed" }));
+  }
+  // Registry down or an exempt collaborator: the check says why, nothing else changes.
+
+  const { owner, repo } = context.repo();
+  store.appendEvent({
+    kind: "verdict",
+    repo: `${owner}/${repo}`,
+    pr: pr.number,
+    headSha: pr.head.sha,
+    body: { verdict, outcome, author, closed: close, delivery: context.id },
+  });
 }
 
 export default createApp();
