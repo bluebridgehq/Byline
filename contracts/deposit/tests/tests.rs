@@ -7,6 +7,8 @@ use ed25519_dalek::{Signer as _, SigningKey};
 const ADMIN: AccountAddress = AccountAddress([1; 32]);
 const AGENT: AccountAddress = AccountAddress([2; 32]);
 const MAINTAINER: AccountAddress = AccountAddress([3; 32]);
+const AGENT_B: AccountAddress = AccountAddress([4; 32]);
+const ATTACKER: AccountAddress = AccountAddress([5; 32]);
 const SIGNER: Signer = Signer::with_one_key();
 
 const VERDICT_SEED: [u8; 32] = [42; 32];
@@ -29,6 +31,8 @@ fn setup() -> (Chain, ContractAddress, ModuleReference, SigningKey, PublicKeyEd2
     chain.create_account(Account::new(ADMIN, Amount::from_ccd(1_000)));
     chain.create_account(Account::new(AGENT, Amount::from_ccd(1_000)));
     chain.create_account(Account::new(MAINTAINER, Amount::from_ccd(1_000)));
+    chain.create_account(Account::new(AGENT_B, Amount::from_ccd(1_000)));
+    chain.create_account(Account::new(ATTACKER, Amount::from_ccd(1_000)));
 
     let (sk, pk) = verdict_keypair(VERDICT_SEED);
 
@@ -376,4 +380,274 @@ fn verdict_replay_on_another_contract_rejected() {
         ContractError::WrongContract
     );
     assert_eq!(query_status(&chain, contract_b, pr), DepositStatus::Held);
+}
+
+#[test]
+fn forfeit_recipient_tampering_rejected() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr = "bluebridgehq/byline-demo#19";
+    do_deposit(&mut chain, contract, AGENT, pr, Amount::from_ccd(60)).unwrap();
+
+    // Verdict signed for MAINTAINER
+    let legitimate = Verdict {
+        contract,
+        pr_key: pr.into(),
+        action: VerdictAction::Forfeit {
+            recipient: MAINTAINER,
+        },
+    };
+    let sig = sign_verdict(&sk, &legitimate);
+
+    // Attacker swaps recipient to ATTACKER while reusing the signature
+    let tampered = Verdict {
+        contract,
+        pr_key: pr.into(),
+        action: VerdictAction::Forfeit {
+            recipient: ATTACKER,
+        },
+    };
+    let err = call_verdict(&mut chain, contract, ATTACKER, "forfeit", tampered, sig).unwrap_err();
+    assert_eq!(
+        err.parse_return_value::<ContractError>().unwrap(),
+        ContractError::InvalidSignature
+    );
+    assert_eq!(query_status(&chain, contract, pr), DepositStatus::Held);
+    assert_eq!(chain.contract_balance(contract), Some(Amount::from_ccd(60)));
+}
+
+#[test]
+fn release_and_forfeit_on_nonexistent_pr_rejected() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let missing_pr = "bluebridgehq/byline-demo#999";
+
+    let rel = Verdict {
+        contract,
+        pr_key: missing_pr.into(),
+        action: VerdictAction::Release,
+    };
+    let err_rel = call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
+        .unwrap_err();
+    assert_eq!(
+        err_rel.parse_return_value::<ContractError>().unwrap(),
+        ContractError::DepositNotFound
+    );
+
+    let forf = Verdict {
+        contract,
+        pr_key: missing_pr.into(),
+        action: VerdictAction::Forfeit {
+            recipient: MAINTAINER,
+        },
+    };
+    let err_forf =
+        call_verdict(&mut chain, contract, ADMIN, "forfeit", forf.clone(), sign_verdict(&sk, &forf))
+            .unwrap_err();
+    assert_eq!(
+        err_forf.parse_return_value::<ContractError>().unwrap(),
+        ContractError::DepositNotFound
+    );
+}
+
+#[test]
+fn cross_action_after_settlement_and_redeposit_rejected() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr = "bluebridgehq/byline-demo#20";
+    do_deposit(&mut chain, contract, AGENT, pr, Amount::from_ccd(30)).unwrap();
+
+    // Release first
+    let rel = Verdict {
+        contract,
+        pr_key: pr.into(),
+        action: VerdictAction::Release,
+    };
+    call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
+        .unwrap();
+
+    // Even a freshly signed Forfeit verdict on the settled PR must fail
+    let forf = Verdict {
+        contract,
+        pr_key: pr.into(),
+        action: VerdictAction::Forfeit {
+            recipient: MAINTAINER,
+        },
+    };
+    let err_forf =
+        call_verdict(&mut chain, contract, ADMIN, "forfeit", forf.clone(), sign_verdict(&sk, &forf))
+            .unwrap_err();
+    assert_eq!(
+        err_forf.parse_return_value::<ContractError>().unwrap(),
+        ContractError::DepositNotHeld
+    );
+
+    // Re-depositing for the same PR key is also rejected (preserves audit trail)
+    let err_redep = do_deposit(&mut chain, contract, AGENT, pr, Amount::from_ccd(30)).unwrap_err();
+    assert_eq!(
+        err_redep.parse_return_value::<ContractError>().unwrap(),
+        ContractError::AlreadyDeposited
+    );
+}
+
+#[test]
+fn forfeit_verdict_rejected_by_release_entrypoint() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr = "bluebridgehq/byline-demo#21";
+    do_deposit(&mut chain, contract, AGENT, pr, Amount::from_ccd(15)).unwrap();
+
+    let forf = Verdict {
+        contract,
+        pr_key: pr.into(),
+        action: VerdictAction::Forfeit {
+            recipient: MAINTAINER,
+        },
+    };
+    let sig = sign_verdict(&sk, &forf);
+    let err = call_verdict(&mut chain, contract, ADMIN, "release", forf, sig).unwrap_err();
+    assert_eq!(
+        err.parse_return_value::<ContractError>().unwrap(),
+        ContractError::WrongAction
+    );
+    assert_eq!(query_status(&chain, contract, pr), DepositStatus::Held);
+}
+
+#[test]
+fn pr_key_boundary_lengths_and_minimum_deposit() {
+    let (mut chain, contract, _, sk, _) = setup();
+
+    // Exactly MAX_PR_KEY_LEN (256) bytes succeeds with 1 microCCD
+    let max_key = "a".repeat(MAX_PR_KEY_LEN);
+    do_deposit(&mut chain, contract, AGENT, &max_key, Amount::from_micro_ccd(1)).unwrap();
+    assert_eq!(query_status(&chain, contract, &max_key), DepositStatus::Held);
+
+    // Release 1 microCCD cleanly
+    let rel = Verdict {
+        contract,
+        pr_key: max_key.clone(),
+        action: VerdictAction::Release,
+    };
+    call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
+        .unwrap();
+    assert_eq!(query_status(&chain, contract, &max_key), DepositStatus::Released);
+
+    // MAX_PR_KEY_LEN + 1 (257) bytes rejected
+    let too_long = "a".repeat(MAX_PR_KEY_LEN + 1);
+    let err = do_deposit(&mut chain, contract, AGENT, &too_long, Amount::from_ccd(1)).unwrap_err();
+    assert_eq!(
+        err.parse_return_value::<ContractError>().unwrap(),
+        ContractError::InvalidPrKey
+    );
+}
+
+#[test]
+fn concurrent_deposits_are_isolated_and_emit_events() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr1 = "bluebridgehq/byline-demo#22";
+    let pr2 = "bluebridgehq/byline-demo#23";
+
+    let dep1 = do_deposit(&mut chain, contract, AGENT, pr1, Amount::from_ccd(50)).unwrap();
+    let dep2 = do_deposit(&mut chain, contract, AGENT_B, pr2, Amount::from_ccd(100)).unwrap();
+
+    // Verify Deposited events
+    let ev1: Vec<DepositEvent> = dep1.events().flat_map(|(_, e)| e).map(|e| e.parse().unwrap()).collect();
+    assert_eq!(
+        ev1,
+        vec![DepositEvent::Deposited {
+            pr_key: pr1.into(),
+            depositor: AGENT,
+            amount: Amount::from_ccd(50),
+        }]
+    );
+    let ev2: Vec<DepositEvent> = dep2.events().flat_map(|(_, e)| e).map(|e| e.parse().unwrap()).collect();
+    assert_eq!(
+        ev2,
+        vec![DepositEvent::Deposited {
+            pr_key: pr2.into(),
+            depositor: AGENT_B,
+            amount: Amount::from_ccd(100),
+        }]
+    );
+    assert_eq!(chain.contract_balance(contract), Some(Amount::from_ccd(150)));
+
+    // Release pr1 -> only AGENT refunded, pr2 remains Held
+    let agent_a_before = chain.account_balance_available(AGENT).unwrap();
+    let rel1 = Verdict {
+        contract,
+        pr_key: pr1.into(),
+        action: VerdictAction::Release,
+    };
+    let rel_res =
+        call_verdict(&mut chain, contract, ADMIN, "release", rel1.clone(), sign_verdict(&sk, &rel1))
+            .unwrap();
+    let rel_events: Vec<DepositEvent> =
+        rel_res.events().flat_map(|(_, e)| e).map(|e| e.parse().unwrap()).collect();
+    assert_eq!(
+        rel_events,
+        vec![DepositEvent::Released {
+            pr_key: pr1.into(),
+            depositor: AGENT,
+            amount: Amount::from_ccd(50),
+        }]
+    );
+    assert_eq!(
+        chain.account_balance_available(AGENT).unwrap(),
+        agent_a_before + Amount::from_ccd(50)
+    );
+    assert_eq!(query_status(&chain, contract, pr2), DepositStatus::Held);
+    assert_eq!(chain.contract_balance(contract), Some(Amount::from_ccd(100)));
+
+    // Forfeit pr2 -> MAINTAINER receives 100 CCD, contract balance hits 0
+    let maint_before = chain.account_balance_available(MAINTAINER).unwrap();
+    let forf2 = Verdict {
+        contract,
+        pr_key: pr2.into(),
+        action: VerdictAction::Forfeit {
+            recipient: MAINTAINER,
+        },
+    };
+    let forf_res = call_verdict(
+        &mut chain,
+        contract,
+        ADMIN,
+        "forfeit",
+        forf2.clone(),
+        sign_verdict(&sk, &forf2),
+    )
+    .unwrap();
+    let forf_events: Vec<DepositEvent> =
+        forf_res.events().flat_map(|(_, e)| e).map(|e| e.parse().unwrap()).collect();
+    assert_eq!(
+        forf_events,
+        vec![DepositEvent::Forfeited {
+            pr_key: pr2.into(),
+            recipient: MAINTAINER,
+            amount: Amount::from_ccd(100),
+        }]
+    );
+    assert_eq!(
+        chain.account_balance_available(MAINTAINER).unwrap(),
+        maint_before + Amount::from_ccd(100)
+    );
+    assert_eq!(chain.contract_balance(contract), Some(Amount::zero()));
+}
+
+#[test]
+fn malformed_parameters_rejected_with_parse_params() {
+    let (mut chain, contract, _, _, _) = setup();
+    let err = chain
+        .contract_update(
+            SIGNER,
+            AGENT,
+            Address::Account(AGENT),
+            Energy::from(10_000),
+            UpdateContractPayload {
+                amount: Amount::from_ccd(5),
+                address: contract,
+                receive_name: OwnedReceiveName::new_unchecked("byline_deposit.deposit".into()),
+                message: OwnedParameter::empty(),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(
+        err.parse_return_value::<ContractError>().unwrap(),
+        ContractError::ParseParams
+    );
 }
