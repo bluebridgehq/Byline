@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   githubLoginFromCard,
+  normalizeGithubLogin,
   RegistryClient,
   RegistryUnreachable,
   registryConfigFromEnv,
@@ -168,6 +169,25 @@ describe("githubLoginFromCard", () => {
     expect(githubLoginFromCard({})).toBeUndefined();
     expect(githubLoginFromCard(null)).toBeUndefined();
   });
+});
+
+describe("normalizeGithubLogin", () => {
+  it.each([
+    ["byline-good-agent", "byline-good-agent"],
+    ["@byline-good-agent", "byline-good-agent"],
+    ["https://github.com/byline-good-agent", "byline-good-agent"],
+    ["http://www.github.com/byline-good-agent/", "byline-good-agent"],
+    ["github.com/byline-good-agent", "byline-good-agent"],
+  ])("reads %s", (raw, login) => {
+    expect(normalizeGithubLogin(raw)).toBe(login);
+  });
+
+  it.each(["https://gitlab.com/x", "has space", "-leading-dash", "a".repeat(40), ""])(
+    "rejects %s",
+    (raw) => {
+      expect(normalizeGithubLogin(raw)).toBeUndefined();
+    },
+  );
 });
 
 describe("registryConfigFromEnv", () => {

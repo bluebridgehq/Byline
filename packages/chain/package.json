@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@byline/core": "workspace:*"
+    "@byline/core": "workspace:*",
+    "@concordium/web-sdk": "12.1.0",
+    "@noble/curves": "2.4.0"
   }
 }
