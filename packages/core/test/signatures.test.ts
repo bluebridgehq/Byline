@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import fixture from "../../../packages/core/test/fixtures/ssh-signed-commit.json" with {
-  type: "json",
-};
 import { checkCommit } from "../src/signatures.ts";
+import fixture from "./fixtures/ssh-signed-commit.json" with { type: "json" };
 
 describe("checkCommit", () => {
   it("accepts a valid SSH signature", () => {

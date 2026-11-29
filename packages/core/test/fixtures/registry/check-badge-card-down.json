@@ -1,0 +1,36 @@
+{
+  "token_id": 1449,
+  "token_address": "JyP9X5PpNatg3zfjCcn3S",
+  "agent_uri": "https://skillmark-index.onrender.com/agents/hermes/agent-card.json",
+  "http_status": null,
+  "card_sha256": null,
+  "on_chain": {
+    "owner_account": "4Vrg5rkHN7m2STNTgYAqrxHE1jMAhkeZZ3rfifmtattD9PE5dK",
+    "status": "Active",
+    "agent_uri": "https://skillmark-index.onrender.com/agents/hermes/agent-card.json",
+    "metadata_hash_hex": "f8a56aa1c85d1111e7d11c84b9c4d4622243186b4142f2d709f32b3571165b16"
+  },
+  "checks": {
+    "on_chain_agent_found": true,
+    "status_active": true,
+    "has_agent_uri": true,
+    "card_fetched": false
+  },
+  "badge_valid": false,
+  "issues": [
+    {
+      "severity": "error",
+      "field": "card_fetch",
+      "message": "could not fetch card: GET https://skillmark-index.onrender.com/agents/hermes/agent-card.json: error sending request for url (https://skillmark-index.onrender.com/agents/hermes/agent-card.json)",
+      "expected": "HTTP 200"
+    }
+  ],
+  "network": "testnet",
+  "expected": {
+    "chain": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+    "contracts": {
+      "cis8004": "12802,0",
+      "cis8": "12801,0"
+    }
+  }
+}

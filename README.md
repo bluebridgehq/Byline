@@ -23,7 +23,7 @@ Agent Registry (CIS-8004), Verified by Concordium badge, CIS-8 key registry, x40
 | ------------------- | --------------------------------------------------------------------------- |
 | `apps/app`          | GitHub App (Probot)                                                         |
 | `apps/cli`          | `byline` CLI for agent owners: key, CIS-8 binding, Agent Card, registration |
-| `packages/core`     | Commit signature verification, shared types, decision logic                 |
+| `packages/core`     | Commit signature checks, Concordium registry reads, verdict logic           |
 | `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, x402                       |
 | `contracts/deposit` | Rust contract holding refundable deposits in CCD                            |
 | `demo`              | Demo agents and end to end script                                           |
@@ -38,6 +38,12 @@ pnpm install
 pnpm lint
 pnpm typecheck
 pnpm test
+```
+
+Check a signing key against Concordium testnet the way a PR would (prints each lookup and the verdict):
+
+```bash
+pnpm smoke:testnet <ed25519PubKeyHex> <githubLogin>
 ```
 
 Run the app locally (Probot opens a setup wizard the first time):

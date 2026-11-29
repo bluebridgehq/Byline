@@ -1,0 +1,24 @@
+{
+  "network": "testnet",
+  "token_address": "JyP9X5PpNatg3zfjCcn3S",
+  "token_id": "1449",
+  "token_id_u64": 1449,
+  "owner_account": "4Vrg5rkHN7m2STNTgYAqrxHE1jMAhkeZZ3rfifmtattD9PE5dK",
+  "agent_uri": "https://skillmark-index.onrender.com/agents/hermes/agent-card.json",
+  "metadata_hash_hex": "f8a56aa1c85d1111e7d11c84b9c4d4622243186b4142f2d709f32b3571165b16",
+  "external_reference": {
+    "contract_address": {
+      "index": 12801,
+      "subindex": 0
+    },
+    "kind": "Cis8",
+    "key": {
+      "namespace": "skillmark:v1",
+      "key_type": "ed25519",
+      "public_key_hex": "9125d2b7c75a89806009aae75446829b59e8b22507b5f365a132bbcd7cc0417d"
+    }
+  },
+  "agent_wallet": "4Vrg5rkHN7m2STNTgYAqrxHE1jMAhkeZZ3rfifmtattD9PE5dK",
+  "status": "Active",
+  "registered_at": "2026-11-23T09:19:02.623+00:00"
+}
