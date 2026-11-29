@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { RegistryClient, TESTNET } from "@byline/core";
+import { type Registry, RegistryClient, TESTNET } from "@byline/core";
 import {
   type BuildAgentCardInput,
   type BuildAgentCardResult,
@@ -74,9 +74,21 @@ export async function registerAgentOnChain(opts: {
   agentUri?: string;
   metadataHashHex?: string;
   mcp?: ConcordiumMcpClient;
+  registry?: Registry;
 }): Promise<RegisterAgentResult> {
   const namespace = opts.namespace ?? DEFAULT_CIS8_NAMESPACE;
   const mcp = opts.mcp ?? new ConcordiumMcpClient({ network: "testnet" });
+  const registry = opts.registry ?? new RegistryClient({ ...TESTNET, namespace });
+
+  // A second mint for the same key would leave two agents and Byline could pick the stale one.
+  const existing = await registry.agentByKey(opts.pubKeyHex);
+  if (existing) {
+    throw new Error(
+      `Key is already registered as agent token_id=${existing.tokenId} (${existing.tokenAddress}). ` +
+        "Use `byline register --repin` to update its card instead.",
+    );
+  }
+
   const payload = await mcp.buildRegisterAgent({
     sender: opts.wallet.address,
     agentUri: opts.agentUri ?? null,
@@ -87,7 +99,6 @@ export async function registerAgentOnChain(opts: {
   });
   const tx = await submitContractUpdate(opts.wallet, payload);
 
-  const registry = new RegistryClient({ ...TESTNET, namespace });
   const agent = await registry.agentByKey(opts.pubKeyHex);
   return {
     tx,

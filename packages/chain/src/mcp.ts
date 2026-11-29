@@ -1,4 +1,4 @@
-import type { Network } from "@byline/core";
+import { callMcpTool, type Network, normalizeGithubLogin } from "@byline/core";
 
 export const DEFAULT_MCP_URL = "https://agent-registry-mcp.concordium.com/mcp";
 export const DEFAULT_CIS8_NAMESPACE = "byline:git-ssh";
@@ -52,7 +52,6 @@ export class ConcordiumMcpClient {
   readonly network: Network;
   private readonly timeoutMs: number;
   private readonly fetch: typeof fetch;
-  private rpcId = 0;
 
   constructor(opts: McpClientOptions = {}) {
     this.url = opts.url ?? DEFAULT_MCP_URL;
@@ -62,40 +61,13 @@ export class ConcordiumMcpClient {
   }
 
   async callTool<T>(name: string, args: Record<string, unknown>): Promise<T> {
-    const res = await this.fetch(this.url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: ++this.rpcId,
-        method: "tools/call",
-        params: { name, arguments: { ...args, network: this.network } },
-      }),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-    if (!res.ok) throw new Error(`MCP HTTP ${res.status} (${name}): ${await res.text()}`);
-    const body = await res.text();
-    let json = body;
-    if (res.headers.get("content-type")?.includes("text/event-stream")) {
-      const line = body
-        .split("\n")
-        .filter((l) => l.startsWith("data:"))
-        .pop();
-      json = line?.slice(5) ?? "";
-    }
-    const msg = JSON.parse(json) as {
-      result?: { content?: { text?: string }[]; isError?: boolean };
-      error?: { message?: string };
-    };
-    if (msg.error) throw new Error(`MCP error (${name}): ${msg.error.message ?? "unknown"}`);
-    const text = msg.result?.content?.[0]?.text;
-    if (msg.result?.isError || text === undefined) {
-      throw new Error(`MCP tool failed (${name}): ${text ?? "empty response"}`);
-    }
-    return JSON.parse(text) as T;
+    const out = await callMcpTool<T>(
+      { url: this.url, network: this.network, timeoutMs: this.timeoutMs, fetch: this.fetch },
+      name,
+      args,
+    );
+    if (out === null) throw new Error(`MCP tool ${name} returned null`);
+    return out;
   }
 
   buildCis8CanonicalBytes(params: {
@@ -141,7 +113,12 @@ export class ConcordiumMcpClient {
   }
 
   async buildAgentCard(input: BuildAgentCardInput): Promise<BuildAgentCardResult> {
-    const github = input.githubLogin.replace(/^@/, "").replace(/^https:\/\/github\.com\//i, "");
+    const github = normalizeGithubLogin(input.githubLogin);
+    if (!github) {
+      throw new Error(
+        `"${input.githubLogin}" is not a GitHub login. Pass the agent's login, e.g. --github byline-good-agent`,
+      );
+    }
     const args: Record<string, unknown> = {
       name: input.name,
       description: input.description,

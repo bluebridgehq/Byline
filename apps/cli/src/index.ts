@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
   bindKeyOnChain,
@@ -12,7 +12,14 @@ import {
   repinAgentUriOnChain,
 } from "@byline/chain";
 import { RegistryClient, TESTNET } from "@byline/core";
-import { expandHome, getBoolFlag, getStringFlag, parseFlags, requireStringFlag } from "./args.ts";
+import {
+  getBoolFlag,
+  getStringFlag,
+  invocationDir,
+  parseFlags,
+  requireStringFlag,
+  resolvePath,
+} from "./args.ts";
 import { helpText, isCommand } from "./commands.ts";
 
 const DEFAULT_KEY_PATH = "~/.ssh/byline_agent_ed25519";
@@ -25,7 +32,7 @@ function resolvePubKeyHex(flags: Record<string, string | boolean>): string {
     }
     return direct.toLowerCase();
   }
-  const keyPath = expandHome(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
+  const keyPath = resolvePath(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
   const pubPath = keyPath.endsWith(".pub") ? keyPath : `${keyPath}.pub`;
   if (existsSync(pubPath)) {
     return parseOpenSshEd25519PublicKey(readFileSync(pubPath, "utf8")).publicKeyHex;
@@ -35,7 +42,7 @@ function resolvePubKeyHex(flags: Record<string, string | boolean>): string {
 
 function cmdInit(argv: string[]): number {
   const { flags } = parseFlags(argv);
-  const keyPath = expandHome(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
+  const keyPath = resolvePath(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
   const comment = getStringFlag(flags, "comment") ?? "byline-agent";
   const force = getBoolFlag(flags, "force");
 
@@ -48,6 +55,11 @@ function cmdInit(argv: string[]): number {
     return 0;
   }
 
+  if (force && existsSync(keyPath)) {
+    console.warn(`Overwriting ${keyPath}. A key already bound on chain will no longer match.`);
+    rmSync(keyPath, { force: true });
+    rmSync(`${keyPath}.pub`, { force: true });
+  }
   mkdirSync(dirname(keyPath), { recursive: true });
   execFileSync("ssh-keygen", ["-t", "ed25519", "-C", comment, "-f", keyPath, "-N", ""], {
     stdio: "inherit",
@@ -62,8 +74,8 @@ function cmdInit(argv: string[]): number {
 
 async function cmdBind(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);
-  const walletPath = expandHome(requireStringFlag(flags, "wallet"));
-  const keyPath = expandHome(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
+  const walletPath = resolvePath(requireStringFlag(flags, "wallet"));
+  const keyPath = resolvePath(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
   const namespace = getStringFlag(flags, "namespace") ?? DEFAULT_CIS8_NAMESPACE;
 
   const wallet = loadWalletFile(walletPath);
@@ -86,7 +98,7 @@ async function cmdCard(argv: string[]): Promise<number> {
   const githubLogin = requireStringFlag(flags, "github");
   const walletPath = getStringFlag(flags, "wallet");
   const ownerAccount = walletPath
-    ? loadWalletFile(expandHome(walletPath)).address
+    ? loadWalletFile(resolvePath(walletPath)).address
     : requireStringFlag(flags, "owner");
   const agentWallet = getStringFlag(flags, "agent-wallet") ?? ownerAccount;
   const tokenId = getStringFlag(flags, "token-id");
@@ -110,7 +122,7 @@ async function cmdCard(argv: string[]): Promise<number> {
   });
 
   if (outPath) {
-    const resolved = expandHome(outPath);
+    const resolved = resolvePath(outPath);
     mkdirSync(dirname(resolved), { recursive: true });
     // Write canonical JSON byte-for-byte — never reformat after hashing.
     writeFileSync(resolved, result.card_json, "utf8");
@@ -125,7 +137,7 @@ async function cmdCard(argv: string[]): Promise<number> {
 
 async function cmdRegister(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);
-  const walletPath = expandHome(requireStringFlag(flags, "wallet"));
+  const walletPath = resolvePath(requireStringFlag(flags, "wallet"));
   const wallet = loadWalletFile(walletPath);
   const agentUri = getStringFlag(flags, "uri");
   const metadataHashHex = getStringFlag(flags, "hash");
@@ -164,14 +176,26 @@ async function cmdRegister(argv: string[]): Promise<number> {
 
 function cmdGitSetup(argv: string[]): number {
   const { flags } = parseFlags(argv);
-  const keyPath = expandHome(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
+  const keyPath = resolvePath(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
   const pubPath = keyPath.endsWith(".pub") ? keyPath : `${keyPath}.pub`;
   if (!existsSync(pubPath)) throw new Error(`Public key not found at ${pubPath}`);
-  const scope = getBoolFlag(flags, "global") ? ["--global"] : [];
-  execFileSync("git", ["config", ...scope, "gpg.format", "ssh"], { stdio: "inherit" });
-  execFileSync("git", ["config", ...scope, "user.signingkey", pubPath], { stdio: "inherit" });
-  execFileSync("git", ["config", ...scope, "commit.gpgsign", "true"], { stdio: "inherit" });
-  console.log(`Configured git SSH signing (${scope.length ? "global" : "local"}) with ${pubPath}`);
+  const global = getBoolFlag(flags, "global");
+  const repo = resolvePath(getStringFlag(flags, "repo") ?? invocationDir());
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      global ? ["config", "--global", ...args] : ["-C", repo, "config", ...args],
+      {
+        stdio: "inherit",
+      },
+    );
+  if (!global) {
+    execFileSync("git", ["-C", repo, "rev-parse", "--is-inside-work-tree"], { stdio: "ignore" });
+  }
+  git("gpg.format", "ssh");
+  git("user.signingkey", pubPath);
+  git("commit.gpgsign", "true");
+  console.log(`Configured git SSH signing (${global ? "global" : repo}) with ${pubPath}`);
   return 0;
 }
 
