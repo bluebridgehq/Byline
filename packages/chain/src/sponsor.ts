@@ -5,7 +5,7 @@ import {
   Transaction,
 } from "@concordium/web-sdk";
 import type { ConcordiumGRPCNodeClient } from "@concordium/web-sdk/nodejs";
-import { type ContractRef, createGrpcClient, DEPOSIT_CONTRACT_NAME } from "./deposit.ts";
+import { type ContractRef, createGrpcClient, DEPOSIT_CONTRACT_NAME, jsonSafe } from "./deposit.ts";
 import type { GrpcConfig, LoadedWallet } from "./submit.ts";
 
 export type SponsorPolicy = {
@@ -30,6 +30,11 @@ export class SponsorPolicyError extends Error {
   }
 }
 
+type SignableV1 = Extract<Transaction.Signable, { version: 1 }>;
+
+/** Checks the sender's own signature on a half-signed transaction. */
+export type SenderVerifier = (signable: SignableV1) => Promise<boolean>;
+
 export type SponsorSubmitResult = {
   txHash: string;
   explorerUrl: string;
@@ -52,11 +57,13 @@ export class SponsorService {
   private readonly maxPerMinute: number;
   private readonly client: ConcordiumGRPCNodeClient;
   private readonly rateBuckets = new Map<string, number[]>();
+  private readonly verifySender: SenderVerifier;
 
   constructor(
     private readonly sponsorWallet: LoadedWallet,
     private readonly policy: SponsorPolicy,
     grpc?: GrpcConfig,
+    verifySender?: SenderVerifier,
   ) {
     this.sponsorAddress = sponsorWallet.address;
     this.allowedEntrypoints = new Set(
@@ -70,9 +77,13 @@ export class SponsorService {
     this.maxExpirySeconds = policy.maxExpirySeconds ?? 600;
     this.maxPerMinute = policy.maxRequestsPerAccountPerMinute ?? 20;
     this.client = createGrpcClient(grpc);
+    this.verifySender = verifySender ?? ((signable) => this.verifyAgainstChain(signable));
   }
 
-  /** Validate a V1 signable transaction against the sponsor security policy. Throws SponsorPolicyError on any violation. */
+  /**
+   * Validate a V1 signable transaction against the sponsor policy. Throws SponsorPolicyError on any
+   * violation. Pure: it does not touch the rate limit, which only counts verified requests.
+   */
   validate(signable: Transaction.Signable, nowMs = Date.now()): void {
     if (signable.version !== 1) {
       throw new SponsorPolicyError("Only version 1 sponsored transactions are accepted");
@@ -104,7 +115,6 @@ export class SponsorService {
     }
 
     const sender = header.sender.address;
-    this.checkRateLimit(sender, nowMs);
 
     // Payload allowlist
     const payload = signable.payload as unknown as {
@@ -159,6 +169,11 @@ export class SponsorService {
     if (signable.version !== 1) {
       throw new SponsorPolicyError("Only version 1 sponsored transactions are accepted");
     }
+    // Only a request the sender really signed may use up the sender's quota.
+    if (!(await this.verifySender(signable))) {
+      throw new SponsorPolicyError("Sender signature is missing or invalid");
+    }
+    this.checkRateLimit(signable.header.sender.address, nowMs);
     const signer = buildAccountSigner(this.sponsorWallet.exportData);
     return Transaction.sponsor(signable, signer);
   }
@@ -172,7 +187,7 @@ export class SponsorService {
     const summary = final.summary as { rejectReason?: unknown };
     if (summary?.rejectReason) {
       throw new Error(
-        `Sponsored transaction ${hash.toString()} rejected: ${JSON.stringify(summary.rejectReason, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+        `Sponsored transaction ${hash.toString()} rejected: ${jsonSafe(summary.rejectReason)}`,
       );
     }
     const txHash = hash.toString();
@@ -181,6 +196,13 @@ export class SponsorService {
       explorerUrl: `https://ccdexplorer.io/testnet/transaction/${txHash}`,
       sponsorAddress: this.sponsorAddress,
     };
+  }
+
+  private async verifyAgainstChain(signable: SignableV1): Promise<boolean> {
+    const sig = signable.signatures?.sender;
+    if (!sig || Object.keys(sig).length === 0) return false;
+    const info = await this.client.getAccountInfo(signable.header.sender);
+    return Transaction.verifySignature(signable, sig, info);
   }
 
   private checkRateLimit(sender: string, nowMs: number): void {

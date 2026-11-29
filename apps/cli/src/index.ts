@@ -4,15 +4,16 @@ import { dirname } from "node:path";
 import {
   bindKeyOnChain,
   buildAgentCardJson,
-  ConcordiumDepositClient,
   DEFAULT_CIS8_NAMESPACE,
   loadWalletFile,
   parseOpenSshEd25519PrivateKey,
   parseOpenSshEd25519PublicKey,
   registerAgentOnChain,
   repinAgentUriOnChain,
+  SponsorService,
+  submitDeposit,
 } from "@byline/chain";
-import { RegistryClient, TESTNET } from "@byline/core";
+import { isPrKey, RegistryClient, TESTNET } from "@byline/core";
 import {
   getBoolFlag,
   getStringFlag,
@@ -221,10 +222,17 @@ async function cmdDeposit(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);
   const walletPath = resolvePath(requireStringFlag(flags, "wallet"));
   const prKey = requireStringFlag(flags, "pr");
+  // The contract has no admin path, so a deposit under a wrong key could never be paid out.
+  if (!isPrKey(prKey)) {
+    throw new Error(
+      `Invalid --pr "${prKey}", expected "owner/repo#number", e.g. bluebridgehq/byline-demo#7`,
+    );
+  }
   const amount = Number(getStringFlag(flags, "amount") ?? "10");
   const contractRaw = getStringFlag(flags, "contract") ?? process.env.DEPOSIT_CONTRACT;
-  if (!contractRaw)
+  if (!contractRaw) {
     throw new Error("Missing --contract <index,subindex> (or DEPOSIT_CONTRACT env)");
+  }
   const [index, subindex] = contractRaw.split(",").map(Number);
   if (!Number.isInteger(index) || !Number.isInteger(subindex)) {
     throw new Error(`Invalid contract "${contractRaw}", expected "<index>,<subindex>"`);
@@ -232,14 +240,23 @@ async function cmdDeposit(argv: string[]): Promise<number> {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error(`Invalid --amount "${amount}", must be > 0 CCD`);
   }
-  const wallet = loadWalletFile(walletPath);
-  const client = new ConcordiumDepositClient({
-    contract: { index: index as number, subindex: subindex as number },
-    operatorWallet: wallet,
-    verdictSeedHex: "00".repeat(32),
-  });
+  const contract = { index: index as number, subindex: subindex as number };
+  const sponsorPath = getStringFlag(flags, "sponsor-wallet") ?? process.env.SPONSOR_WALLET_EXPORT;
+  const sponsor = sponsorPath
+    ? new SponsorService(loadWalletFile(resolvePath(sponsorPath)), { depositContract: contract })
+    : undefined;
+  if (!sponsor) {
+    console.warn("No --sponsor-wallet (or SPONSOR_WALLET_EXPORT): the agent account pays the fee.");
+  }
+  const agentWallet = loadWalletFile(walletPath);
   console.log(`Depositing ${amount} CCD for ${prKey} into <${index},${subindex}>...`);
-  const { txHash } = await client.deposit(wallet, prKey, amount);
+  const { txHash } = await submitDeposit({
+    contract,
+    agentWallet,
+    prKey,
+    amountCcd: amount,
+    sponsor,
+  });
   console.log(`txHash:   ${txHash}`);
   console.log(`explorer: https://ccdexplorer.io/testnet/transaction/${txHash}`);
   return 0;

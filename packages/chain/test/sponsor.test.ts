@@ -54,15 +54,61 @@ describe("SponsorService policy and half-signed round-trip", () => {
   const senderWallet = makeFakeWallet(SENDER_ADDR, 1);
   const sponsorWallet = makeFakeWallet(SPONSOR_ADDR, 2);
 
-  function makeService(maxPerMinute = 20) {
-    return new SponsorService(sponsorWallet, {
-      depositContract: DEPOSIT_CONTRACT,
-      operatorAccount: SENDER_ADDR,
-      maxEnergy: 30_000n,
-      maxExpirySeconds: 600,
-      maxRequestsPerAccountPerMinute: maxPerMinute,
-    });
+  function makeService(maxPerMinute = 20, senderSigned = true) {
+    return new SponsorService(
+      sponsorWallet,
+      {
+        depositContract: DEPOSIT_CONTRACT,
+        operatorAccount: SENDER_ADDR,
+        maxEnergy: 30_000n,
+        maxExpirySeconds: 600,
+        maxRequestsPerAccountPerMinute: maxPerMinute,
+      },
+      undefined,
+      async () => senderSigned,
+    );
   }
+
+  async function halfSignedRelease() {
+    const signable = Transaction.updateContract(
+      {
+        amount: CcdAmount.zero(),
+        address: ContractAddress.create(DEPOSIT_CONTRACT.index, DEPOSIT_CONTRACT.subindex),
+        receiveName: ReceiveName.fromString("byline_deposit.release"),
+        message: Parameter.fromHexString("00"),
+      },
+      Energy.create(20_000n),
+    )
+      .addMetadata({
+        sender: AccountAddress.fromBase58(SENDER_ADDR),
+        nonce: SequenceNumber.create(1n),
+        expiry: TransactionExpiry.futureMinutes(5),
+      })
+      .addSponsor(AccountAddress.fromBase58(SPONSOR_ADDR))
+      .build();
+    const halfSigned = await Transaction.sign(
+      signable,
+      buildAccountSigner(senderWallet.exportData),
+    );
+    return Transaction.toJSON(halfSigned);
+  }
+
+  it("refuses a request the sender did not sign, without using up the sender's quota", async () => {
+    const forged = makeService(1, false);
+    await expect(forged.sponsorHalfSigned(await halfSignedRelease())).rejects.toThrow(
+      /Sender signature/,
+    );
+    await expect(forged.sponsorHalfSigned(await halfSignedRelease())).rejects.toThrow(
+      /Sender signature/,
+    );
+
+    const real = makeService(1, true);
+    const json = await halfSignedRelease();
+    expect(() => real.validate(Transaction.signableFromJSON(json))).not.toThrow();
+    expect(() => real.validate(Transaction.signableFromJSON(json))).not.toThrow();
+    await expect(real.sponsorHalfSigned(json)).resolves.toBeDefined();
+    await expect(real.sponsorHalfSigned(await halfSignedRelease())).rejects.toThrow(/Rate limit/);
+  });
 
   it("completes a half-signed sponsored tx round-trip (toJSON -> signableFromJSON -> sponsor -> finalize)", async () => {
     const service = makeService();

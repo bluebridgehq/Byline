@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { DepositClient, DepositStatus, TxResult } from "@byline/core";
+import type { DepositClient, DepositInfo, DepositStatus, TxResult } from "@byline/core";
 import {
   AccountAddress,
   buildAccountSigner,
@@ -33,6 +33,11 @@ export type DepositVerdict = {
   prKey: string;
   action: VerdictAction;
 };
+
+/** JSON.stringify that survives the bigint fields in SDK reject reasons and summaries. */
+export function jsonSafe(value: unknown): string {
+  return JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+}
 
 function encodeU32LE(n: number): Buffer {
   const b = Buffer.alloc(4);
@@ -133,6 +138,23 @@ export function deserializeDepositStatus(bytes: Uint8Array): DepositStatus {
   }
 }
 
+/** Deserialize Option<DepositRecord> returned by `byline_deposit.view_deposit`. */
+export function deserializeDepositRecord(bytes: Uint8Array): DepositInfo {
+  const b = Buffer.from(bytes);
+  if (b.length < 1) throw new Error("Empty view_deposit return value");
+  if (b[0] === 0) return { status: "none", depositor: null, amountMicroCcd: 0n };
+  if (b[0] !== 1 || b.length < 42) throw new Error("Malformed view_deposit return value");
+  const depositor = b.subarray(1, 33);
+  const address = AccountAddress.fromBuffer(
+    depositor.buffer.slice(depositor.byteOffset, depositor.byteOffset + 32),
+  );
+  return {
+    depositor: AccountAddress.toBase58(address),
+    amountMicroCcd: b.readBigUInt64LE(33),
+    status: deserializeDepositStatus(b.subarray(41)),
+  };
+}
+
 export function createGrpcClient(grpc: GrpcConfig = {}): ConcordiumGRPCNodeClient {
   return new ConcordiumGRPCNodeClient(
     grpc.host ?? TESTNET_GRPC.host,
@@ -172,8 +194,8 @@ export async function deployDepositContract(opts: {
   try {
     await client.getModuleSource(modRef);
     alreadyExists = true;
-  } catch {
-    alreadyExists = false;
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== "NOT_FOUND") throw err;
   }
 
   if (!alreadyExists) {
@@ -186,7 +208,7 @@ export async function deployDepositContract(opts: {
     const deployFinal = await client.waitForTransactionFinalization(deployHash);
     const deploySummary = deployFinal.summary as { rejectReason?: unknown };
     if (deploySummary.rejectReason) {
-      throw new Error(`Deploy module rejected: ${JSON.stringify(deploySummary.rejectReason)}`);
+      throw new Error(`Deploy module rejected: ${jsonSafe(deploySummary.rejectReason)}`);
     }
     deployTxHash = deployHash.toString();
   }
@@ -215,7 +237,7 @@ export async function deployDepositContract(opts: {
     rejectReason?: unknown;
   };
   if (initSummary.rejectReason || !initSummary.contractInitialized) {
-    throw new Error(`Init contract rejected: ${JSON.stringify(initSummary)}`);
+    throw new Error(`Init contract rejected: ${jsonSafe(initSummary)}`);
   }
   const addr = initSummary.contractInitialized.address;
   const contract: ContractRef = {
@@ -251,53 +273,40 @@ export class ConcordiumDepositClient implements DepositClient {
   }
 
   async status(prKey: string): Promise<DepositStatus> {
+    return deserializeDepositStatus(await this.view("view_status", prKey));
+  }
+
+  /** Depositor and amount too: the app must check these, since anyone can deposit for any PR key. */
+  async info(prKey: string): Promise<DepositInfo> {
+    return deserializeDepositRecord(await this.view("view_deposit", prKey));
+  }
+
+  private async view(
+    entrypoint: "view_status" | "view_deposit",
+    prKey: string,
+  ): Promise<Uint8Array> {
     const res = await this.client.invokeContract({
       contract: ContractAddress.create(this.contract.index, this.contract.subindex),
-      method: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.view_status`),
+      method: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.${entrypoint}`),
       parameter: Parameter.fromHexString(serializePrKeyParam(prKey).toString("hex")),
     });
     if (!res || res.tag === "failure") {
-      throw new Error(`view_status failed: ${res ? JSON.stringify(res.reason) : "empty response"}`);
+      throw new Error(`${entrypoint} failed: ${res ? jsonSafe(res.reason) : "empty response"}`);
     }
-    if (!res.returnValue) throw new Error("view_status returned empty value");
-    return deserializeDepositStatus(res.returnValue.buffer);
+    if (!res.returnValue) throw new Error(`${entrypoint} returned empty value`);
+    return res.returnValue.buffer;
   }
 
   /** Agent locks CCD against a PR key. Uses SponsorService if configured so the agent pays 0 fee. */
-  async deposit(
-    agentWallet: LoadedWallet,
-    prKey: string,
-    amountCcd: number | bigint,
-  ): Promise<TxResult> {
-    const sender = AccountAddress.fromBase58(agentWallet.address);
-    const { nonce } = await this.client.getNextAccountNonce(sender);
-    const payload = {
-      amount: CcdAmount.fromCcd(amountCcd),
-      address: ContractAddress.create(this.contract.index, this.contract.subindex),
-      receiveName: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.deposit`),
-      message: Parameter.fromHexString(serializePrKeyParam(prKey).toString("hex")),
-    };
-    const energy = Energy.create(20_000n);
-    const signer = buildAccountSigner(agentWallet.exportData);
-
-    if (this.opts.sponsor) {
-      const signable = Transaction.updateContract(payload, energy)
-        .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(5) })
-        .addSponsor(AccountAddress.fromBase58(this.opts.sponsor.sponsorAddress))
-        .build();
-      const halfSigned = await Transaction.sign(signable, signer);
-      const res = await this.opts.sponsor.sponsorAndSubmit(Transaction.toJSON(halfSigned));
-      return { txHash: res.txHash };
-    }
-
-    const tx = Transaction.updateContract(payload, energy)
-      .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(10) })
-      .build();
-    const signed = await Transaction.sign(tx, signer);
-    const hash = await this.client.sendTransaction(Transaction.finalize(signed));
-    const final = await this.client.waitForTransactionFinalization(hash);
-    assertSucceeded(final.summary, hash.toString());
-    return { txHash: hash.toString() };
+  deposit(agentWallet: LoadedWallet, prKey: string, amountCcd: number | bigint): Promise<TxResult> {
+    return submitDeposit({
+      contract: this.contract,
+      agentWallet,
+      prKey,
+      amountCcd,
+      sponsor: this.opts.sponsor,
+      client: this.client,
+    });
   }
 
   async release(prKey: string): Promise<TxResult> {
@@ -355,12 +364,55 @@ export class ConcordiumDepositClient implements DepositClient {
   }
 }
 
+/**
+ * Deposit as the agent. Needs only the agent's wallet, never the operator wallet or verdict key,
+ * so agent-side tools (the CLI) can use it. With a sponsor the agent pays no fee.
+ */
+export async function submitDeposit(opts: {
+  contract: ContractRef;
+  agentWallet: LoadedWallet;
+  prKey: string;
+  amountCcd: number | bigint;
+  sponsor?: SponsorService;
+  grpc?: GrpcConfig;
+  client?: ConcordiumGRPCNodeClient;
+}): Promise<TxResult> {
+  const client = opts.client ?? createGrpcClient(opts.grpc);
+  const sender = AccountAddress.fromBase58(opts.agentWallet.address);
+  const { nonce } = await client.getNextAccountNonce(sender);
+  const payload = {
+    amount: CcdAmount.fromCcd(opts.amountCcd),
+    address: ContractAddress.create(opts.contract.index, opts.contract.subindex),
+    receiveName: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.deposit`),
+    message: Parameter.fromHexString(serializePrKeyParam(opts.prKey).toString("hex")),
+  };
+  const energy = Energy.create(20_000n);
+  const signer = buildAccountSigner(opts.agentWallet.exportData);
+
+  if (opts.sponsor) {
+    const signable = Transaction.updateContract(payload, energy)
+      .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(5) })
+      .addSponsor(AccountAddress.fromBase58(opts.sponsor.sponsorAddress))
+      .build();
+    const halfSigned = await Transaction.sign(signable, signer);
+    const res = await opts.sponsor.sponsorAndSubmit(Transaction.toJSON(halfSigned));
+    return { txHash: res.txHash };
+  }
+
+  const tx = Transaction.updateContract(payload, energy)
+    .addMetadata({ sender, nonce, expiry: TransactionExpiry.futureMinutes(10) })
+    .build();
+  const signed = await Transaction.sign(tx, signer);
+  const hash = await client.sendTransaction(Transaction.finalize(signed));
+  const final = await client.waitForTransactionFinalization(hash);
+  assertSucceeded(final.summary, hash.toString());
+  return { txHash: hash.toString() };
+}
+
 function assertSucceeded(summary: unknown, txHash: string): void {
   const s = summary as { rejectReason?: unknown };
   if (s?.rejectReason) {
-    throw new Error(
-      `Transaction ${txHash} rejected: ${JSON.stringify(s.rejectReason, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
-    );
+    throw new Error(`Transaction ${txHash} rejected: ${jsonSafe(s.rejectReason)}`);
   }
 }
 
