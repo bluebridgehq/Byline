@@ -14,12 +14,16 @@ describe("parsePolicy", () => {
         exempt_collaborators: false,
         exempt_users: ["dependabot[bot]", 42],
         labels: { verified: "ok-agent", unverified: "who-is-this" },
+        deposit: { required_for: "new_agents", min_ccd: 2.5 },
+        maintainer_account: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
       }),
     ).toEqual({
       onUnverified: "close",
       exemptCollaborators: false,
       exemptUsers: ["dependabot[bot]"],
       labels: { verified: "ok-agent", unverified: "who-is-this" },
+      deposit: { requiredFor: "new_agents", minMicroCcd: 2_500_000n },
+      maintainerAccount: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
     });
   });
 
@@ -29,6 +33,8 @@ describe("parsePolicy", () => {
         on_unverified: "delete",
         exempt_collaborators: "no",
         labels: { verified: "" },
+        deposit: { required_for: "sometimes", min_ccd: -1 },
+        maintainer_account: "not-an-account",
       }),
     ).toEqual(DEFAULT_POLICY);
     expect(parsePolicy("on_unverified: close")).toEqual(DEFAULT_POLICY);

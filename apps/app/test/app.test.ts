@@ -1,4 +1,5 @@
-import { type Registry, RegistryUnreachable } from "@byline/core";
+import { MockDepositClient } from "@byline/chain";
+import { type DepositClient, type Registry, RegistryUnreachable } from "@byline/core";
 import nock from "nock";
 import { Probot, ProbotOctokit } from "probot";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -91,16 +92,22 @@ describe("Byline app", () => {
 
   let store: Store;
   let errors: unknown[];
+  let deposits: DepositClient | null;
 
-  const run = async (registry: Registry, event = prEvent(), deliveryId = "1") => {
+  const run = async (
+    registry: Registry,
+    event: object = prEvent(),
+    deliveryId = "1",
+    name = "pull_request",
+  ) => {
     const probot = new Probot({
       githubToken: "test",
       Octokit: ProbotOctokit.defaults({ retry: { enabled: false }, throttle: { enabled: false } }),
     });
     const queue = new KeyedQueue((_, err) => errors.push(err));
-    probot.load(createApp({ registry, store, queue }));
+    probot.load(createApp({ registry, store, queue, deposits }));
     // biome-ignore lint/suspicious/noExplicitAny: minimal webhook payload for the test
-    await probot.receive({ id: deliveryId, name: "pull_request", payload: event as any });
+    await probot.receive({ id: deliveryId, name: name as "pull_request", payload: event as any });
     await queue.idle();
   };
 
@@ -108,6 +115,7 @@ describe("Byline app", () => {
     sent = {};
     store = new Store();
     errors = [];
+    deposits = null;
     nock.disableNetConnect();
   });
 
@@ -330,5 +338,238 @@ describe("Byline app", () => {
     });
     expect(event?.body).toMatchObject({ outcome: "verified", author: AGENT, closed: false });
     expect(store.verifyChain()).toBeNull();
+  });
+
+  describe("deposits", () => {
+    const KEY = "bluebridgehq/byline-demo#1";
+    const OWNER = "4Ayv"; // ownerAccount of the agent in healthyRegistry()
+    const MAINTAINER = "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t";
+    const DEPOSIT_POLICY = `deposit:\n  required_for: new_agents\n  min_ccd: 10\nmaintainer_account: ${MAINTAINER}\n`;
+    let mock: MockDepositClient;
+
+    beforeEach(() => {
+      mock = new MockDepositClient();
+      deposits = mock;
+    });
+
+    const verifiedWithPolicy = (yaml: string | null = DEPOSIT_POLICY) =>
+      policy(nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(200, [signed]), yaml)
+        .post(`${REPO}/check-runs`, capture("check"))
+        .reply(201, {})
+        .post(`${REPO}/issues/1/labels`)
+        .reply(200, [])
+        .get(`${REPO}/issues/1/comments`)
+        .query(true)
+        .reply(200, []);
+
+    it("asks a new agent for a deposit, with the exact command and a re-check button", async () => {
+      const github = verifiedWithPolicy();
+      await run(healthyRegistry());
+
+      expect(github.isDone()).toBe(true);
+      expect(sent.check?.conclusion).toBe("action_required");
+      expect(output().title).toBe("Verified agent, deposit needed");
+      expect(output().summary).toContain(`byline deposit --pr ${KEY} --amount 10`);
+      expect(sent.check?.actions).toEqual([
+        expect.objectContaining({ identifier: "recheck_deposit", label: "Re-check deposit" }),
+      ]);
+    });
+
+    it("goes green once the agent's owner has deposited enough", async () => {
+      mock.hold(KEY, OWNER, 10_000_000n);
+      const github = verifiedWithPolicy();
+      await run(healthyRegistry());
+
+      expect(github.isDone()).toBe(true);
+      expect(sent.check?.conclusion).toBe("success");
+      expect(output().title).toBe("Verified agent, deposit held");
+      expect(sent.check?.actions).toBeUndefined();
+    });
+
+    it.each([
+      ["dust", OWNER, 1n],
+      ["someone else's deposit", "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST", 10_000_000n],
+    ])("does not accept %s", async (_, depositor, amount) => {
+      mock.hold(KEY, depositor, amount);
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+      expect(sent.check?.conclusion).toBe("action_required");
+    });
+
+    it("does not ask an agent that already has a merged PR", async () => {
+      store.appendEvent({
+        kind: "merged",
+        repo: "bluebridgehq/other-repo",
+        pr: 4,
+        headSha: "x",
+        body: { badge: "JyP9UUMcDCwgk4fy8a9dH" },
+      });
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+      expect(sent.check?.conclusion).toBe("success");
+      expect(output().title).toBe("Verified agent");
+    });
+
+    it("stays neutral when the repo wants deposits but none are configured", async () => {
+      deposits = null;
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+      expect(sent.check?.conclusion).toBe("neutral");
+      expect(output().title).toMatch(/deposits not set up/);
+    });
+
+    it("re-checks when the maintainer or agent presses the button", async () => {
+      verifiedWithPolicy();
+      await run(healthyRegistry(), prEvent(), "first");
+      expect(sent.check?.conclusion).toBe("action_required");
+
+      mock.hold(KEY, OWNER, 10_000_000n);
+      const github = verifiedWithPolicy()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, {
+          number: 1,
+          state: "open",
+          head: { sha: "head123" },
+          user: { login: AGENT },
+          author_association: "NONE",
+          labels: [],
+        });
+      await run(
+        healthyRegistry(),
+        {
+          action: "requested_action",
+          requested_action: { identifier: "recheck_deposit" },
+          repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+          check_run: { name: CHECK_NAME, pull_requests: [{ number: 1 }] },
+        },
+        "recheck",
+        "check_run",
+      );
+
+      expect(github.isDone()).toBe(true);
+      expect(sent.check?.conclusion).toBe("success");
+    });
+
+    const closeEvent = (merged: boolean) => ({
+      action: "closed",
+      number: 1,
+      repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+      pull_request: { number: 1, merged, user: { login: AGENT }, head: { sha: "head123" } },
+    });
+
+    const seedVerdict = () =>
+      store.appendEvent({
+        kind: "verdict",
+        repo: "bluebridgehq/byline-demo",
+        pr: 1,
+        headSha: "head123",
+        body: { verdict: { kind: "verified", agent: { badge: "JyP9UUMcDCwgk4fy8a9dH" } } },
+      });
+
+    it("refunds the deposit and records the merge when the PR is merged", async () => {
+      seedVerdict();
+      mock.hold(KEY, OWNER, 10_000_000n);
+      const github = nock(API).post(`${REPO}/issues/1/comments`, capture("comment")).reply(201, {});
+
+      await run(healthyRegistry(), closeEvent(true), "close", "pull_request");
+
+      expect(github.isDone()).toBe(true);
+      expect(await mock.status(KEY)).toBe("released");
+      expect(sent.comment?.body).toMatch(/refunded the 10 CCD deposit/);
+      expect(store.events().map((e) => e.kind)).toEqual(["verdict", "merged", "released"]);
+      expect(store.agentHas("merged", "JyP9UUMcDCwgk4fy8a9dH")).toBe(true);
+    });
+
+    it("refunds a declined PR too, without counting it as merged", async () => {
+      seedVerdict();
+      mock.hold(KEY, OWNER, 10_000_000n);
+      nock(API).post(`${REPO}/issues/1/comments`).reply(201, {});
+      await run(healthyRegistry(), closeEvent(false), "close", "pull_request");
+      expect(await mock.status(KEY)).toBe("released");
+      expect(store.agentHas("merged", "JyP9UUMcDCwgk4fy8a9dH")).toBe(false);
+    });
+
+    const commentEvent = (body: string, login = "Omoboi-dev", type = "User") => ({
+      action: "created",
+      repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+      issue: { number: 1, pull_request: { url: "x" } },
+      comment: { body, user: { login, type } },
+    });
+
+    it("forfeits the deposit to the maintainer on /byline spam and closes the PR", async () => {
+      seedVerdict();
+      mock.hold(KEY, OWNER, 10_000_000n);
+      const github = policy(
+        nock(API)
+          .get(`${REPO}/collaborators/Omoboi-dev/permission`)
+          .reply(200, { permission: "admin", role_name: "admin" }),
+        DEPOSIT_POLICY,
+      )
+        .get(`${REPO}/pulls/1`)
+        .reply(200, { number: 1, state: "open" })
+        .patch(`${REPO}/pulls/1`, capture("close"))
+        .reply(200, {})
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+
+      await run(healthyRegistry(), commentEvent("/byline spam"), "spam", "issue_comment");
+
+      expect(github.isDone()).toBe(true);
+      expect(await mock.status(KEY)).toBe("forfeited");
+      expect(sent.close).toEqual({ state: "closed" });
+      expect(sent.comment?.body).toMatch(/paid to the maintainer account/);
+      expect(sent.comment?.body).not.toMatch(/@\w/);
+      expect(store.agentHas("spam", "JyP9UUMcDCwgk4fy8a9dH")).toBe(true);
+    });
+
+    it("ignores /byline spam from someone without write access", async () => {
+      mock.hold(KEY, OWNER, 10_000_000n);
+      const github = nock(API)
+        .get(`${REPO}/collaborators/drive-by/permission`)
+        .reply(200, { permission: "read", role_name: "read" });
+      await run(
+        healthyRegistry(),
+        commentEvent("/byline spam", "drive-by"),
+        "spam2",
+        "issue_comment",
+      );
+
+      expect(github.isDone()).toBe(true);
+      expect(await mock.status(KEY)).toBe("held");
+      expect(store.events()).toEqual([]);
+    });
+
+    it("ignores bots and other commands without calling GitHub", async () => {
+      await run(
+        healthyRegistry(),
+        commentEvent("/byline spam", "some-bot[bot]", "Bot"),
+        "b1",
+        "issue_comment",
+      );
+      await run(healthyRegistry(), commentEvent("/byline dance"), "b2", "issue_comment");
+      await run(healthyRegistry(), commentEvent("looks like spam to me"), "b3", "issue_comment");
+      expect(errors).toEqual([]);
+      expect(nock.pendingMocks()).toEqual([]);
+    });
+
+    it("keeps a required deposit after an agent is flagged as spam", async () => {
+      store.appendEvent({
+        kind: "merged",
+        repo: "o/r",
+        pr: 1,
+        headSha: "x",
+        body: { badge: "JyP9UUMcDCwgk4fy8a9dH" },
+      });
+      store.appendEvent({
+        kind: "spam",
+        repo: "o/r",
+        pr: 2,
+        headSha: "y",
+        body: { badge: "JyP9UUMcDCwgk4fy8a9dH" },
+      });
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+      expect(sent.check?.conclusion).toBe("action_required");
+    });
   });
 });
