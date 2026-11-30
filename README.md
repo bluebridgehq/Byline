@@ -53,7 +53,7 @@ cp .env.example .env
 pnpm dev:app
 ```
 
-Deploy the app to Railway: see `docs/DEPLOY.md`.
+Running the app for demos, and hosting it later: see `docs/DEPLOY.md`.
 
 Build and test the contract:
 

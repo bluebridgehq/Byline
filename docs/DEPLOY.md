@@ -1,58 +1,39 @@
-# Deploying Byline to Railway
+# Running Byline
 
-The GitHub App runs as one always-on service on Railway (Hobby plan, about $5 a month). Railway builds the `Dockerfile` at the repo root; `railway.json` sets the health check (`GET /ping`) and restart policy. SQLite lives on a Railway volume mounted at `/data`.
+For the hackathon, Byline runs on a team member's machine and receives GitHub webhooks through smee. It costs nothing and needs no hosting account. The app answers each webhook straight away and does the Concordium lookups afterwards, so it stays well inside GitHub's 10 second limit.
 
-## One time setup
+## Run it locally
 
-1. Install the CLI and log in:
-
-   ```bash
-   npm i -g @railway/cli
-   railway login
-   ```
-
-2. From the repo root, create the project and service:
+1. Copy `.env.example` to `apps/app/.env` and fill in the GitHub App values (`APP_ID`, `PRIVATE_KEY_PATH`, `WEBHOOK_SECRET`) and a smee channel from https://smee.io/new as `WEBHOOK_PROXY_URL`.
+2. In the GitHub App settings, set the **Webhook URL** to that smee channel.
+3. Start the app:
 
    ```bash
-   railway init --name byline
+   pnpm dev:app
    ```
 
-3. Add a volume for the database:
+   The log should show `Connected to https://smee.io/...`.
+4. Check it is alive: `curl localhost:3000/ping` prints `PONG`.
 
-   ```bash
-   railway volume add --mount-path /data
-   ```
+The app only receives events while it is running, so keep it running during the rehearsal, the recording and any live demo. Run only one copy at a time: every copy connected to the same smee channel gets every event, and each would post its own check.
 
-4. Set the secrets (values from the GitHub App settings and your local `.env`):
+## What it keeps on disk
 
-   ```bash
-   railway variables --set "APP_ID=<app id>" --set "WEBHOOK_SECRET=<webhook secret>"
-   railway variables --set "PRIVATE_KEY=$(cat apps/app/byline.private-key.pem)"
-   ```
-
-   Do not set `WEBHOOK_PROXY_URL` (that is smee, for local development only). `DATABASE_PATH` and `HOST` are already set in the image. The Concordium settings default to testnet.
-
-5. Deploy and give the service a public URL:
-
-   ```bash
-   railway up
-   railway domain
-   ```
-
-6. Check it is alive: `curl https://<domain>/ping` should print `PONG`.
-
-7. In the GitHub App settings, set the **Webhook URL** to `https://<domain>/api/github/webhooks`. From then on GitHub sends events to Railway, not to smee, so a local `pnpm dev:app` stops receiving them.
-
-## Redeploying
-
-`railway up` from the repo root uploads the current checkout. To deploy on every push to `main` instead, connect the service to `bluebridgehq/Byline` in the Railway dashboard (Settings, Source).
-
-## What the service keeps on the volume
+SQLite at `DATABASE_PATH` (default `apps/app/data/byline.sqlite`, ignored by git):
 
 - `deliveries`: every webhook delivery id, so a repeated delivery is processed once
 - `events`: every verdict, hash chained (each row includes the previous row's hash), ready to be anchored on chain
 
-## Local check of the image
+## Later: hosting it
+
+The repo already contains what a host needs: a `Dockerfile` (Node 24, listens on `0.0.0.0`, database at `/data/byline.sqlite`) and a `railway.json` (health check on `GET /ping`). Any host that runs a container works, as long as it:
+
+- stays on all the time (GitHub does not retry a webhook it could not deliver), and
+- keeps `/data` on a persistent volume (otherwise the verdict log is lost on every restart).
+
+Free tiers checked on 30 Nov 2026 either sleep when idle (Render free sleeps after 15 minutes and has no persistent disk) or only give a trial credit (Railway). An always-on plan with a volume costs a few dollars a month. That is part of the path to production, not something the hackathon needs.
+
+To try the image locally:
 
 ```bash
 docker build -t byline-app .

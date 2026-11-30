@@ -1,4 +1,4 @@
-# Byline GitHub App. Railway builds this (see railway.json).
+# Byline GitHub App container. Not used for the hackathon demo, which runs locally (docs/DEPLOY.md).
 FROM node:24-slim
 
 WORKDIR /app
