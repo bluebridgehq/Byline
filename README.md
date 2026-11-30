@@ -53,6 +53,8 @@ cp .env.example .env
 pnpm dev:app
 ```
 
+Running the app for demos, and hosting it later: see `docs/DEPLOY.md`.
+
 Build and test the contract:
 
 ```bash

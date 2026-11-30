@@ -1,0 +1,145 @@
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+export type EventInput = {
+  kind: string;
+  repo: string;
+  pr: number;
+  headSha: string;
+  body: Record<string, unknown>;
+};
+
+export type StoredEvent = EventInput & { seq: number; at: string; prevHash: string; hash: string };
+
+const GENESIS = "0".repeat(64);
+
+/** Hash of one event: binds its position, its content and the previous hash. */
+export function eventHash(e: Omit<StoredEvent, "hash">): string {
+  const canonical = JSON.stringify([
+    e.seq,
+    e.at,
+    e.kind,
+    e.repo,
+    e.pr,
+    e.headSha,
+    e.body,
+    e.prevHash,
+  ]);
+  return createHash("sha256").update(canonical).digest("hex");
+}
+
+/**
+ * SQLite storage for the app. Webhook deliveries are claimed once by id, and every decision
+ * goes into a hash-chained log, so a row edited later breaks the chain.
+ */
+export class Store {
+  private readonly db: DatabaseSync;
+
+  constructor(path = ":memory:") {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    this.db = new DatabaseSync(path);
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS deliveries (
+        id TEXT PRIMARY KEY,
+        event TEXT NOT NULL,
+        received_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS events (
+        seq INTEGER PRIMARY KEY,
+        at TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        pr INTEGER NOT NULL,
+        head_sha TEXT NOT NULL,
+        body TEXT NOT NULL,
+        prev_hash TEXT NOT NULL,
+        hash TEXT NOT NULL
+      );
+    `);
+  }
+
+  /** True the first time a delivery id is seen, false for a duplicate. */
+  claimDelivery(id: string, event: string): boolean {
+    const res = this.db
+      .prepare("INSERT OR IGNORE INTO deliveries (id, event, received_at) VALUES (?, ?, ?)")
+      .run(id, event, new Date().toISOString());
+    return res.changes === 1;
+  }
+
+  /** Lets a delivery be processed again, after its processing failed. */
+  releaseDelivery(id: string): void {
+    this.db.prepare("DELETE FROM deliveries WHERE id = ?").run(id);
+  }
+
+  appendEvent(input: EventInput, now = new Date()): StoredEvent {
+    const last = this.db.prepare("SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1").get() as
+      | { seq: number; hash: string }
+      | undefined;
+    const partial = {
+      ...input,
+      seq: (last?.seq ?? 0) + 1,
+      at: now.toISOString(),
+      prevHash: last?.hash ?? GENESIS,
+    };
+    const event: StoredEvent = { ...partial, hash: eventHash(partial) };
+    this.db
+      .prepare(
+        "INSERT INTO events (seq, at, kind, repo, pr, head_sha, body, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        event.seq,
+        event.at,
+        event.kind,
+        event.repo,
+        event.pr,
+        event.headSha,
+        JSON.stringify(event.body),
+        event.prevHash,
+        event.hash,
+      );
+    return event;
+  }
+
+  events(): StoredEvent[] {
+    const rows = this.db.prepare("SELECT * FROM events ORDER BY seq").all() as {
+      seq: number;
+      at: string;
+      kind: string;
+      repo: string;
+      pr: number;
+      head_sha: string;
+      body: string;
+      prev_hash: string;
+      hash: string;
+    }[];
+    return rows.map((r) => ({
+      seq: r.seq,
+      at: r.at,
+      kind: r.kind,
+      repo: r.repo,
+      pr: r.pr,
+      headSha: r.head_sha,
+      body: JSON.parse(r.body) as Record<string, unknown>,
+      prevHash: r.prev_hash,
+      hash: r.hash,
+    }));
+  }
+
+  /** Recomputes the whole chain. Returns the seq of the first broken event, or null if intact. */
+  verifyChain(): number | null {
+    let prev = GENESIS;
+    for (const e of this.events()) {
+      const { hash, ...rest } = e;
+      if (e.prevHash !== prev || eventHash(rest) !== hash) return e.seq;
+      prev = hash;
+    }
+    return null;
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}
