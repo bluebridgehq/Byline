@@ -49,15 +49,16 @@ export class MockDepositClient implements DepositClient {
 }
 
 export class MockAnchorer implements Anchorer {
-  readonly events: object[] = [];
+  readonly posted = new Map<string, Uint8Array>();
 
-  async append(event: object): Promise<void> {
-    this.events.push(event);
+  async anchor(data: Uint8Array): Promise<TxResult> {
+    const tx = fakeTx("anchor", Buffer.from(data).toString("hex"));
+    this.posted.set(tx.txHash, data);
+    return tx;
   }
 
-  async flush(): Promise<{ root: string; txHash: string }> {
-    const root = createHash("sha256").update(JSON.stringify(this.events)).digest("hex");
-    return { root, ...fakeTx("anchor", root) };
+  async read(txHash: string): Promise<Uint8Array | null> {
+    return this.posted.get(txHash) ?? null;
   }
 }
 

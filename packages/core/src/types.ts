@@ -58,10 +58,11 @@ export interface DepositClient {
   forfeit(prKey: string, to: string): Promise<TxResult>;
 }
 
-/** Hash chained event log, flushed as a Merkle root via RegisterData. */
+/** Posts a Byline anchor (see anchor.ts) on chain with RegisterData, and reads one back. */
 export interface Anchorer {
-  append(event: object): Promise<void>;
-  flush(): Promise<{ root: string; txHash: string }>;
+  anchor(data: Uint8Array): Promise<TxResult>;
+  /** The registered data of a finalized RegisterData transaction, or null if there is none. */
+  read(txHash: string): Promise<Uint8Array | null>;
 }
 
 export interface BountyClient {

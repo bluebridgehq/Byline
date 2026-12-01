@@ -13,6 +13,16 @@ export type EventInput = {
 
 export type StoredEvent = EventInput & { seq: number; at: string; prevHash: string; hash: string };
 
+/** One batch of log events whose Merkle root was posted on Concordium. */
+export type AnchorRecord = {
+  fromSeq: number;
+  toSeq: number;
+  root: string;
+  headHash: string;
+  txHash: string;
+  at: string;
+};
+
 const GENESIS = "0".repeat(64);
 
 /** Hash of one event: binds its position, its content and the previous hash. */
@@ -57,6 +67,14 @@ export class Store {
         body TEXT NOT NULL,
         prev_hash TEXT NOT NULL,
         hash TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS anchors (
+        from_seq INTEGER PRIMARY KEY,
+        to_seq INTEGER NOT NULL,
+        root TEXT NOT NULL,
+        head_hash TEXT NOT NULL,
+        tx_hash TEXT NOT NULL,
+        at TEXT NOT NULL
       );
     `);
   }
@@ -164,6 +182,50 @@ export class Store {
       ).map((r) => r.seq),
     );
     return this.events().filter((e) => seqs.has(e.seq));
+  }
+
+  /** Events after the last anchored batch, oldest first. */
+  unanchoredEvents(): StoredEvent[] {
+    const last = this.anchors().at(-1)?.toSeq ?? 0;
+    return this.select("SELECT * FROM events WHERE seq > ? ORDER BY seq", last);
+  }
+
+  /** Events in one seq range, oldest first. */
+  eventRange(fromSeq: number, toSeq: number): StoredEvent[] {
+    return this.select(
+      "SELECT * FROM events WHERE seq BETWEEN ? AND ? ORDER BY seq",
+      fromSeq,
+      toSeq,
+    );
+  }
+
+  recordAnchor(a: Omit<AnchorRecord, "at">, now = new Date()): AnchorRecord {
+    const record = { ...a, at: now.toISOString() };
+    this.db
+      .prepare(
+        "INSERT INTO anchors (from_seq, to_seq, root, head_hash, tx_hash, at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(a.fromSeq, a.toSeq, a.root, a.headHash, a.txHash, record.at);
+    return record;
+  }
+
+  anchors(): AnchorRecord[] {
+    const rows = this.db.prepare("SELECT * FROM anchors ORDER BY from_seq").all() as {
+      from_seq: number;
+      to_seq: number;
+      root: string;
+      head_hash: string;
+      tx_hash: string;
+      at: string;
+    }[];
+    return rows.map((r) => ({
+      fromSeq: r.from_seq,
+      toSeq: r.to_seq,
+      root: r.root,
+      headHash: r.head_hash,
+      txHash: r.tx_hash,
+      at: r.at,
+    }));
   }
 
   /** Hash of the newest event, which commits to the whole log. */

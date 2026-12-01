@@ -1,4 +1,5 @@
 import type { CommitSignature, Verdict } from "@byline/core";
+import type { EventAnchor } from "./anchoring.ts";
 import { badgeLink, explorerAccount, explorerTx, type Outcome, reason, TITLES } from "./report.ts";
 import type { StoredEvent } from "./store.ts";
 
@@ -21,6 +22,8 @@ export type ReportInput = {
   requestedBy: string;
   /** Where this Byline instance is reachable, for links to the standing page. */
   publicUrl?: string;
+  /** Anchored events by seq, with their Merkle proofs. */
+  anchors?: Map<number, EventAnchor>;
 };
 
 type VerdictBody = {
@@ -70,10 +73,30 @@ function commitRow(c: CommitSignature): string {
   return `| ${sha} | ${c.status === "not_ssh" ? "not an SSH signature" : "unsigned"} | |`;
 }
 
+const fence = (rows: unknown) => JSON.stringify(rows, null, 2).replaceAll("`", "\\u0060");
+
+function proofBlock(events: StoredEvent[], anchors: Map<number, EventAnchor>): string[] {
+  const proofs = events.flatMap((e) => {
+    const a = anchors.get(e.seq);
+    return a
+      ? [{ seq: e.seq, hash: e.hash, txHash: a.batch.txHash, root: a.batch.root, proof: a.proof }]
+      : [];
+  });
+  if (!proofs.length) return [];
+  return [
+    "<details><summary>Merkle proofs (JSON)</summary>",
+    "",
+    "```json",
+    fence(proofs),
+    "```",
+    "</details>",
+  ];
+}
+
 function rawBlock(events: StoredEvent[], budget: number): string[] {
   let shown = events;
   // Escaping backticks keeps the JSON the same once parsed, but a value cannot close the fence.
-  const toJson = (rows: StoredEvent[]) => JSON.stringify(rows, null, 2).replaceAll("`", "\\u0060");
+  const toJson = fence;
   let json = toJson(shown);
   while (json.length > budget && shown.length > 1) {
     shown = shown.slice(1);
@@ -94,8 +117,32 @@ function rawBlock(events: StoredEvent[], budget: number): string[] {
   ];
 }
 
+function anchorLines(events: StoredEvent[], anchors: Map<number, EventAnchor>): string[] {
+  const batches = new Map<string, EventAnchor["batch"]>();
+  for (const e of events) {
+    const a = anchors.get(e.seq);
+    if (a) batches.set(a.batch.txHash, a.batch);
+  }
+  if (!batches.size) {
+    return [
+      "- Anchored on Concordium: not yet. Byline posts the log's Merkle root every few minutes.",
+    ];
+  }
+  const pending = events.filter((e) => !anchors.has(e.seq)).length;
+  return [
+    ...[...batches.values()].map(
+      (b) =>
+        `- Anchored on Concordium: seq ${b.fromSeq} to ${b.toSeq} in [this transaction](${explorerTx(b.txHash)}), Merkle root \`${b.root}\``,
+    ),
+    ...(pending
+      ? [`- ${pending} newer ${pending === 1 ? "row waits" : "rows wait"} for the next anchor`]
+      : []),
+  ];
+}
+
 export function evidencePack(input: ReportInput): string {
   const { repo, pr, events, logHead, brokenAt } = input;
+  const anchors = input.anchors ?? new Map<number, EventAnchor>();
   const head = [
     REPORT_MARKER,
     `## Byline evidence pack for ${repo}#${pr}`,
@@ -145,9 +192,12 @@ export function evidencePack(input: ReportInput): string {
     "",
     "### Log",
     "",
-    "| Seq | When | What happened | Hash |",
-    "|---|---|---|---|",
-    ...events.map((e) => `| ${e.seq} | ${utc(e.at)} | ${describe(e)} | ${short(e.hash)} |`),
+    "| Seq | When | What happened | Hash | Anchored |",
+    "|---|---|---|---|---|",
+    ...events.map(
+      (e) =>
+        `| ${e.seq} | ${utc(e.at)} | ${describe(e)} | ${short(e.hash)} | ${anchors.has(e.seq) ? `[yes](${explorerTx(anchors.get(e.seq)?.batch.txHash ?? "")})` : "pending"} |`,
+    ),
     "",
     "### Integrity",
     "",
@@ -155,11 +205,18 @@ export function evidencePack(input: ReportInput): string {
     brokenAt === null
       ? "- Chain: intact, every hash recomputed just now"
       : `- Chain: **broken at seq ${brokenAt}**, a row was changed after it was written`,
-    "- Anchored on Concordium: not yet",
+    ...anchorLines(events, anchors),
     "- To check a row yourself: its `hash` is the SHA-256 of `JSON.stringify([seq, at, kind, repo, pr, headSha, body, prevHash])`, and `prevHash` is the hash of the row before it.",
   );
+  if (anchors.size) {
+    out.push(
+      "- To check an anchor: start from SHA-256(`0x00` + the row's hash), then for each proof step take SHA-256(`0x01` + left + right). The result must equal the root in the transaction's registered data, which is `BYLINE1`, the root, the first and last seq (8 bytes each, big endian) and the log head hash.",
+    );
+  }
 
-  const text = out.join("\n");
+  const text = [out.join("\n"), proofBlock(events, anchors).join("\n")]
+    .filter(Boolean)
+    .join("\n\n");
   const raw = rawBlock(events, MAX_COMMENT - text.length - 2);
   return raw.length ? `${text}\n\n${raw.join("\n")}` : text;
 }

@@ -1,4 +1,7 @@
+import { MockAnchorer } from "@byline/chain";
+import { type ProofStep, verifyMerkleProof } from "@byline/core";
 import { describe, expect, it } from "vitest";
+import { anchorOf, anchorPending } from "../src/anchoring.ts";
 import { evidencePack, REPORT_MARKER } from "../src/evidence.ts";
 import { eventHash, Store, type StoredEvent } from "../src/store.ts";
 
@@ -104,6 +107,39 @@ describe("evidencePack", () => {
     const rows = JSON.parse(json) as StoredEvent[];
     expect(rows.map((r) => r.seq)).toEqual([1, 3, 4, 5]);
     for (const { hash, ...rest } of rows) expect(eventHash(rest)).toBe(hash);
+  });
+
+  it("links each anchored row to its batch and includes proofs that reach the root", async () => {
+    const store = seeded();
+    await anchorPending(store, new MockAnchorer());
+    store.appendEvent({ kind: "merged", repo: REPO, pr: 4, headSha: "x", body: {} });
+    const events = store.eventsForPr(REPO, 4);
+    const anchors = new Map(
+      events.flatMap((e) => {
+        const a = anchorOf(store, e);
+        return a ? [[e.seq, a] as const] : [];
+      }),
+    );
+    const text = build(store, { events, anchors });
+    const batch = store.anchors()[0];
+
+    expect(text).toContain(
+      `| [yes](https://ccdexplorer.io/testnet/transaction/${batch?.txHash}) |`,
+    );
+    expect(text).toMatch(/\| pending \|$/m);
+    expect(text).toContain(`- Anchored on Concordium: seq 1 to 5 in [this transaction]`);
+    expect(text).toContain("- 1 newer row waits for the next anchor");
+
+    const proofs = JSON.parse(
+      /<summary>Merkle proofs \(JSON\)<\/summary>\n\n```json\n([\s\S]*?)\n```/.exec(text)?.[1] ??
+        "[]",
+    ) as { hash: string; root: string; proof: ProofStep[] }[];
+    expect(proofs).toHaveLength(4);
+    for (const p of proofs) expect(verifyMerkleProof(p.hash, p.proof, p.root)).toBe(true);
+  });
+
+  it("says when nothing is anchored yet", () => {
+    expect(build(seeded())).toContain("- Anchored on Concordium: not yet.");
   });
 
   it("says so when the chain is broken", () => {

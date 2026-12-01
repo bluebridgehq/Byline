@@ -13,7 +13,8 @@
     "test": "pnpm -r test",
     "dev:app": "pnpm --filter @byline/app dev",
     "cli": "pnpm --filter @byline/cli exec tsx src/index.ts",
-    "smoke:testnet": "pnpm --filter @byline/core exec tsx scripts/smoke-testnet.ts"
+    "smoke:testnet": "pnpm --filter @byline/core exec tsx scripts/smoke-testnet.ts",
+    "verify:anchors": "pnpm --filter @byline/app verify:anchors"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

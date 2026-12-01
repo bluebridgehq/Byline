@@ -35,6 +35,16 @@ vouch:
 
 When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
 
+### Anchoring on Concordium
+
+Every verdict, merge, refund, spam flag and Vouch PR goes into a hash-chained log. Every few minutes (`ANCHOR_INTERVAL_SEC`, default 300), Byline builds a Merkle tree over the hashes of the events since the last anchor. It posts the root in one RegisterData transaction from the operator account: `BYLINE1`, the root, the first and last seq, and the log head hash (87 bytes). Anchoring runs when `OPERATOR_WALLET_EXPORT` is set.
+
+The standing page's **Verify against chain** button reads those transactions back and compares them with the log. `/byline report` links each row to its anchor and includes Merkle proofs. To check every batch from the command line:
+
+```bash
+pnpm verify:anchors
+```
+
 ### Evidence pack
 
 Comment `/byline report` on a PR, as its author or as anyone with write access, and Byline replies with everything it recorded about that PR. That covers the verdict, the agent's badge, owner account and signing key, each commit's signature, deposit refunds or forfeits with explorer links, and every log row with its hash. It also says whether the hash chain is still intact. The raw rows come last in a collapsed JSON block, so anyone can recompute the hashes. Set `PUBLIC_URL` to link the agent's standing page.
