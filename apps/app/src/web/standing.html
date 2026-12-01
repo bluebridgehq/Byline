@@ -414,10 +414,11 @@ button { font: inherit; }
       if (e.kind === "merged") return "Merged";
       if (e.kind === "released") return `${ccd(e.amountMicroCcd)} deposit refunded`;
       if (e.kind === "spam") return e.txHash ? `Flagged as spam, ${ccd(e.amountMicroCcd)} forfeited` : "Flagged as spam";
+      if (e.kind === "vouch_pr") return e.vouchPr ? `Vouch PR #${e.vouchPr} opened` : "Vouch PR opened";
       return e.kind;
     };
     const logTone = (e) =>
-      e.kind === "spam" ? "tone-spam" : e.kind === "merged" || e.kind === "released" ? "tone-merged" : e.outcome === "verified" ? "tone-verified" : "tone-other";
+      e.kind === "spam" ? "tone-spam" : e.kind === "merged" || e.kind === "released" ? "tone-merged" : e.outcome === "verified" || e.kind === "vouch_pr" ? "tone-verified" : "tone-other";
     const log = h("ol", { class: "log" },
       ...[...s.timeline].reverse().map((e) =>
         h("li", {},

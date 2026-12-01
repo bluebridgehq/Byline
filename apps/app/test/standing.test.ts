@@ -92,6 +92,20 @@ describe("agentStanding", () => {
     expect(s?.timeline.every((t) => /^[0-9a-f]{64}$/.test(t.hash))).toBe(true);
   });
 
+  it("shows the Vouch PR Byline opened for the agent", () => {
+    store.appendEvent({
+      kind: "vouch_pr",
+      repo: "bluebridgehq/byline-demo",
+      pr: 2,
+      headSha: "sha2",
+      body: { badge: BADGE, login: "byline-good-agent", vouchPr: 7, url: "u" },
+    });
+    expect(agentStanding(store, BADGE)?.timeline.at(-1)).toMatchObject({
+      kind: "vouch_pr",
+      vouchPr: 7,
+    });
+  });
+
   it("returns null for an agent Byline has never seen", () => {
     expect(agentStanding(store, "JyP9Vd7jebVDAPNaAPM7W")).toBeNull();
   });

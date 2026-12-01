@@ -28,9 +28,16 @@ deposit:
   required_for: none # new_agents (no merged PR yet, or flagged as spam) or all
   min_ccd: 10
 maintainer_account: <Concordium account that receives forfeited deposits>
+vouch:
+  enabled: false # open a PR adding verified agents to the repo's Vouch file
+  file: .github/VOUCHED.td # optional, defaults to .github/VOUCHED.td then VOUCHED.td
 ```
 
 When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
+
+### Vouch sync
+
+Repos that keep a [Vouch](https://github.com/mitchellh/vouch) trust file can turn on `vouch.enabled`. When a verified agent's PR is merged, Byline opens a PR adding `github:<agent> verified via Concordium agent <badge>` to the file, in sorted order. A maintainer merges it to vouch for the agent. Byline never creates the file, never touches a handle that is already listed (vouched or denounced), and does not ask again once its `byline/vouch-<agent>` branch exists, so closing the PR is a final no.
 
 ## Concordium components
 

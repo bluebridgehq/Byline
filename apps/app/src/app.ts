@@ -25,6 +25,7 @@ import {
 } from "./report.ts";
 import { standingHandler } from "./standing.ts";
 import { Store } from "./store.ts";
+import { addVouch, findEntry, isGithubLogin, VOUCH_FILES } from "./vouch.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
 
@@ -100,11 +101,11 @@ export function createApp(deps: AppDeps = {}) {
      * Claims the delivery, replies to GitHub at once (it gives up after 10s) and runs the work
      * in the PR's queue. A failed run releases the claim so a redelivery can retry it.
      */
-    const schedule = (context: Context, gh: Gh, work: () => Promise<void>) => {
+    const schedule = (context: Context, gh: Gh, work: () => Promise<void>): boolean => {
       const db = getStore();
       if (!db.claimDelivery(context.id, context.name)) {
         context.log.info({ delivery: context.id }, "duplicate delivery, skipped");
-        return;
+        return false;
       }
       queue.enqueue(prKey(gh.owner, gh.repo, gh.number), async () => {
         try {
@@ -114,6 +115,7 @@ export function createApp(deps: AppDeps = {}) {
           throw err;
         }
       });
+      return true;
     };
 
     // Public standing API. Only a real server has addHandler; tests call the handler directly.
@@ -133,6 +135,7 @@ export function createApp(deps: AppDeps = {}) {
       ["pull_request.opened", "pull_request.synchronize", "pull_request.reopened"],
       async (context) => {
         const pr = context.payload.pull_request;
+        if (isOwnVouchPr(pr, context.payload.repository.full_name)) return;
         const gh = { octokit: context.octokit, ...context.repo(), number: pr.number };
         const info: PrInfo = {
           number: pr.number,
@@ -183,9 +186,17 @@ export function createApp(deps: AppDeps = {}) {
     app.on("pull_request.closed", async (context) => {
       const pr = context.payload.pull_request;
       const gh = { octokit: context.octokit, ...context.repo(), number: pr.number };
-      schedule(context, gh, () =>
-        settleOnClose(gh, pr.merged === true, pr.user?.login ?? "", getStore(), getDeposits()),
+      const merged = pr.merged === true;
+      const claimed = schedule(context, gh, () =>
+        settleOnClose(gh, merged, pr.user?.login ?? "", getStore(), getDeposits()),
       );
+      // Its own task, so a failed Vouch PR never holds up or repeats a refund. It is safe to
+      // redo: an existing branch or entry makes it a no op.
+      if (claimed && merged) {
+        queue.enqueue(prKey(gh.owner, gh.repo, gh.number), () =>
+          vouchSync(gh, () => loadPolicy(context), getStore()),
+        );
+      }
     });
 
     app.on("issue_comment.created", async (context) => {
@@ -336,10 +347,8 @@ async function judge(
 function verifiedBadge(store: Store, repoFull: string, pr: number) {
   const last = store.latestVerdict(repoFull, pr);
   const verdict = last?.body.verdict as Verdict | undefined;
-  return {
-    badge: verdict?.kind === "verified" ? verdict.agent.badge : undefined,
-    headSha: last?.headSha ?? "",
-  };
+  const agent = verdict?.kind === "verified" ? verdict.agent : undefined;
+  return { badge: agent?.badge, login: agent?.githubLogin, headSha: last?.headSha ?? "" };
 }
 
 /** Any close refunds a held deposit: a declined PR must not lock the agent's CCD for good. */
@@ -369,6 +378,122 @@ async function settleOnClose(
     gh,
     `**Byline:** refunded the ${ccd(info.amountMicroCcd)} deposit to the agent owner. [Transaction](${explorerTx(txHash)})`,
   );
+}
+
+const VOUCH_BRANCH_PREFIX = "byline/vouch-";
+const vouchBranch = (login: string) => `${VOUCH_BRANCH_PREFIX}${login.toLowerCase()}`;
+
+/** Byline's own Vouch PR: a bot, from a branch in the repo itself, which only writers can push. */
+function isOwnVouchPr(
+  pr: {
+    user?: { type?: string } | null;
+    head: { ref: string; repo?: { full_name: string } | null };
+  },
+  repoFull: string,
+): boolean {
+  return (
+    pr.user?.type === "Bot" &&
+    pr.head.ref.startsWith(VOUCH_BRANCH_PREFIX) &&
+    pr.head.repo?.full_name === repoFull
+  );
+}
+
+/**
+ * After a verified agent's PR is merged, opens a PR adding the agent to the repo's Vouch file.
+ * It never creates the file, never touches a handle already listed (vouched or denounced), and
+ * leaves it alone if its branch exists, so a maintainer who closed the PR is not asked again.
+ */
+async function vouchSync(
+  gh: Gh,
+  loadPolicyFile: () => Promise<Policy>,
+  store: Store,
+): Promise<void> {
+  const { octokit, owner, repo, number } = gh;
+  const repoFull = `${owner}/${repo}`;
+  const { badge, login, headSha } = verifiedBadge(store, repoFull, number);
+  if (!badge || !login || !isGithubLogin(login)) return;
+  const policy = await loadPolicyFile();
+  if (!policy.vouch.enabled) return;
+
+  const { data: repoInfo } = await octokit.rest.repos.get({ owner, repo });
+  const base = repoInfo.default_branch;
+  let file: { path: string; sha: string; text: string } | undefined;
+  for (const path of policy.vouch.file ? [policy.vouch.file] : VOUCH_FILES) {
+    const found = await getFile(gh, path, base);
+    if (found) {
+      file = found;
+      break;
+    }
+  }
+  if (!file || findEntry(file.text, login)) return;
+
+  const branch = vouchBranch(login);
+  if (await refExists(gh, branch)) return;
+  const { data: baseRef } = await octokit.rest.git.getRef({ owner, repo, ref: `heads/${base}` });
+  await octokit.rest.git.createRef({
+    owner,
+    repo,
+    ref: `refs/heads/${branch}`,
+    sha: baseRef.object.sha,
+  });
+  await octokit.rest.repos.createOrUpdateFileContents({
+    owner,
+    repo,
+    path: file.path,
+    branch,
+    sha: file.sha,
+    message: `chore: vouch for ${login}, verified via Concordium`,
+    content: Buffer.from(
+      addVouch(file.text, login, `verified via Concordium agent ${badge}`),
+    ).toString("base64"),
+  });
+  const { data: created } = await octokit.rest.pulls.create({
+    owner,
+    repo,
+    head: branch,
+    base,
+    title: `Vouch for ${login} (verified via Concordium)`,
+    body: [
+      `Byline suggests adding \`${login}\` to \`${file.path}\`.`,
+      "",
+      `Its PR #${number} was merged, and every commit in it was signed by Concordium agent \`${badge}\`, which passed the Verified by Concordium checks. A verified human stands behind the agent.`,
+      "",
+      "Merge this to vouch for the agent, or close it and Byline will not ask again.",
+    ].join("\n"),
+  });
+  store.appendEvent({
+    kind: "vouch_pr",
+    repo: repoFull,
+    pr: number,
+    headSha,
+    body: { badge, login, file: file.path, vouchPr: created.number, url: created.html_url },
+  });
+}
+
+async function getFile(gh: Gh, path: string, ref: string) {
+  try {
+    const { data } = await gh.octokit.rest.repos.getContent({
+      owner: gh.owner,
+      repo: gh.repo,
+      path,
+      ref,
+    });
+    if (Array.isArray(data) || data.type !== "file" || !("content" in data)) return undefined;
+    return { path, sha: data.sha, text: Buffer.from(data.content, "base64").toString("utf8") };
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) return undefined;
+    throw err;
+  }
+}
+
+async function refExists(gh: Gh, branch: string): Promise<boolean> {
+  try {
+    await gh.octokit.rest.git.getRef({ owner: gh.owner, repo: gh.repo, ref: `heads/${branch}` });
+    return true;
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) return false;
+    throw err;
+  }
 }
 
 const WRITE_PERMISSIONS = new Set(["admin", "maintain", "write"]);

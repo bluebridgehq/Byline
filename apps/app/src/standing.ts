@@ -30,6 +30,8 @@ export type TimelineEntry = {
   outcome?: string;
   txHash?: string;
   amountMicroCcd?: string;
+  /** For vouch_pr: the PR Byline opened on the repo's Vouch file. */
+  vouchPr?: number;
 };
 
 export type AgentStanding = {
@@ -110,6 +112,7 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       ...(e.kind === "verdict" ? { outcome: (e.body as VerdictBody).outcome } : {}),
       ...(tx.txHash ? { txHash: tx.txHash } : {}),
       ...(tx.amountMicroCcd ? { amountMicroCcd: tx.amountMicroCcd } : {}),
+      ...(e.kind === "vouch_pr" ? { vouchPr: (e.body as { vouchPr?: number }).vouchPr } : {}),
     });
   }
 

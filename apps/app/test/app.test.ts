@@ -572,4 +572,138 @@ describe("Byline app", () => {
       expect(sent.check?.conclusion).toBe("action_required");
     });
   });
+
+  describe("vouch sync", () => {
+    const BADGE = "JyP9UUMcDCwgk4fy8a9dH";
+    const VOUCH_POLICY = "vouch:\n  enabled: true\n";
+    const TD = "# Vouched users\nalice\nzed\n";
+    const VOUCH_FILE = /\/contents\/\.github(%2F|\/)VOUCHED\.td/;
+    const ROOT_FILE = /\/contents\/VOUCHED\.td/;
+    const BRANCH_REF = `${REPO}/git/ref/heads%2Fbyline%2Fvouch-${AGENT}`;
+
+    const merged = {
+      action: "closed",
+      number: 1,
+      repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+      pull_request: { number: 1, merged: true, user: { login: AGENT }, head: { sha: "head123" } },
+    };
+
+    const seedVerified = (githubLogin: string = AGENT) =>
+      store.appendEvent({
+        kind: "verdict",
+        repo: "bluebridgehq/byline-demo",
+        pr: 1,
+        headSha: "head123",
+        body: { verdict: { kind: "verified", agent: { badge: BADGE, githubLogin } } },
+      });
+
+    const file = (text: string) => ({
+      type: "file",
+      sha: "filesha",
+      content: Buffer.from(text).toString("base64"),
+    });
+
+    const upToFile = (td: string | null, yaml = VOUCH_POLICY) => {
+      const scope = policy(nock(API), yaml)
+        .get(REPO)
+        .reply(200, { default_branch: "main" })
+        .get(VOUCH_FILE)
+        .query(true);
+      return td === null
+        ? scope.reply(404).get(ROOT_FILE).query(true).reply(404)
+        : scope.reply(200, file(td));
+    };
+
+    it("opens a PR adding the agent to VOUCHED.td once its PR is merged", async () => {
+      seedVerified();
+      const github = upToFile(TD)
+        .get(BRANCH_REF)
+        .reply(404)
+        .get(`${REPO}/git/ref/heads%2Fmain`)
+        .reply(200, { object: { sha: "basesha" } })
+        .post(`${REPO}/git/refs`, capture("ref"))
+        .reply(201, {})
+        .put(VOUCH_FILE, capture("file"))
+        .reply(200, {})
+        .post(`${REPO}/pulls`, capture("pr"))
+        .reply(201, { number: 7, html_url: "https://github.com/x/pull/7" });
+
+      await run(healthyRegistry(), merged, "merge", "pull_request");
+
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(sent.ref).toEqual({ ref: `refs/heads/byline/vouch-${AGENT}`, sha: "basesha" });
+      expect(sent.file).toMatchObject({ branch: `byline/vouch-${AGENT}`, sha: "filesha" });
+      expect(Buffer.from(sent.file?.content as string, "base64").toString()).toBe(
+        `# Vouched users\nalice\ngithub:${AGENT} verified via Concordium agent ${BADGE}\nzed\n`,
+      );
+      expect(sent.pr).toMatchObject({ head: `byline/vouch-${AGENT}`, base: "main" });
+      expect(sent.pr?.body).not.toMatch(/@\w/);
+      expect(store.events().at(-1)).toMatchObject({
+        kind: "vouch_pr",
+        body: { badge: BADGE, login: AGENT, vouchPr: 7, file: ".github/VOUCHED.td" },
+      });
+      expect(store.verifyChain()).toBeNull();
+    });
+
+    it("leaves a handle that is already listed, even a denounced one", async () => {
+      seedVerified();
+      const github = upToFile(`alice\n-github:${AGENT} spam\n`);
+      await run(healthyRegistry(), merged, "merge", "pull_request");
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(nock.pendingMocks()).toEqual([]);
+    });
+
+    it("does not ask again once its branch exists", async () => {
+      seedVerified();
+      const github = upToFile(TD)
+        .get(BRANCH_REF)
+        .reply(200, { object: { sha: "x" } });
+      await run(healthyRegistry(), merged, "merge", "pull_request");
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+    });
+
+    it("never creates a Vouch file the repo does not have", async () => {
+      seedVerified();
+      const github = upToFile(null);
+      await run(healthyRegistry(), merged, "merge", "pull_request");
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(store.events().map((e) => e.kind)).toEqual(["verdict", "merged"]);
+    });
+
+    it("does nothing unless the policy turns it on", async () => {
+      seedVerified();
+      const github = policy(nock(API), null);
+      await run(healthyRegistry(), merged, "merge", "pull_request");
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+    });
+
+    it("skips unverified PRs and logins that are not GitHub logins without calling GitHub", async () => {
+      await run(healthyRegistry(), merged, "m1", "pull_request");
+      seedVerified("evil\n-alice");
+      await run(healthyRegistry(), merged, "m2", "pull_request");
+      expect(errors).toEqual([]);
+      expect(nock.pendingMocks()).toEqual([]);
+    });
+
+    it("does not judge its own Vouch PR", async () => {
+      const event = prEvent();
+      Object.assign(event.pull_request, {
+        user: { login: "byline[bot]", type: "Bot" },
+        head: {
+          sha: "head123",
+          ref: `byline/vouch-${AGENT}`,
+          repo: { full_name: "bluebridgehq/byline-demo" },
+        },
+      });
+      Object.assign(event.repository, { full_name: "bluebridgehq/byline-demo" });
+      await run(healthyRegistry(), event);
+      expect(errors).toEqual([]);
+      expect(store.events()).toEqual([]);
+    });
+  });
 });

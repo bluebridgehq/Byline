@@ -16,6 +16,7 @@ describe("parsePolicy", () => {
         labels: { verified: "ok-agent", unverified: "who-is-this" },
         deposit: { required_for: "new_agents", min_ccd: 2.5 },
         maintainer_account: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
+        vouch: { enabled: true, file: "trust/VOUCHED.td" },
       }),
     ).toEqual({
       onUnverified: "close",
@@ -24,6 +25,7 @@ describe("parsePolicy", () => {
       labels: { verified: "ok-agent", unverified: "who-is-this" },
       deposit: { requiredFor: "new_agents", minMicroCcd: 2_500_000n },
       maintainerAccount: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
+      vouch: { enabled: true, file: "trust/VOUCHED.td" },
     });
   });
 
@@ -35,9 +37,19 @@ describe("parsePolicy", () => {
         labels: { verified: "" },
         deposit: { required_for: "sometimes", min_ccd: -1 },
         maintainer_account: "not-an-account",
+        vouch: { enabled: "yes", file: "../../etc/passwd.td" },
       }),
     ).toEqual(DEFAULT_POLICY);
     expect(parsePolicy("on_unverified: close")).toEqual(DEFAULT_POLICY);
+  });
+
+  it("only takes a vouch file path inside the repo", () => {
+    const file = (f: string) => parsePolicy({ vouch: { enabled: true, file: f } }).vouch.file;
+    expect(file("VOUCHED.td")).toBe("VOUCHED.td");
+    expect(file(".github/VOUCHED.td")).toBe(".github/VOUCHED.td");
+    for (const bad of ["/VOUCHED.td", "a/../VOUCHED.td", "..", "VOUCHED.txt", "a b.td"]) {
+      expect(file(bad)).toBeUndefined();
+    }
   });
 });
 
