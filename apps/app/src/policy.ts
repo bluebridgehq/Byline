@@ -16,6 +16,8 @@ export type Policy = {
   };
   /** Concordium account that receives a forfeited deposit after `/byline spam`. */
   maintainerAccount?: string;
+  /** Open a PR adding a verified agent to the repo's Vouch file once one of its PRs is merged. */
+  vouch: { enabled: boolean; file?: string };
 };
 
 export const DEFAULT_POLICY: Policy = {
@@ -24,11 +26,15 @@ export const DEFAULT_POLICY: Policy = {
   exemptUsers: [],
   labels: { verified: "verified-agent", unverified: "unverified-agent" },
   deposit: { requiredFor: "none", minMicroCcd: 10_000_000n },
+  vouch: { enabled: false },
 };
 
 export const POLICY_FILE = "byline.yml";
 
 const CONCORDIUM_ACCOUNT = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
+
+// A repo relative path to a .td file, never outside the repo.
+const VOUCH_FILE = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\w./-]+\.td$/;
 
 const isLabel = (v: unknown): v is string =>
   typeof v === "string" && v.length > 0 && v.length <= 50;
@@ -44,6 +50,7 @@ export function parsePolicy(raw: unknown): Policy {
     string,
     unknown
   >;
+  const vouch = (r.vouch && typeof r.vouch === "object" ? r.vouch : {}) as Record<string, unknown>;
   const min = Number(deposit.min_ccd);
   return {
     deposit: {
@@ -62,6 +69,12 @@ export function parsePolicy(raw: unknown): Policy {
       typeof r.maintainer_account === "string" && CONCORDIUM_ACCOUNT.test(r.maintainer_account)
         ? r.maintainer_account
         : undefined,
+    vouch: {
+      enabled: vouch.enabled === true,
+      ...(typeof vouch.file === "string" && VOUCH_FILE.test(vouch.file)
+        ? { file: vouch.file }
+        : {}),
+    },
     onUnverified:
       r.on_unverified === "close" || r.on_unverified === "label"
         ? r.on_unverified
