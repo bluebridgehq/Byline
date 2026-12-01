@@ -337,6 +337,9 @@ describe("Byline app", () => {
       headSha: "head123",
     });
     expect(event?.body).toMatchObject({ outcome: "verified", author: AGENT, closed: false });
+    expect(event?.body.commits).toEqual([
+      expect.objectContaining({ sha: fixture.sha, status: "valid" }),
+    ]);
     expect(store.verifyChain()).toBeNull();
   });
 
@@ -704,6 +707,65 @@ describe("Byline app", () => {
       await run(healthyRegistry(), event);
       expect(errors).toEqual([]);
       expect(store.events()).toEqual([]);
+    });
+  });
+
+  describe("/byline report", () => {
+    const reportEvent = (login: string, author = AGENT) => ({
+      action: "created",
+      repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+      issue: { number: 1, pull_request: { url: "x" }, user: { login: author } },
+      comment: { body: "/byline report", user: { login, type: "User" } },
+    });
+
+    beforeEach(() => {
+      store.appendEvent({
+        kind: "verdict",
+        repo: "bluebridgehq/byline-demo",
+        pr: 1,
+        headSha: "head123",
+        body: {
+          verdict: { kind: "verified", agent: { badge: "JyP9UUMcDCwgk4fy8a9dH", tokenId: "1567" } },
+          outcome: "verified",
+          conclusion: "success",
+        },
+      });
+    });
+
+    it("posts the evidence pack for the PR's author without a permission lookup", async () => {
+      const github = nock(API).post(`${REPO}/issues/1/comments`, capture("comment")).reply(201, {});
+      await run(healthyRegistry(), reportEvent(AGENT.toUpperCase()), "r1", "issue_comment");
+
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      const body = sent.comment?.body as string;
+      expect(body).toContain("## Byline evidence pack for bluebridgehq/byline-demo#1");
+      expect(body).toContain("**Verified agent** (check: success)");
+      expect(body).toContain("- Chain: intact");
+      expect(body).not.toMatch(/(^|\s)@\w/);
+    });
+
+    it("posts it for a maintainer with write access", async () => {
+      const github = nock(API)
+        .get(`${REPO}/collaborators/Omoboi-dev/permission`)
+        .reply(200, { permission: "write", role_name: "write" })
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+      await run(healthyRegistry(), reportEvent("Omoboi-dev"), "r2", "issue_comment");
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(sent.comment?.body).toContain("Requested by `Omoboi-dev`");
+    });
+
+    it("ignores anyone else, and adds nothing to the log", async () => {
+      const github = nock(API)
+        .get(`${REPO}/collaborators/drive-by/permission`)
+        .reply(200, { permission: "read", role_name: "read" });
+      await run(healthyRegistry(), reportEvent("drive-by"), "r3", "issue_comment");
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(sent.comment).toBeUndefined();
+      expect(store.events()).toHaveLength(1);
     });
   });
 });

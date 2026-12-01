@@ -35,6 +35,10 @@ vouch:
 
 When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
 
+### Evidence pack
+
+Comment `/byline report` on a PR, as its author or as anyone with write access, and Byline replies with everything it recorded about that PR. That covers the verdict, the agent's badge, owner account and signing key, each commit's signature, deposit refunds or forfeits with explorer links, and every log row with its hash. It also says whether the hash chain is still intact. The raw rows come last in a collapsed JSON block, so anyone can recompute the hashes. Set `PUBLIC_URL` to link the agent's standing page.
+
 ### Vouch sync
 
 Repos that keep a [Vouch](https://github.com/mitchellh/vouch) trust file can turn on `vouch.enabled`. When a verified agent's PR is merged, Byline opens a PR adding `github:<agent> verified via Concordium agent <badge>` to the file, in sorted order. A maintainer merges it to vouch for the agent. Byline never creates the file, never touches a handle that is already listed (vouched or denounced), and does not ask again once its `byline/vouch-<agent>` branch exists, so closing the PR is a final no.

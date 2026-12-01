@@ -104,7 +104,16 @@ export class Store {
   }
 
   events(): StoredEvent[] {
-    const rows = this.db.prepare("SELECT * FROM events ORDER BY seq").all() as {
+    return this.select("SELECT * FROM events ORDER BY seq");
+  }
+
+  /** Every event about one PR, oldest first. */
+  eventsForPr(repo: string, pr: number): StoredEvent[] {
+    return this.select("SELECT * FROM events WHERE repo = ? AND pr = ? ORDER BY seq", repo, pr);
+  }
+
+  private select(sql: string, ...params: (string | number)[]): StoredEvent[] {
+    const rows = this.db.prepare(sql).all(...params) as {
       seq: number;
       at: string;
       kind: string;
@@ -130,8 +139,8 @@ export class Store {
 
   /** The most recent verdict Byline gave a PR, if any. */
   latestVerdict(repo: string, pr: number): StoredEvent | undefined {
-    return this.events()
-      .filter((e) => e.kind === "verdict" && e.repo === repo && e.pr === pr)
+    return this.eventsForPr(repo, pr)
+      .filter((e) => e.kind === "verdict")
       .at(-1);
   }
 
