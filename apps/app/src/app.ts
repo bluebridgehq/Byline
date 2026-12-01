@@ -11,7 +11,7 @@ import {
   registryConfigFromEnv,
   type Verdict,
 } from "@byline/core";
-import type { Context, Probot } from "probot";
+import type { ApplicationFunctionOptions, Context, Probot } from "probot";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
 import {
@@ -23,6 +23,7 @@ import {
   outcomeOf,
   RECHECK_ACTION,
 } from "./report.ts";
+import { standingHandler } from "./standing.ts";
 import { Store } from "./store.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
@@ -79,7 +80,7 @@ export function createApp(deps: AppDeps = {}) {
   let store = deps.store;
   let deposits = deps.deposits;
 
-  return (app: Probot) => {
+  return (app: Probot, options?: ApplicationFunctionOptions) => {
     const queue =
       deps.queue ?? new KeyedQueue((key, err) => app.log.error({ err, key }, "task failed"));
     const getStore = () => {
@@ -114,6 +115,13 @@ export function createApp(deps: AppDeps = {}) {
         }
       });
     };
+
+    // Public standing API. Only a real server has addHandler; tests call the handler directly.
+    try {
+      options?.addHandler(standingHandler(getStore, getRegistry));
+    } catch {
+      app.log.debug("no HTTP server, standing API not mounted");
+    }
 
     const judgeDeps = () => ({
       registry: getRegistry(),
@@ -387,6 +395,7 @@ async function markSpam(
   const key = prKey(owner, repo, number);
   const lines = [`**Byline:** marked as spam by \`${commenter}\`.`];
   let txHash: string | undefined;
+  let amountMicroCcd: string | undefined;
 
   if (!deposits) {
     lines.push("No deposit contract is configured, so there was no deposit to forfeit.");
@@ -400,6 +409,7 @@ async function markSpam(
       );
     } else {
       txHash = (await deposits.forfeit(key, policy.maintainerAccount)).txHash;
+      amountMicroCcd = String(info.amountMicroCcd);
       lines.push(
         `The ${ccd(info.amountMicroCcd)} deposit was paid to the maintainer account. [Transaction](${explorerTx(txHash)})`,
       );
@@ -411,7 +421,7 @@ async function markSpam(
     repo: repoFull,
     pr: number,
     headSha,
-    body: { badge, by: commenter, txHash },
+    body: { badge, by: commenter, txHash, amountMicroCcd },
   });
   const { data: pr } = await octokit.rest.pulls.get({ owner, repo, pull_number: number });
   if (pr.state === "open") {

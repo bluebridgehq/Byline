@@ -143,6 +143,27 @@ export class Store {
     return row !== undefined;
   }
 
+  /** Every event about one agent, oldest first: its verdicts, merges, refunds and spam flags. */
+  eventsForBadge(badge: string): StoredEvent[] {
+    const seqs = new Set(
+      (
+        this.db
+          .prepare(
+            "SELECT seq FROM events WHERE json_extract(body, '$.badge') = ? OR json_extract(body, '$.verdict.agent.badge') = ?",
+          )
+          .all(badge, badge) as { seq: number }[]
+      ).map((r) => r.seq),
+    );
+    return this.events().filter((e) => seqs.has(e.seq));
+  }
+
+  /** Hash of the newest event, which commits to the whole log. */
+  head(): { seq: number; hash: string } | undefined {
+    return this.db.prepare("SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1").get() as
+      | { seq: number; hash: string }
+      | undefined;
+  }
+
   /** Recomputes the whole chain. Returns the seq of the first broken event, or null if intact. */
   verifyChain(): number | null {
     let prev = GENESIS;

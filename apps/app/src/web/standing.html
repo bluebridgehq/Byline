@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent standing · Byline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style nonce="__NONCE__">
+:root {
+  --ink: #1A1F3D;
+  --ink-2: #4A5070;
+  --ink-3: #5A6080;
+  --page: #F4F5FA;
+  --line: #E4E6F0;
+  --cobalt: #3D4BE0;
+  --cobalt-dark: #2832B0;
+  --band-text: #C5CAEC;
+  --band-muted: #AEB4D6;
+  --band-line: #343B66;
+  --band-link: #C9CEFF;
+  --emerald: #0E6A4C;
+  --emerald-bar: #12805C;
+  --emerald-bg: #E2F3EC;
+  --magenta: #9A1444;
+  --magenta-bar: #B0174F;
+  --magenta-bg: #FBE4EC;
+  --indigo-bg: #E7E9FC;
+  --grey-bg: #ECEDF3;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+  --text: Figtree, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 var(--text); }
+a { color: var(--cobalt); }
+a:hover { color: var(--cobalt-dark); }
+button { font: inherit; }
+:focus-visible { outline: 3px solid #8C96FF; outline-offset: 2px; }
+@keyframes byline-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.layout { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; }
+
+/* Identity band */
+.band { flex: 1 1 400px; max-width: 100%; position: relative; overflow: hidden; background: var(--ink); color: #fff; padding: 32px 40px 40px; display: flex; flex-direction: column; gap: 32px; }
+.band a { color: var(--band-link); }
+.band-rings { position: absolute; left: -150px; bottom: -170px; opacity: .55; pointer-events: none; }
+.band > :not(.band-rings) { position: relative; }
+.band .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
+.brand span { font: 800 22px/1 var(--display); letter-spacing: -.02em; }
+.seal { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; padding: 6px 14px 6px 7px; border-radius: 999px; background: var(--cobalt); font-weight: 600; font-size: 14px; }
+.seal-dot { display: inline-flex; width: 22px; height: 22px; border-radius: 999px; background: #fff; color: var(--cobalt); align-items: center; justify-content: center; }
+.seal.muted { background: var(--band-line); }
+.agent-name { margin: 0; font: 800 56px/1 var(--display); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.signature { display: block; max-width: 100%; margin-top: 4px; }
+.band-intro { margin: 0; color: var(--band-text); font-size: 15px; max-width: 360px; }
+.identity { display: flex; flex-direction: column; gap: 14px; }
+
+.chain-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--band-text); }
+.chain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.chain li { display: flex; gap: 14px; }
+.chain-rail { flex: none; width: 34px; display: flex; flex-direction: column; align-items: center; }
+.chain-node { display: inline-flex; width: 34px; height: 34px; border-radius: 10px; align-items: center; justify-content: center; background: var(--cobalt); color: #fff; }
+.chain-node.person { background: #fff; color: var(--ink); }
+.chain-line { flex: 1; width: 2px; min-height: 14px; background: var(--cobalt); }
+.chain-body { padding: 4px 0 16px; display: flex; flex-direction: column; min-width: 0; }
+.chain li:last-child .chain-body { padding-bottom: 0; }
+.chain-step { font-weight: 600; font-size: 15px; }
+.chain-value { font-family: var(--mono); font-size: 13px; color: var(--band-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chain-note { font-size: 13px; color: var(--band-muted); }
+.chain-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chip-button { flex: none; min-height: 28px; padding: 2px 10px; border: 1px solid #4A5288; border-radius: 999px; background: transparent; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+.verify { margin-top: auto; display: flex; flex-direction: column; gap: 14px; padding-top: 24px; border-top: 1px solid var(--band-line); }
+.verify h2 { margin: 0; font: 700 22px/1.2 var(--display); letter-spacing: -.02em; }
+.verify p { margin: 0; color: var(--band-text); font-size: 14px; }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.checks li { display: flex; gap: 12px; align-items: flex-start; }
+.checks li.revealed { animation: byline-in 280ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .checks li.revealed { animation: none; } }
+.check-mark { flex: none; display: inline-flex; width: 26px; height: 26px; border-radius: 999px; align-items: center; justify-content: center; background: var(--band-line); color: var(--band-text); font-weight: 800; font-size: 13px; }
+.check-mark.ok { background: #3FBF8F; color: #10142A; }
+.check-mark.warn { background: #F2B33D; color: #10142A; }
+.check-mark.fail { background: #FF8FB3; color: #10142A; }
+.check-mark.unknown { background: #8A90AD; color: #10142A; }
+.check-text { display: flex; flex-direction: column; min-width: 0; }
+.check-title { font-weight: 600; font-size: 15px; }
+.check-detail { font-size: 13px; color: var(--band-muted); }
+.verify-button { min-height: 52px; padding: 14px 20px; border: none; border-radius: 14px; background: #fff; color: var(--ink); font-weight: 700; font-size: 16px; cursor: pointer; }
+.verify-button[disabled] { cursor: progress; opacity: .85; }
+
+/* Content */
+.content { flex: 999 1 560px; min-width: 0; padding: 28px 56px 64px; display: flex; flex-direction: column; gap: 40px; }
+.top-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 20px; font-size: 15px; font-weight: 500; }
+.top-links a { color: var(--ink-2); text-decoration: none; }
+.top-links a:hover { color: var(--ink); text-decoration: underline; }
+.section-title { margin: 0; font: 700 28px/1.2 var(--display); letter-spacing: -.02em; }
+.record { display: flex; flex-direction: column; gap: 28px; }
+.figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px 32px; }
+.figure { display: flex; flex-direction: column; }
+.figure dd { margin: 0; order: 1; font: 800 104px/.9 var(--display); letter-spacing: -.05em; }
+.figure dt { order: 2; margin-top: 10px; font-size: 16px; color: var(--ink-2); }
+.figure.merged dd { color: var(--emerald); }
+.figure.spam dd { color: var(--magenta-bar); }
+.deposits { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.deposit-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); }
+.deposit-bar .refunded { background: var(--emerald-bar); }
+.deposit-bar .forfeited { background: var(--magenta-bar); }
+.deposits p { margin: 0; font-size: 15px; color: var(--ink-2); }
+.deposits strong.refunded { color: var(--emerald); }
+.deposits strong.forfeited { color: var(--magenta); }
+
+.tabs { display: flex; gap: 32px; border-bottom: 2px solid var(--line); }
+.tab { margin-bottom: -2px; min-height: 48px; padding: 8px 0; border: none; border-bottom: 3px solid transparent; background: transparent; color: var(--ink-3); font: 700 22px/1.2 var(--display); letter-spacing: -.01em; cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--cobalt); }
+.tab .count { font: 600 14px var(--text); color: var(--ink-3); margin-left: 4px; }
+.panel { display: flex; flex-direction: column; gap: 8px; }
+.panel[hidden] { display: none; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.filter { min-height: 36px; padding: 6px 16px; border: none; border-radius: 999px; background: var(--line); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+.filter[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.pr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 18px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.pr-icon { flex: none; display: inline-flex; width: 44px; height: 44px; border-radius: 14px; align-items: center; justify-content: center; }
+.pr-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; }
+.pr-title { font-weight: 700; font-size: 17px; }
+.pr-meta { font-size: 14px; color: var(--ink-3); }
+.pr:hover .pr-title { color: var(--cobalt); }
+.status { flex: none; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; }
+.tone-verified { background: var(--indigo-bg); color: var(--cobalt-dark); }
+.tone-merged { background: var(--emerald-bg); color: var(--emerald); }
+.tone-spam { background: var(--magenta-bg); color: var(--magenta); }
+.tone-other { background: var(--grey-bg); color: var(--ink-2); }
+.empty-note { margin: 0; padding: 24px 0; color: var(--ink-2); }
+
+.log-intro { margin: 0 0 8px; max-width: 620px; color: var(--ink-2); font-size: 15px; }
+.log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.log li { display: flex; gap: 18px; }
+.log-rail { flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; }
+.log-node { display: inline-flex; width: 40px; height: 40px; border-radius: 14px; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; }
+.log-line { flex: 1; width: 2px; min-height: 18px; background: var(--line); }
+.log li:last-child .log-line { background: transparent; }
+.log-body { flex: 1; min-width: 0; padding: 8px 0 24px; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; }
+.log-what { display: flex; flex-direction: column; min-width: 0; }
+.log-label { font-weight: 700; font-size: 17px; }
+.log-meta { font-size: 14px; color: var(--ink-3); }
+.log-hash { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+.footnote { margin: auto 0 0; color: var(--ink-3); font-size: 14px; }
+
+.state { max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
+.state h1 { margin: 0; font: 700 36px/1.1 var(--display); letter-spacing: -.02em; }
+.state p { margin: 0; color: var(--ink-2); }
+
+@media (max-width: 720px) {
+  .band { padding: 24px 20px 32px; }
+  .content { padding: 24px 20px 48px; gap: 32px; }
+  .agent-name { font-size: 44px; }
+  .figure dd { font-size: 76px; }
+  .tabs { gap: 24px; }
+  .tab { font-size: 19px; }
+}
+</style>
+</head>
+<body>
+<div class="layout" id="app">
+  <aside class="band" aria-label="Agent">
+    <a class="brand" href="https://github.com/bluebridgehq/Byline">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#3D4BE0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Byline</span>
+    </a>
+    <p class="band-intro">Loading this agent's record…</p>
+  </aside>
+  <main class="content" id="content" aria-live="polite"></main>
+</div>
+
+<template id="icon-check"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
+<template id="icon-commit"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M1.5 9h4.5M12 9h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
+<template id="icon-key"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="6" cy="9" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 9h7M13.5 9v2.6M16.2 9v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
+<template id="icon-card"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="8" r="1.8" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 7.5h3M10.5 10.5h3M4.8 12.2c.6-1.3 3.8-1.3 4.4 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></template>
+<template id="icon-person"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
+<template id="icon-pr"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="5" cy="5" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="5" cy="15" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="15" r="2.2" stroke="currentColor" stroke-width="1.8"/><path d="M5 7.2v5.6M15 12.8V9a3 3 0 00-3-3H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
+<template id="band-art"><svg class="band-rings" width="420" height="420" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="209" stroke="#3D4BE0" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#3D4BE0" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#3D4BE0" stroke-width="2"/></svg></template>
+<template id="signature"><svg class="signature" width="260" height="24" viewBox="0 0 300 26" fill="none" aria-hidden="true"><path d="M3 17c22-9 41-13 58-10 14 3 8 13 22 12 16-1 26-15 42-14 13 1 9 12 24 12 20 0 35-11 58-12 26-1 48 5 90 4" stroke="#8C96FF" stroke-width="3" stroke-linecap="round"/></svg></template>
+
+<script nonce="__NONCE__">
+(() => {
+  "use strict";
+  // Every value from the log is set with textContent, never parsed as HTML.
+  const h = (tag, props = {}, ...children) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k === "style") el.style.cssText = v; // CSSOM, allowed by the page's CSP
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : String(v));
+    }
+    for (const c of children.flat()) if (c != null) el.append(c);
+    return el;
+  };
+  const icon = (id) => document.getElementById(id).content.firstElementChild.cloneNode(true);
+  const short = (s, a = 8, b = 5) => (s && s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s || "");
+  const ccd = (micro) => {
+    const n = Number(micro || 0) / 1e6;
+    return `${n.toLocaleString(undefined, { maximumFractionDigits: 6 })} CCD`;
+  };
+  const when = (iso) =>
+    iso
+      ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso))
+      : "";
+  const explorerTx = (hash) => `https://ccdexplorer.io/testnet/transaction/${hash}`;
+  const explorerAccount = (acc) => `https://ccdexplorer.io/testnet/account/${acc}`;
+
+  const badge = decodeURIComponent(location.pathname.replace(/\/+$/, "").split("/").pop() || "");
+  const api = `/api/agents/${encodeURIComponent(badge)}`;
+  const band = document.querySelector(".band");
+  const content = document.getElementById("content");
+
+  const showState = (title, text) => {
+    band.querySelector(".band-intro").textContent = "Byline checks that a verified human stands behind each AI agent that opens a pull request.";
+    content.replaceChildren(h("div", { class: "state" }, h("h1", { text: title }), h("p", { text: text })));
+  };
+
+  fetch(api, { headers: { accept: "application/json" } })
+    .then(async (res) => {
+      if (res.status === 404) return showState("No record for this agent yet", `Byline has not seen a pull request from agent ${badge}. Its record starts with the first PR it opens in a repo that uses Byline.`);
+      if (res.status === 400) return showState("That is not an agent badge", "Check the link. A badge is the agent's Concordium token address, like JyP9UUMcDCwgk4fy8a9dH.");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      render(await res.json());
+    })
+    .catch(() => showState("Could not load this record", "Byline did not answer. Reload the page in a moment."));
+
+  function render(s) {
+    document.title = `${s.githubLogin || s.badge} · Byline agent standing`;
+    renderBand(s);
+    renderContent(s);
+  }
+
+  function renderBand(s) {
+    const copyButton = h("button", { type: "button", class: "chip-button", "aria-label": "Copy badge address", text: "Copy" });
+    copyButton.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(s.badge); copyButton.textContent = "Copied"; }
+      catch { copyButton.textContent = "Copy failed"; }
+    });
+
+    const step = (iconId, title, value, { last = false, person = false } = {}) =>
+      h("li", {},
+        h("div", { class: "chain-rail", "aria-hidden": "true" },
+          h("span", { class: person ? "chain-node person" : "chain-node" }, icon(iconId)),
+          last ? null : h("span", { class: "chain-line" })),
+        h("div", { class: "chain-body" }, h("span", { class: "chain-step", text: title }), value));
+
+    const verified = Boolean(s.tokenId);
+    band.replaceChildren(
+      icon("band-art"),
+      band.querySelector(".brand"),
+      h("div", { class: "identity" },
+        h("span", { class: verified ? "seal" : "seal muted" },
+          h("span", { class: "seal-dot" }, icon("icon-check")),
+          verified ? "Verified by Concordium" : "Not verified yet"),
+        h("div", {}, h("h1", { class: "agent-name", id: "agent-name", text: s.githubLogin || short(s.badge, 10, 4) }), icon("signature")),
+        h("p", { class: "band-intro", text: "A real person proved their identity to stand behind this agent. Byline shows what Concordium can prove and keeps who that person is private." })),
+      h("section", { "aria-labelledby": "chain-title" },
+        h("h2", { class: "chain-title", id: "chain-title", text: "How this agent links to a real person" }),
+        h("ol", { class: "chain" },
+          step("icon-commit", "Commits signed with its SSH key", h("span", { class: "chain-value", text: s.pubKeyHex ? short(s.pubKeyHex, 8, 4) : "Unknown" })),
+          step("icon-key", "Key bound to an owner account (CIS-8)",
+            s.ownerAccount ? h("a", { class: "chain-value", href: explorerAccount(s.ownerAccount), text: short(s.ownerAccount, 8, 5) }) : h("span", { class: "chain-value", text: "Unknown" })),
+          step("icon-card", `Agent #${s.tokenId || "?"} in the registry (CIS-8004)`,
+            h("span", { class: "chain-row" }, h("span", { class: "chain-value", text: s.badge }), copyButton)),
+          step("icon-person", "A verified person, kept private",
+            h("span", { class: "chain-note", text: "Checked by a Concordium identity provider" }), { last: true, person: true }))),
+      renderVerify(s));
+  }
+
+  function renderVerify(s) {
+    const names = ["Badge checks", "Event log", "Anchor on chain"];
+    const list = h("ol", { class: "checks" });
+    const draw = (items) =>
+      list.replaceChildren(...items.map((c, i) =>
+        h("li", { class: c.revealed ? "revealed" : null },
+          h("span", { class: `check-mark ${c.tone || ""}`, "aria-hidden": "true", text: c.mark || String(i + 1) }),
+          h("div", { class: "check-text" }, h("span", { class: "check-title", text: c.title }), h("span", { class: "check-detail", text: c.detail })))));
+    const idle = () => draw(names.map((title) => ({ title, detail: "Not checked yet" })));
+    idle();
+
+    const button = h("button", { type: "button", class: "verify-button", text: "Verify against chain" });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      button.textContent = "Checking on Concordium…";
+      draw(names.map((title, i) => ({ title, detail: i === 0 ? "Checking…" : "Waiting" })));
+      let results;
+      try {
+        const res = await fetch(`${api}/verify`, { headers: { accept: "application/json" } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        results = toChecks(await res.json());
+      } catch {
+        results = [{ tone: "unknown", mark: "?", title: "Couldn't reach Byline", detail: "Try again in a minute." }];
+      }
+      // Reveal one result at a time so each check reads as its own step.
+      const shown = [];
+      for (const r of results) {
+        shown.push({ ...r, revealed: true });
+        draw([...shown, ...names.slice(shown.length).map((title) => ({ title, detail: "Checking…" }))]);
+        await new Promise((ok) => setTimeout(ok, 450));
+      }
+      button.disabled = false;
+      button.textContent = "Check again";
+    });
+
+    return h("section", { class: "verify", "aria-labelledby": "verify-title" },
+      h("div", {},
+        h("h2", { id: "verify-title", text: "Check this record yourself" }),
+        h("p", { text: "Re-runs the badge checks on Concordium and re-hashes the whole event log." })),
+      list, button);
+  }
+
+  function toChecks(v) {
+    const reg = v.registry;
+    const badgeCheck = !reg.reachable
+      ? { tone: "unknown", mark: "?", title: "Couldn't reach Concordium", detail: "Testnet did not answer. This never counts as a pass. Try again in a minute." }
+      : reg.badgeValid
+        ? { tone: "ok", mark: "✓", title: "Badge checks pass", detail: "Every Verified by Concordium check passed, run live just now." }
+        : { tone: "fail", mark: "!", title: "Badge check failed", detail: reg.issues.join(" ") || "The registry reports this badge as not valid." };
+    const logCheck = v.log.intact
+      ? { tone: "ok", mark: "✓", title: "Event log is intact", detail: "Every event re-hashed and still linked to the one before it." }
+      : { tone: "fail", mark: "!", title: "Event log was changed", detail: `Event #${v.log.brokenAt} no longer matches its hash.` };
+    const anchorCheck = { tone: "warn", mark: "!", title: "Not anchored on chain yet", detail: "The log root goes on Concordium once anchoring is switched on." };
+    return [badgeCheck, logCheck, anchorCheck];
+  }
+
+  function prKind(p) {
+    if (p.spam) return { id: "spam", label: "Flagged spam", tone: "tone-spam" };
+    if (p.merged) return { id: "merged", label: "Merged", tone: "tone-merged" };
+    if (p.lastOutcome === "verified") return { id: "other", label: "Verified", tone: "tone-verified" };
+    if (p.lastOutcome === "enforced") return { id: "other", label: "Not verified", tone: "tone-other" };
+    return { id: "other", label: "Checked", tone: "tone-other" };
+  }
+
+  function depositText(d) {
+    if (!d) return "No deposit";
+    return d.status === "refunded" ? `${ccd(d.amountMicroCcd)} refunded` : `${ccd(d.amountMicroCcd)} forfeited`;
+  }
+
+  function renderContent(s) {
+    const t = s.totals;
+    const sum = (status) => s.prs.filter((p) => p.deposit?.status === status).reduce((a, p) => a + Number(p.deposit.amountMicroCcd || 0), 0);
+    const refunded = sum("refunded");
+    const forfeited = sum("forfeited");
+
+    const figure = (value, label, cls) => h("div", { class: `figure ${cls || ""}` }, h("dt", { text: label }), h("dd", { text: String(value) }));
+    const depositNote = [];
+    if (refunded || forfeited) {
+      depositNote.push("Deposits: ");
+      if (refunded) depositNote.push(h("strong", { class: "refunded", text: `${ccd(refunded)} refunded` }), " when PRs were closed");
+      if (refunded && forfeited) depositNote.push(", ");
+      if (forfeited) depositNote.push(h("strong", { class: "forfeited", text: `${ccd(forfeited)} forfeited` }), " to maintainers after spam flags");
+      depositNote.push(".");
+    } else {
+      depositNote.push("No deposits yet.");
+    }
+    if (t.spam) depositNote.push(" Because of the spam flag, this agent's next PR needs a deposit again.");
+
+    const record = h("section", { class: "record", "aria-labelledby": "record-title" },
+      h("h2", { class: "section-title", id: "record-title", text: "Track record across every repo using Byline" }),
+      h("dl", { class: "figures" },
+        figure(t.prs, `pull request${t.prs === 1 ? "" : "s"} in ${t.repos} repositor${t.repos === 1 ? "y" : "ies"}`),
+        figure(t.merged, "merged by a maintainer", "merged"),
+        figure(t.spam, "flagged as spam", "spam")),
+      h("div", { class: "deposits" },
+        refunded || forfeited
+          ? h("div", { class: "deposit-bar", role: "img", "aria-label": `${ccd(refunded)} refunded, ${ccd(forfeited)} forfeited` },
+              refunded ? h("span", { class: "refunded", style: `flex: ${refunded} 1 0` }) : null,
+              forfeited ? h("span", { class: "forfeited", style: `flex: ${forfeited} 1 0` }) : null)
+          : null,
+        h("p", {}, ...depositNote)));
+
+    // Pull requests tab
+    let filter = "all";
+    const prList = h("div", {});
+    const filterDefs = [["all", "All"], ["merged", "Merged"], ["spam", "Spam"]];
+    const filterButtons = filterDefs.map(([id, label]) => {
+      const b = h("button", { type: "button", class: "filter", "aria-pressed": id === filter ? "true" : "false", text: label });
+      b.addEventListener("click", () => { filter = id; drawPrs(); });
+      return b;
+    });
+    const drawPrs = () => {
+      filterButtons.forEach((b, i) => {
+        b.setAttribute("aria-pressed", filterDefs[i][0] === filter ? "true" : "false");
+      });
+      const rows = [...s.prs].reverse().filter((p) => filter === "all" || prKind(p).id === filter);
+      prList.replaceChildren(
+        ...rows.map((p) => {
+          const k = prKind(p);
+          const iconBox = h("span", { class: `pr-icon ${k.tone}`, "aria-hidden": "true" }, icon("icon-pr"));
+          return h("a", { class: "pr", href: p.url },
+            iconBox,
+            h("span", { class: "pr-text" },
+              h("span", { class: "pr-title", text: `${p.repo} #${p.pr}` }),
+              h("span", { class: "pr-meta", text: `${depositText(p.deposit)}, last seen ${when(p.lastSeen)}` })),
+            h("span", { class: `status ${k.tone}`, text: k.label }));
+        }),
+        ...(rows.length ? [] : [h("p", { class: "empty-note", text: "No pull requests in this group yet." })]),
+      );
+    };
+    drawPrs();
+
+    // Event log tab
+    const logLabel = (e) => {
+      if (e.kind === "verdict") {
+        return { verified: "Verified", enforced: "Not verified", exempt: "Checked, collaborator not enforced", unreachable: "Registry unreachable" }[e.outcome] || "Checked";
+      }
+      if (e.kind === "merged") return "Merged";
+      if (e.kind === "released") return `${ccd(e.amountMicroCcd)} deposit refunded`;
+      if (e.kind === "spam") return e.txHash ? `Flagged as spam, ${ccd(e.amountMicroCcd)} forfeited` : "Flagged as spam";
+      return e.kind;
+    };
+    const logTone = (e) =>
+      e.kind === "spam" ? "tone-spam" : e.kind === "merged" || e.kind === "released" ? "tone-merged" : e.outcome === "verified" ? "tone-verified" : "tone-other";
+    const log = h("ol", { class: "log" },
+      ...[...s.timeline].reverse().map((e) =>
+        h("li", {},
+          h("div", { class: "log-rail", "aria-hidden": "true" }, h("span", { class: `log-node ${logTone(e)}`, text: String(e.seq) }), h("span", { class: "log-line" })),
+          h("div", { class: "log-body" },
+            h("div", { class: "log-what" },
+              h("span", { class: "log-label", text: logLabel(e) }),
+              h("span", { class: "log-meta" },
+                `${e.repo} #${e.pr}, ${when(e.at)}`,
+                e.txHash ? ", " : null,
+                e.txHash ? h("a", { href: explorerTx(e.txHash), text: "transaction" }) : null)),
+            h("span", { class: "log-hash", title: e.hash, text: short(e.hash, 8, 5) })))));
+
+    const prPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-prs", "aria-labelledby": "tab-prs" }, h("div", { class: "filters", role: "group", "aria-label": "Filter pull requests" }, filterButtons), prList);
+    const logPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-log", "aria-labelledby": "tab-log", hidden: true },
+      h("p", { class: "log-intro", text: "Every decision Byline made about this agent, newest first. Each event's hash covers the one before it, so an edited row breaks the chain." }),
+      log);
+
+    const tabs = [
+      { id: "prs", label: "Pull requests", count: s.prs.length, panel: prPanel },
+      { id: "log", label: "Event log", count: s.timeline.length, panel: logPanel },
+    ];
+    const tabButtons = tabs.map((tab, i) =>
+      h("button", { type: "button", role: "tab", id: `tab-${tab.id}`, class: "tab", "aria-controls": `panel-${tab.id}`, "aria-selected": i === 0 ? "true" : "false", tabindex: i === 0 ? "0" : "-1" },
+        tab.label, h("span", { class: "count", text: String(tab.count) })));
+    const select = (i) => {
+      tabButtons.forEach((b, j) => { b.setAttribute("aria-selected", i === j ? "true" : "false"); b.tabIndex = i === j ? 0 : -1; });
+      tabs.forEach((tab, j) => { tab.panel.hidden = i !== j; });
+    };
+    tabButtons.forEach((b, i) => {
+      b.addEventListener("click", () => select(i));
+      b.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
+        const next = (i + (ev.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+        select(next);
+        tabButtons[next].focus();
+      });
+    });
+
+    content.replaceChildren(
+      h("nav", { class: "top-links", "aria-label": "Page" },
+        h("a", { href: "https://github.com/bluebridgehq/Byline", text: "How Byline works" }),
+        h("a", { href: api, text: "Open as JSON" })),
+      record,
+      h("section", { "aria-label": "Activity", class: "activity" },
+        h("div", { class: "tabs", role: "tablist", "aria-label": "Activity" }, tabButtons),
+        prPanel, logPanel),
+      h("p", { class: "footnote", text: `Byline makes AI agents accountable on open source projects, using Concordium testnet. Log head ${short(s.log.head, 8, 5)}.` }));
+  }
+})();
+</script>
+</body>
+</html>
