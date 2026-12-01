@@ -12,6 +12,7 @@ import {
   type Verdict,
 } from "@byline/core";
 import type { ApplicationFunctionOptions, Context, Probot } from "probot";
+import { evidencePack } from "./evidence.ts";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
 import {
@@ -20,6 +21,7 @@ import {
   commentBody,
   conclusionOf,
   type DepositState,
+  explorerTx,
   outcomeOf,
   RECHECK_ACTION,
 } from "./report.ts";
@@ -51,7 +53,6 @@ export type AppDeps = {
   deposits?: DepositClient | null;
 };
 
-const explorerTx = (hash: string) => `https://ccdexplorer.io/testnet/transaction/${hash}`;
 const ccd = (micro: bigint) => `${Number(micro) / 1_000_000} CCD`;
 
 /** Deposit client from DEPOSIT_CONTRACT, OPERATOR_WALLET_EXPORT and VERDICT_SIGNING_KEY, if all set. */
@@ -203,17 +204,18 @@ export function createApp(deps: AppDeps = {}) {
       const { issue, comment } = context.payload;
       if (!issue.pull_request || comment.user?.type === "Bot") return;
       const [command, sub] = comment.body.trim().split(/\s+/);
-      if (command?.toLowerCase() !== "/byline" || sub?.toLowerCase() !== "spam") return;
+      if (command?.toLowerCase() !== "/byline") return;
       const gh = { octokit: context.octokit, ...context.repo(), number: issue.number };
-      schedule(context, gh, async () =>
-        markSpam(
-          gh,
-          comment.user?.login ?? "",
-          () => loadPolicy(context),
-          getStore(),
-          getDeposits(),
-        ),
-      );
+      const commenter = comment.user?.login ?? "";
+      if (sub?.toLowerCase() === "spam") {
+        schedule(context, gh, async () =>
+          markSpam(gh, commenter, () => loadPolicy(context), getStore(), getDeposits()),
+        );
+      } else if (sub?.toLowerCase() === "report") {
+        schedule(context, gh, async () =>
+          postReport(gh, commenter, issue.user?.login ?? "", getStore()),
+        );
+      }
     });
   };
 }
@@ -340,6 +342,7 @@ async function judge(
       deposit: deposit.state,
       conclusion,
       delivery,
+      commits: signatures,
     },
   });
 }
@@ -506,13 +509,8 @@ async function markSpam(
   deposits: DepositClient | null,
 ): Promise<void> {
   const { octokit, owner, repo, number } = gh;
-  const { data: perm } = await octokit.rest.repos.getCollaboratorPermissionLevel({
-    owner,
-    repo,
-    username: commenter,
-  });
   // Only people who can push may flag spam; anyone else's command is ignored.
-  if (!WRITE_PERMISSIONS.has(perm.role_name ?? perm.permission)) return;
+  if (!(await canWrite(gh, commenter))) return;
   const policy = await loadPolicyFile();
 
   const repoFull = `${owner}/${repo}`;
@@ -553,6 +551,34 @@ async function markSpam(
     await octokit.rest.pulls.update({ owner, repo, pull_number: number, state: "closed" });
   }
   await comment(gh, lines.join("\n\n"));
+}
+
+async function canWrite(gh: Gh, login: string): Promise<boolean> {
+  const { data: perm } = await gh.octokit.rest.repos.getCollaboratorPermissionLevel({
+    owner: gh.owner,
+    repo: gh.repo,
+    username: login,
+  });
+  return WRITE_PERMISSIONS.has(perm.role_name ?? perm.permission);
+}
+
+/** `/byline report`: the evidence pack for this PR, for its author or anyone who can push. */
+async function postReport(gh: Gh, commenter: string, prAuthor: string, store: Store) {
+  const isAuthor = commenter.toLowerCase() === prAuthor.toLowerCase() && commenter !== "";
+  if (!isAuthor && !(await canWrite(gh, commenter))) return;
+  const repoFull = `${gh.owner}/${gh.repo}`;
+  await comment(
+    gh,
+    evidencePack({
+      repo: repoFull,
+      pr: gh.number,
+      events: store.eventsForPr(repoFull, gh.number),
+      logHead: store.head(),
+      brokenAt: store.verifyChain(),
+      requestedBy: commenter,
+      publicUrl: process.env.PUBLIC_URL || undefined,
+    }),
+  );
 }
 
 async function comment(gh: Gh, body: string): Promise<void> {

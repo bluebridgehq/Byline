@@ -19,10 +19,14 @@ const ccd = (micro: bigint) => `${Number(micro) / 1_000_000} CCD`;
 
 const REGISTRY_URL = "https://agent-registry-mcp.concordium.com";
 
-// Logins are wrapped in backticks so Byline's comments never ping anyone.
-const login = (l: string) => `\`${l}\``;
+export const explorerTx = (hash: string) => `https://ccdexplorer.io/testnet/transaction/${hash}`;
+export const explorerAccount = (address: string) =>
+  `https://ccdexplorer.io/testnet/account/${address}`;
 
-function badgeLink(badge: string): string {
+// Logins are wrapped in backticks so Byline's comments never ping anyone.
+const login = (l: string) => `\`${l.replace(/[`\r\n]/g, "")}\``;
+
+export function badgeLink(badge: string): string {
   return `[\`${badge}\`](${REGISTRY_URL}/v1/check-badge/${badge}?network=testnet)`;
 }
 
@@ -98,7 +102,7 @@ function depositText(d: DepositState): string[] {
   }
 }
 
-const TITLES: Record<Outcome, string> = {
+export const TITLES: Record<Outcome, string> = {
   verified: "Verified agent",
   unreachable: "Could not reach Concordium",
   exempt: "Not verified (collaborator, not enforced)",
