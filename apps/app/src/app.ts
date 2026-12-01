@@ -11,7 +11,7 @@ import {
   registryConfigFromEnv,
   type Verdict,
 } from "@byline/core";
-import type { Context, Probot } from "probot";
+import type { ApplicationFunctionOptions, Context, Probot } from "probot";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
 import {
@@ -23,6 +23,7 @@ import {
   outcomeOf,
   RECHECK_ACTION,
 } from "./report.ts";
+import { standingHandler } from "./standing.ts";
 import { Store } from "./store.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
@@ -79,7 +80,7 @@ export function createApp(deps: AppDeps = {}) {
   let store = deps.store;
   let deposits = deps.deposits;
 
-  return (app: Probot) => {
+  return (app: Probot, options?: ApplicationFunctionOptions) => {
     const queue =
       deps.queue ?? new KeyedQueue((key, err) => app.log.error({ err, key }, "task failed"));
     const getStore = () => {
@@ -114,6 +115,13 @@ export function createApp(deps: AppDeps = {}) {
         }
       });
     };
+
+    // Public standing API. Only a real server has addHandler; tests call the handler directly.
+    try {
+      options?.addHandler(standingHandler(getStore, getRegistry));
+    } catch {
+      app.log.debug("no HTTP server, standing API not mounted");
+    }
 
     const judgeDeps = () => ({
       registry: getRegistry(),
