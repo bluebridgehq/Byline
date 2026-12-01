@@ -395,6 +395,7 @@ async function markSpam(
   const key = prKey(owner, repo, number);
   const lines = [`**Byline:** marked as spam by \`${commenter}\`.`];
   let txHash: string | undefined;
+  let amountMicroCcd: string | undefined;
 
   if (!deposits) {
     lines.push("No deposit contract is configured, so there was no deposit to forfeit.");
@@ -408,6 +409,7 @@ async function markSpam(
       );
     } else {
       txHash = (await deposits.forfeit(key, policy.maintainerAccount)).txHash;
+      amountMicroCcd = String(info.amountMicroCcd);
       lines.push(
         `The ${ccd(info.amountMicroCcd)} deposit was paid to the maintainer account. [Transaction](${explorerTx(txHash)})`,
       );
@@ -419,7 +421,7 @@ async function markSpam(
     repo: repoFull,
     pr: number,
     headSha,
-    body: { badge, by: commenter, txHash },
+    body: { badge, by: commenter, txHash, amountMicroCcd },
   });
   const { data: pr } = await octokit.rest.pulls.get({ owner, repo, pull_number: number });
   if (pr.state === "open") {

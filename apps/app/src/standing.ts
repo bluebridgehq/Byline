@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { type Registry, RegistryUnreachable, type Verdict } from "@byline/core";
 import type { Store, StoredEvent } from "./store.ts";
@@ -24,11 +26,15 @@ export type TimelineEntry = {
   repo: string;
   pr: number;
   hash: string;
+  /** For verdicts: verified, enforced, exempt or unreachable. */
+  outcome?: string;
   txHash?: string;
+  amountMicroCcd?: string;
 };
 
 export type AgentStanding = {
   badge: string;
+  pubKeyHex?: string;
   tokenId?: string;
   ownerAccount?: string;
   githubLogin?: string;
@@ -87,7 +93,9 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       pr.merged = true;
     } else if (e.kind === "spam") {
       pr.spam = true;
-      if (tx.txHash) pr.deposit = { status: "forfeited", txHash: tx.txHash };
+      if (tx.txHash) {
+        pr.deposit = { status: "forfeited", txHash: tx.txHash, amountMicroCcd: tx.amountMicroCcd };
+      }
     } else if (e.kind === "released" && tx.txHash) {
       pr.deposit = { status: "refunded", txHash: tx.txHash, amountMicroCcd: tx.amountMicroCcd };
     }
@@ -99,7 +107,9 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       repo: e.repo,
       pr: e.pr,
       hash: e.hash,
+      ...(e.kind === "verdict" ? { outcome: (e.body as VerdictBody).outcome } : {}),
       ...(tx.txHash ? { txHash: tx.txHash } : {}),
+      ...(tx.amountMicroCcd ? { amountMicroCcd: tx.amountMicroCcd } : {}),
     });
   }
 
@@ -107,6 +117,7 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
   const brokenAt = store.verifyChain();
   return {
     badge,
+    pubKeyHex: identity?.pubKeyHex,
     tokenId: identity?.tokenId,
     ownerAccount: identity?.ownerAccount,
     githubLogin: identity?.githubLogin,
@@ -167,6 +178,39 @@ export async function verifyAgent(
   };
 }
 
+const PAGE = readFileSync(new URL("./web/standing.html", import.meta.url), "utf8");
+
+/** The standing page with a fresh nonce for its one inline style and script. */
+export function standingPage(): { html: string; csp: string } {
+  const nonce = randomBytes(16).toString("base64");
+  const csp = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}' https://fonts.googleapis.com`,
+    "font-src https://fonts.gstatic.com",
+    "connect-src 'self'",
+    "img-src 'self' data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+  return { html: PAGE.replaceAll("__NONCE__", nonce), csp };
+}
+
+function sendPage(res: ServerResponse): true {
+  const { html, csp } = standingPage();
+  res
+    .writeHead(200, {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": csp,
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "cache-control": "no-store",
+    })
+    .end(html);
+  return true;
+}
+
 function send(res: ServerResponse, status: number, body: unknown): true {
   res
     .writeHead(status, {
@@ -180,6 +224,7 @@ function send(res: ServerResponse, status: number, body: unknown): true {
 }
 
 /**
+ * GET /a/<badge>                  the standing page
  * GET /api/agents/<badge>         standing built from the log
  * GET /api/agents/<badge>/verify  live registry check plus a full re-hash of the log
  */
@@ -187,6 +232,8 @@ export function standingHandler(getStore: () => Store, getRegistry: () => Regist
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     if (req.method !== "GET") return false;
     const path = (req.url ?? "").split("?")[0] ?? "";
+    // The page reads the badge from its own URL and fetches the JSON below, so it is the same for every agent.
+    if (/^\/a\/[^/]+\/?$/.test(path)) return sendPage(res);
     const m = /^\/api\/agents\/([^/]+)(\/verify)?\/?$/.exec(path);
     if (!m) return false;
     const badge = decodeURIComponent(m[1] ?? "");

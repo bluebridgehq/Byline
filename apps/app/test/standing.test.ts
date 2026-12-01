@@ -156,7 +156,14 @@ describe("standingHandler", () => {
       () => store,
       () => registry,
     )({ method, url } as IncomingMessage, res);
-    return { handled, ...out, json: out.body ? JSON.parse(out.body) : undefined };
+    return {
+      handled,
+      ...out,
+      json:
+        out.headers?.["content-type"]?.startsWith("application/json") && out.body
+          ? JSON.parse(out.body)
+          : undefined,
+    };
   };
 
   it("serves an agent's standing as public JSON", async () => {
@@ -176,6 +183,21 @@ describe("standingHandler", () => {
   it("answers 404 for an unknown agent and 400 for junk", async () => {
     expect((await call("/api/agents/JyP9Vd7jebVDAPNaAPM7W")).status).toBe(404);
     expect((await call("/api/agents/not_a_badge!")).status).toBe(400);
+  });
+
+  it("serves the standing page with a fresh nonce in a strict CSP", async () => {
+    const a = await call(`/a/${BADGE}`);
+    const b = await call(`/a/${BADGE}/`);
+    expect(a.status).toBe(200);
+    expect(a.headers?.["content-type"]).toMatch(/^text\/html/);
+    const csp = a.headers?.["content-security-policy"] ?? "";
+    const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("connect-src 'self'");
+    expect(a.body).toContain(`<script nonce="${nonce}">`);
+    expect(a.body).not.toContain("__NONCE__");
+    expect(b.headers?.["content-security-policy"]).not.toBe(csp);
   });
 
   it("leaves other routes and methods to Probot", async () => {
