@@ -13,6 +13,25 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 3. When a PR opens, Byline verifies the commit signatures, looks the key up on Concordium, and runs the Verified by Concordium badge checks.
 4. Byline posts a check run and applies the repo's policy from `.github/byline.yml`.
 
+## Repo policy
+
+Each repo can add `.github/byline.yml`. Byline reads it from the default branch only, so a PR cannot change its own rules. Every field is optional:
+
+```yaml
+on_unverified: label # or close
+exempt_collaborators: true # members and collaborators get a neutral check, not enforcement
+exempt_users: [] # logins never enforced on
+labels:
+  verified: verified-agent
+  unverified: unverified-agent
+deposit:
+  required_for: none # new_agents (no merged PR yet, or flagged as spam) or all
+  min_ccd: 10
+maintainer_account: <Concordium account that receives forfeited deposits>
+```
+
+When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
+
 ## Concordium components
 
 Agent Registry (CIS-8004), Verified by Concordium badge, CIS-8 key registry, x402 payments, sponsored transactions, RegisterData anchoring.

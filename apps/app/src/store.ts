@@ -128,6 +128,21 @@ export class Store {
     }));
   }
 
+  /** The most recent verdict Byline gave a PR, if any. */
+  latestVerdict(repo: string, pr: number): StoredEvent | undefined {
+    return this.events()
+      .filter((e) => e.kind === "verdict" && e.repo === repo && e.pr === pr)
+      .at(-1);
+  }
+
+  /** Whether an agent has any event of this kind (e.g. "merged", "spam") in any repo. */
+  agentHas(kind: "merged" | "spam", badge: string): boolean {
+    const row = this.db
+      .prepare("SELECT 1 FROM events WHERE kind = ? AND json_extract(body, '$.badge') = ? LIMIT 1")
+      .get(kind, badge);
+    return row !== undefined;
+  }
+
   /** Recomputes the whole chain. Returns the seq of the first broken event, or null if intact. */
   verifyChain(): number | null {
     let prev = GENESIS;

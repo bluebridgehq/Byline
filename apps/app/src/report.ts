@@ -3,7 +3,19 @@ import type { CommitSignature, Verdict } from "@byline/core";
 export const COMMENT_MARKER = "<!-- byline:verdict -->";
 
 export type Outcome = "verified" | "unreachable" | "exempt" | "enforced";
-export type Conclusion = "success" | "neutral" | "failure";
+export type Conclusion = "success" | "neutral" | "failure" | "action_required";
+
+/** Where a verified agent stands on the repo's deposit rule. */
+export type DepositState =
+  | { state: "not_required" }
+  | { state: "held"; amountMicroCcd: bigint }
+  | { state: "missing"; prKey: string; minMicroCcd: bigint; contract?: string }
+  | { state: "unconfigured" }
+  | { state: "unreachable" };
+
+export const RECHECK_ACTION = "recheck_deposit";
+
+const ccd = (micro: bigint) => `${Number(micro) / 1_000_000} CCD`;
 
 const REGISTRY_URL = "https://agent-registry-mcp.concordium.com";
 
@@ -40,8 +52,51 @@ export function outcomeOf(v: Verdict, exempt: boolean): Outcome {
   return exempt ? "exempt" : "enforced";
 }
 
-export const conclusionOf = (o: Outcome): Conclusion =>
-  o === "verified" ? "success" : o === "enforced" ? "failure" : "neutral";
+export function conclusionOf(o: Outcome, d: DepositState = { state: "not_required" }): Conclusion {
+  if (o === "enforced") return "failure";
+  if (o !== "verified") return "neutral";
+  if (d.state === "missing") return "action_required";
+  // Fail closed: if Byline cannot see the deposit, the PR is not green.
+  if (d.state === "unconfigured" || d.state === "unreachable") return "neutral";
+  return "success";
+}
+
+const DEPOSIT_TITLES: Record<DepositState["state"], string> = {
+  not_required: "Verified agent",
+  held: "Verified agent, deposit held",
+  missing: "Verified agent, deposit needed",
+  unconfigured: "Verified agent, deposits not set up",
+  unreachable: "Verified agent, could not check the deposit",
+};
+
+function depositText(d: DepositState): string[] {
+  switch (d.state) {
+    case "not_required":
+      return [];
+    case "held":
+      return [
+        `A refundable deposit of ${ccd(d.amountMicroCcd)} is held. It is refunded when this PR is closed, or paid to the maintainer after \`/byline spam\`.`,
+      ];
+    case "missing":
+      return [
+        `This repo asks agents without a merged PR yet to lock a refundable deposit of at least ${ccd(d.minMicroCcd)}, paid from the agent owner's Concordium account.`,
+        "",
+        "```bash",
+        `byline deposit --pr ${d.prKey} --amount ${Number(d.minMicroCcd) / 1_000_000}${d.contract ? ` --contract ${d.contract}` : ""}`,
+        "```",
+        "",
+        "Then press **Re-check deposit** above.",
+      ];
+    case "unconfigured":
+      return [
+        "This repo asks for a deposit, but this Byline instance has no deposit contract configured.",
+      ];
+    case "unreachable":
+      return [
+        "Byline could not read the deposit contract on Concordium. Press **Re-check deposit** to try again.",
+      ];
+  }
+}
 
 const TITLES: Record<Outcome, string> = {
   verified: "Verified agent",
@@ -64,11 +119,18 @@ function commitRow(c: CommitSignature): string {
   }
 }
 
-export function checkOutput(v: Verdict, outcome: Outcome, commits: CommitSignature[]) {
+export function checkOutput(
+  v: Verdict,
+  outcome: Outcome,
+  commits: CommitSignature[],
+  deposit: DepositState = { state: "not_required" },
+) {
+  const extra = outcome === "verified" ? depositText(deposit) : [];
   return {
-    title: TITLES[outcome],
+    title: outcome === "verified" ? DEPOSIT_TITLES[deposit.state] : TITLES[outcome],
     summary: [
       reason(v),
+      ...(extra.length ? ["", ...extra] : []),
       "",
       "| Commit | Signature | Key |",
       "|---|---|---|",

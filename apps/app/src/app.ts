@@ -1,7 +1,11 @@
+import { ConcordiumDepositClient, loadWalletFile, SponsorService } from "@byline/chain";
 import {
   cachedRegistry,
   checkCommit,
+  type DepositClient,
   decide,
+  depositSatisfies,
+  prKey,
   type Registry,
   RegistryClient,
   registryConfigFromEnv,
@@ -10,136 +14,480 @@ import {
 import type { Context, Probot } from "probot";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
-import { COMMENT_MARKER, checkOutput, commentBody, conclusionOf, outcomeOf } from "./report.ts";
+import {
+  COMMENT_MARKER,
+  checkOutput,
+  commentBody,
+  conclusionOf,
+  type DepositState,
+  outcomeOf,
+  RECHECK_ACTION,
+} from "./report.ts";
 import { Store } from "./store.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
 
-type PrContext = Context<"pull_request">;
+type Octokit = Context["octokit"];
 
-export type AppDeps = { registry?: Registry; store?: Store; queue?: KeyedQueue };
+/** Enough to act on one PR, whichever webhook it came from. */
+type Gh = { octokit: Octokit; owner: string; repo: string; number: number };
+
+type PrInfo = {
+  number: number;
+  state: string;
+  headSha: string;
+  author: string;
+  association?: string;
+  labels: string[];
+};
+
+export type AppDeps = {
+  registry?: Registry;
+  store?: Store;
+  queue?: KeyedQueue;
+  /** null: no deposit contract. Left out: built from the environment on first use. */
+  deposits?: DepositClient | null;
+};
+
+const explorerTx = (hash: string) => `https://ccdexplorer.io/testnet/transaction/${hash}`;
+const ccd = (micro: bigint) => `${Number(micro) / 1_000_000} CCD`;
+
+/** Deposit client from DEPOSIT_CONTRACT, OPERATOR_WALLET_EXPORT and VERDICT_SIGNING_KEY, if all set. */
+export function depositClientFromEnv(env: NodeJS.ProcessEnv = process.env): DepositClient | null {
+  const { DEPOSIT_CONTRACT, OPERATOR_WALLET_EXPORT, VERDICT_SIGNING_KEY } = env;
+  if (!DEPOSIT_CONTRACT || !OPERATOR_WALLET_EXPORT || !VERDICT_SIGNING_KEY) return null;
+  const [index, subindex] = DEPOSIT_CONTRACT.split(",").map(Number);
+  if (!Number.isInteger(index) || !Number.isInteger(subindex)) return null;
+  const contract = { index: index as number, subindex: subindex as number };
+  const operatorWallet = loadWalletFile(OPERATOR_WALLET_EXPORT);
+  const sponsor = env.SPONSOR_WALLET_EXPORT
+    ? new SponsorService(loadWalletFile(env.SPONSOR_WALLET_EXPORT), {
+        depositContract: contract,
+        operatorAccount: operatorWallet.address,
+      })
+    : undefined;
+  return new ConcordiumDepositClient({
+    contract,
+    operatorWallet,
+    verdictSeedHex: VERDICT_SIGNING_KEY,
+    sponsor,
+  });
+}
 
 export function createApp(deps: AppDeps = {}) {
   let registry = deps.registry;
   let store = deps.store;
+  let deposits = deps.deposits;
 
   return (app: Probot) => {
     const queue =
-      deps.queue ?? new KeyedQueue((key, err) => app.log.error({ err, key }, "check failed"));
+      deps.queue ?? new KeyedQueue((key, err) => app.log.error({ err, key }, "task failed"));
+    const getStore = () => {
+      store ??= new Store(process.env.DATABASE_PATH ?? "./data/byline.sqlite");
+      return store;
+    };
+    const getRegistry = () => {
+      registry ??= cachedRegistry(new RegistryClient(registryConfigFromEnv()));
+      return registry;
+    };
+    const getDeposits = () => {
+      if (deposits === undefined) deposits = depositClientFromEnv();
+      return deposits;
+    };
+
+    /**
+     * Claims the delivery, replies to GitHub at once (it gives up after 10s) and runs the work
+     * in the PR's queue. A failed run releases the claim so a redelivery can retry it.
+     */
+    const schedule = (context: Context, gh: Gh, work: () => Promise<void>) => {
+      const db = getStore();
+      if (!db.claimDelivery(context.id, context.name)) {
+        context.log.info({ delivery: context.id }, "duplicate delivery, skipped");
+        return;
+      }
+      queue.enqueue(prKey(gh.owner, gh.repo, gh.number), async () => {
+        try {
+          await work();
+        } catch (err) {
+          db.releaseDelivery(context.id);
+          throw err;
+        }
+      });
+    };
+
+    const judgeDeps = () => ({
+      registry: getRegistry(),
+      store: getStore(),
+      deposits: getDeposits(),
+    });
 
     app.on(
       ["pull_request.opened", "pull_request.synchronize", "pull_request.reopened"],
       async (context) => {
-        store ??= new Store(process.env.DATABASE_PATH ?? "./data/byline.sqlite");
-        const db = store;
-        if (!db.claimDelivery(context.id, context.name)) {
-          context.log.info({ delivery: context.id }, "duplicate delivery, skipped");
-          return;
-        }
-        // Reply to GitHub now (it gives up after 10s); the registry lookups run in the queue.
-        const { owner, repo } = context.repo();
-        queue.enqueue(`${owner}/${repo}#${context.payload.number}`, async () => {
-          try {
-            registry ??= cachedRegistry(new RegistryClient(registryConfigFromEnv()));
-            await judge(context, registry, db);
-          } catch (err) {
-            db.releaseDelivery(context.id);
-            throw err;
-          }
-        });
+        const pr = context.payload.pull_request;
+        const gh = { octokit: context.octokit, ...context.repo(), number: pr.number };
+        const info: PrInfo = {
+          number: pr.number,
+          state: pr.state,
+          headSha: pr.head.sha,
+          author: pr.user?.login ?? "",
+          association: pr.author_association,
+          labels: (pr.labels ?? []).map((l) => l.name),
+        };
+        schedule(context, gh, () =>
+          judge(gh, info, () => loadPolicy(context), context.id, judgeDeps()),
+        );
       },
     );
+
+    // The deposit is paid on chain, so GitHub sends nothing; this button asks Byline to look again.
+    app.on(["check_run.requested_action", "check_run.rerequested"], async (context) => {
+      const run = context.payload.check_run;
+      if (run.name !== CHECK_NAME) return;
+      if (
+        context.payload.action === "requested_action" &&
+        context.payload.requested_action?.identifier !== RECHECK_ACTION
+      ) {
+        return;
+      }
+      const number = run.pull_requests[0]?.number;
+      if (!number) return;
+      const gh = { octokit: context.octokit, ...context.repo(), number };
+      schedule(context, gh, async () => {
+        const { data: pr } = await gh.octokit.rest.pulls.get({
+          owner: gh.owner,
+          repo: gh.repo,
+          pull_number: number,
+        });
+        if (pr.state !== "open") return;
+        const info: PrInfo = {
+          number,
+          state: pr.state,
+          headSha: pr.head.sha,
+          author: pr.user?.login ?? "",
+          association: pr.author_association,
+          labels: pr.labels.map((l) => l.name ?? ""),
+        };
+        await judge(gh, info, () => loadPolicy(context), context.id, judgeDeps());
+      });
+    });
+
+    app.on("pull_request.closed", async (context) => {
+      const pr = context.payload.pull_request;
+      const gh = { octokit: context.octokit, ...context.repo(), number: pr.number };
+      schedule(context, gh, () =>
+        settleOnClose(gh, pr.merged === true, pr.user?.login ?? "", getStore(), getDeposits()),
+      );
+    });
+
+    app.on("issue_comment.created", async (context) => {
+      const { issue, comment } = context.payload;
+      if (!issue.pull_request || comment.user?.type === "Bot") return;
+      const [command, sub] = comment.body.trim().split(/\s+/);
+      if (command?.toLowerCase() !== "/byline" || sub?.toLowerCase() !== "spam") return;
+      const gh = { octokit: context.octokit, ...context.repo(), number: issue.number };
+      schedule(context, gh, async () =>
+        markSpam(
+          gh,
+          comment.user?.login ?? "",
+          () => loadPolicy(context),
+          getStore(),
+          getDeposits(),
+        ),
+      );
+    });
   };
-}
-
-async function judge(context: PrContext, registry: Registry, store: Store): Promise<void> {
-  const pr = context.payload.pull_request;
-  const author = pr.user?.login ?? "";
-
-  const commits = await context.octokit.paginate(
-    context.octokit.rest.pulls.listCommits,
-    context.pullRequest({ per_page: 100 }),
-  );
-  const signatures = commits.map((c) => checkCommit(c.sha, c.commit.verification));
-  const verdict = await decide({ commits: signatures, prAuthor: author }, registry);
-  const policy = parsePolicy(await context.config(POLICY_FILE));
-  const outcome = outcomeOf(verdict, isExempt(policy, author, pr.author_association));
-
-  await context.octokit.rest.checks.create(
-    context.repo({
-      name: CHECK_NAME,
-      head_sha: pr.head.sha,
-      status: "completed",
-      conclusion: conclusionOf(outcome),
-      output: checkOutput(verdict, outcome, signatures),
-    }),
-  );
-
-  const close = outcome === "enforced" && policy.onUnverified === "close" && pr.state === "open";
-  if (outcome === "verified") {
-    await addLabel(context, policy.labels.verified);
-    await removeLabel(context, policy.labels.unverified);
-    await updateExistingComment(context, verdict);
-  } else if (outcome === "enforced") {
-    await addLabel(context, policy.labels.unverified);
-    await removeLabel(context, policy.labels.verified);
-    await upsertComment(context, commentBody(verdict, close));
-    if (close) await context.octokit.rest.pulls.update(context.pullRequest({ state: "closed" }));
-  }
-  // Registry down or an exempt collaborator: the check says why, nothing else changes.
-
-  const { owner, repo } = context.repo();
-  store.appendEvent({
-    kind: "verdict",
-    repo: `${owner}/${repo}`,
-    pr: pr.number,
-    headSha: pr.head.sha,
-    body: { verdict, outcome, author, closed: close, delivery: context.id },
-  });
 }
 
 export default createApp();
 
-async function addLabel(context: PrContext, label: string): Promise<void> {
-  await context.octokit.rest.issues.addLabels(context.issue({ labels: [label] }));
+async function loadPolicy(context: Context): Promise<Policy> {
+  return parsePolicy(await context.config(POLICY_FILE));
 }
 
-async function removeLabel(context: PrContext, label: string): Promise<void> {
-  const has = context.payload.pull_request.labels?.some((l) => l.name === label);
-  if (!has) return;
+function depositRequired(policy: Policy, store: Store, badge: string): boolean {
+  switch (policy.deposit.requiredFor) {
+    case "all":
+      return true;
+    case "new_agents":
+      // New until it has a merged PR anywhere; an agent once flagged as spam pays again.
+      return !store.agentHas("merged", badge) || store.agentHas("spam", badge);
+    case "none":
+      return false;
+  }
+}
+
+async function depositState(
+  verdict: Verdict,
+  key: string,
+  policy: Policy,
+  deposits: DepositClient | null,
+): Promise<DepositState> {
+  if (verdict.kind !== "verified") return { state: "not_required" };
+  if (!deposits) return { state: "unconfigured" };
   try {
-    await context.octokit.rest.issues.removeLabel(context.issue({ name: label }));
+    const info = await deposits.info(key);
+    const req = {
+      ownerAccount: verdict.agent.ownerAccount,
+      minMicroCcd: policy.deposit.minMicroCcd,
+    };
+    if (depositSatisfies(info, req)) return { state: "held", amountMicroCcd: info.amountMicroCcd };
+    return {
+      state: "missing",
+      prKey: key,
+      minMicroCcd: policy.deposit.minMicroCcd,
+      contract: process.env.DEPOSIT_CONTRACT,
+    };
+  } catch {
+    return { state: "unreachable" };
+  }
+}
+
+async function judge(
+  gh: Gh,
+  pr: PrInfo,
+  loadPolicyFile: () => Promise<Policy>,
+  delivery: string,
+  deps: { registry: Registry; store: Store; deposits: DepositClient | null },
+): Promise<void> {
+  const { octokit, owner, repo } = gh;
+  const key = prKey(owner, repo, pr.number);
+  const commits = await octokit.paginate(octokit.rest.pulls.listCommits, {
+    owner,
+    repo,
+    pull_number: pr.number,
+    per_page: 100,
+  });
+  const signatures = commits.map((c) => checkCommit(c.sha, c.commit.verification));
+  const verdict = await decide({ commits: signatures, prAuthor: pr.author }, deps.registry);
+  const policy = await loadPolicyFile();
+  const outcome = outcomeOf(verdict, isExempt(policy, pr.author, pr.association));
+
+  const deposit: DepositState =
+    outcome === "verified" &&
+    verdict.kind === "verified" &&
+    depositRequired(policy, deps.store, verdict.agent.badge)
+      ? await depositState(verdict, key, policy, deps.deposits)
+      : { state: "not_required" };
+  const conclusion = conclusionOf(outcome, deposit);
+  const offerRecheck = deposit.state === "missing" || deposit.state === "unreachable";
+
+  await octokit.rest.checks.create({
+    owner,
+    repo,
+    name: CHECK_NAME,
+    head_sha: pr.headSha,
+    status: "completed",
+    conclusion,
+    output: checkOutput(verdict, outcome, signatures, deposit),
+    ...(offerRecheck
+      ? {
+          actions: [
+            {
+              label: "Re-check deposit",
+              description: "Look for the deposit again",
+              identifier: RECHECK_ACTION,
+            },
+          ],
+        }
+      : {}),
+  });
+
+  const close = outcome === "enforced" && policy.onUnverified === "close" && pr.state === "open";
+  if (outcome === "verified") {
+    await addLabel(gh, policy.labels.verified);
+    await removeLabel(gh, pr, policy.labels.unverified);
+    await updateExistingComment(gh, verdict);
+  } else if (outcome === "enforced") {
+    await addLabel(gh, policy.labels.unverified);
+    await removeLabel(gh, pr, policy.labels.verified);
+    await upsertComment(gh, commentBody(verdict, close));
+    if (close) {
+      await octokit.rest.pulls.update({ owner, repo, pull_number: pr.number, state: "closed" });
+    }
+  }
+  // Registry down or an exempt collaborator: the check says why, nothing else changes.
+
+  deps.store.appendEvent({
+    kind: "verdict",
+    repo: `${owner}/${repo}`,
+    pr: pr.number,
+    headSha: pr.headSha,
+    body: {
+      verdict,
+      outcome,
+      author: pr.author,
+      closed: close,
+      deposit: deposit.state,
+      conclusion,
+      delivery,
+    },
+  });
+}
+
+function verifiedBadge(store: Store, repoFull: string, pr: number) {
+  const last = store.latestVerdict(repoFull, pr);
+  const verdict = last?.body.verdict as Verdict | undefined;
+  return {
+    badge: verdict?.kind === "verified" ? verdict.agent.badge : undefined,
+    headSha: last?.headSha ?? "",
+  };
+}
+
+/** Any close refunds a held deposit: a declined PR must not lock the agent's CCD for good. */
+async function settleOnClose(
+  gh: Gh,
+  merged: boolean,
+  author: string,
+  store: Store,
+  deposits: DepositClient | null,
+): Promise<void> {
+  const repoFull = `${gh.owner}/${gh.repo}`;
+  const { badge, headSha } = verifiedBadge(store, repoFull, gh.number);
+  const base = { repo: repoFull, pr: gh.number, headSha };
+  if (merged && badge) store.appendEvent({ ...base, kind: "merged", body: { badge, author } });
+  if (!deposits) return;
+
+  const key = prKey(gh.owner, gh.repo, gh.number);
+  const info = await deposits.info(key);
+  if (info.status !== "held") return;
+  const { txHash } = await deposits.release(key);
+  store.appendEvent({
+    ...base,
+    kind: "released",
+    body: { badge, txHash, amountMicroCcd: String(info.amountMicroCcd), merged },
+  });
+  await comment(
+    gh,
+    `**Byline:** refunded the ${ccd(info.amountMicroCcd)} deposit to the agent owner. [Transaction](${explorerTx(txHash)})`,
+  );
+}
+
+const WRITE_PERMISSIONS = new Set(["admin", "maintain", "write"]);
+
+async function markSpam(
+  gh: Gh,
+  commenter: string,
+  loadPolicyFile: () => Promise<Policy>,
+  store: Store,
+  deposits: DepositClient | null,
+): Promise<void> {
+  const { octokit, owner, repo, number } = gh;
+  const { data: perm } = await octokit.rest.repos.getCollaboratorPermissionLevel({
+    owner,
+    repo,
+    username: commenter,
+  });
+  // Only people who can push may flag spam; anyone else's command is ignored.
+  if (!WRITE_PERMISSIONS.has(perm.role_name ?? perm.permission)) return;
+  const policy = await loadPolicyFile();
+
+  const repoFull = `${owner}/${repo}`;
+  const { badge, headSha } = verifiedBadge(store, repoFull, number);
+  const key = prKey(owner, repo, number);
+  const lines = [`**Byline:** marked as spam by \`${commenter}\`.`];
+  let txHash: string | undefined;
+
+  if (!deposits) {
+    lines.push("No deposit contract is configured, so there was no deposit to forfeit.");
+  } else {
+    const info = await deposits.info(key);
+    if (info.status !== "held") {
+      lines.push("There was no held deposit for this PR.");
+    } else if (!policy.maintainerAccount) {
+      lines.push(
+        "A deposit is held, but `maintainer_account` is not set in `.github/byline.yml`, so it stays held.",
+      );
+    } else {
+      txHash = (await deposits.forfeit(key, policy.maintainerAccount)).txHash;
+      lines.push(
+        `The ${ccd(info.amountMicroCcd)} deposit was paid to the maintainer account. [Transaction](${explorerTx(txHash)})`,
+      );
+    }
+  }
+
+  store.appendEvent({
+    kind: "spam",
+    repo: repoFull,
+    pr: number,
+    headSha,
+    body: { badge, by: commenter, txHash },
+  });
+  const { data: pr } = await octokit.rest.pulls.get({ owner, repo, pull_number: number });
+  if (pr.state === "open") {
+    await octokit.rest.pulls.update({ owner, repo, pull_number: number, state: "closed" });
+  }
+  await comment(gh, lines.join("\n\n"));
+}
+
+async function comment(gh: Gh, body: string): Promise<void> {
+  await gh.octokit.rest.issues.createComment({
+    owner: gh.owner,
+    repo: gh.repo,
+    issue_number: gh.number,
+    body,
+  });
+}
+
+async function addLabel(gh: Gh, label: string): Promise<void> {
+  await gh.octokit.rest.issues.addLabels({
+    owner: gh.owner,
+    repo: gh.repo,
+    issue_number: gh.number,
+    labels: [label],
+  });
+}
+
+async function removeLabel(gh: Gh, pr: PrInfo, label: string): Promise<void> {
+  if (!pr.labels.includes(label)) return;
+  try {
+    await gh.octokit.rest.issues.removeLabel({
+      owner: gh.owner,
+      repo: gh.repo,
+      issue_number: gh.number,
+      name: label,
+    });
   } catch (err) {
     if ((err as { status?: number }).status !== 404) throw err;
   }
 }
 
-async function findComment(context: PrContext): Promise<number | undefined> {
-  const comments = await context.octokit.paginate(
-    context.octokit.rest.issues.listComments,
-    context.issue({ per_page: 100 }),
-  );
+async function findComment(gh: Gh): Promise<number | undefined> {
+  const comments = await gh.octokit.paginate(gh.octokit.rest.issues.listComments, {
+    owner: gh.owner,
+    repo: gh.repo,
+    issue_number: gh.number,
+    per_page: 100,
+  });
   const found = comments.find((c) => c.user?.type === "Bot" && c.body?.startsWith(COMMENT_MARKER));
   return found ? Number(found.id) : undefined;
 }
 
 /** One Byline comment per PR, edited in place on later pushes instead of piling up. */
-async function upsertComment(context: PrContext, body: string): Promise<void> {
-  const id = await findComment(context);
+async function upsertComment(gh: Gh, body: string): Promise<void> {
+  const id = await findComment(gh);
   if (id) {
-    await context.octokit.rest.issues.updateComment(context.repo({ comment_id: id, body }));
+    await gh.octokit.rest.issues.updateComment({
+      owner: gh.owner,
+      repo: gh.repo,
+      comment_id: id,
+      body,
+    });
   } else {
-    await context.octokit.rest.issues.createComment(context.issue({ body }));
+    await comment(gh, body);
   }
 }
 
 /** When a PR becomes verified, fix up an earlier complaint, but never start a new thread. */
-async function updateExistingComment(context: PrContext, verdict: Verdict): Promise<void> {
-  const id = await findComment(context);
+async function updateExistingComment(gh: Gh, verdict: Verdict): Promise<void> {
+  const id = await findComment(gh);
   if (id) {
-    await context.octokit.rest.issues.updateComment(
-      context.repo({ comment_id: id, body: commentBody(verdict, false) }),
-    );
+    await gh.octokit.rest.issues.updateComment({
+      owner: gh.owner,
+      repo: gh.repo,
+      comment_id: id,
+      body: commentBody(verdict, false),
+    });
   }
 }
 

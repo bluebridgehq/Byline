@@ -9,6 +9,13 @@ export type Policy = {
   /** GitHub logins never enforced on, compared without case. */
   exemptUsers: string[];
   labels: { verified: string; unverified: string };
+  deposit: {
+    /** Who must lock a refundable deposit before a verified PR goes green. */
+    requiredFor: "none" | "new_agents" | "all";
+    minMicroCcd: bigint;
+  };
+  /** Concordium account that receives a forfeited deposit after `/byline spam`. */
+  maintainerAccount?: string;
 };
 
 export const DEFAULT_POLICY: Policy = {
@@ -16,9 +23,12 @@ export const DEFAULT_POLICY: Policy = {
   exemptCollaborators: true,
   exemptUsers: [],
   labels: { verified: "verified-agent", unverified: "unverified-agent" },
+  deposit: { requiredFor: "none", minMicroCcd: 10_000_000n },
 };
 
 export const POLICY_FILE = "byline.yml";
+
+const CONCORDIUM_ACCOUNT = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
 
 const isLabel = (v: unknown): v is string =>
   typeof v === "string" && v.length > 0 && v.length <= 50;
@@ -30,7 +40,28 @@ export function parsePolicy(raw: unknown): Policy {
     string,
     unknown
   >;
+  const deposit = (r.deposit && typeof r.deposit === "object" ? r.deposit : {}) as Record<
+    string,
+    unknown
+  >;
+  const min = Number(deposit.min_ccd);
   return {
+    deposit: {
+      requiredFor:
+        deposit.required_for === "new_agents" ||
+        deposit.required_for === "all" ||
+        deposit.required_for === "none"
+          ? deposit.required_for
+          : DEFAULT_POLICY.deposit.requiredFor,
+      minMicroCcd:
+        Number.isFinite(min) && min > 0
+          ? BigInt(Math.round(min * 1_000_000))
+          : DEFAULT_POLICY.deposit.minMicroCcd,
+    },
+    maintainerAccount:
+      typeof r.maintainer_account === "string" && CONCORDIUM_ACCOUNT.test(r.maintainer_account)
+        ? r.maintainer_account
+        : undefined,
     onUnverified:
       r.on_unverified === "close" || r.on_unverified === "label"
         ? r.on_unverified

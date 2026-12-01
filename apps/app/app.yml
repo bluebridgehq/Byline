@@ -10,6 +10,8 @@ public: false
 default_events:
   - pull_request
   - issue_comment
+  # the "Re-check deposit" button on the check run
+  - check_run
 
 default_permissions:
   metadata: read
