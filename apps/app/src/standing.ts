@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type Registry, RegistryUnreachable, type Verdict } from "@byline/core";
-import type { Store, StoredEvent } from "./store.ts";
+import { type Anchorer, type Registry, RegistryUnreachable, type Verdict } from "@byline/core";
+import { checkBatch } from "./anchoring.ts";
+import type { AnchorRecord, Store, StoredEvent } from "./store.ts";
 
 // An agent's standing across every repo Byline watches, built only from the hash-chained log.
 
@@ -32,6 +33,16 @@ export type TimelineEntry = {
   amountMicroCcd?: string;
   /** For vouch_pr: the PR Byline opened on the repo's Vouch file. */
   vouchPr?: number;
+  /** The RegisterData transaction whose Merkle root covers this event. */
+  anchorTx?: string;
+};
+
+export type AnchorSummary = {
+  status: "anchored" | "partly_anchored" | "not_anchored_yet";
+  /** Batches holding this agent's events, oldest first. */
+  batches: AnchorRecord[];
+  /** This agent's events still waiting for the next batch. */
+  unanchored: number;
 };
 
 export type AgentStanding = {
@@ -52,9 +63,27 @@ export type AgentStanding = {
   prs: PrStanding[];
   timeline: TimelineEntry[];
   log: { length: number; head?: string; intact: boolean; brokenAt?: number };
-  /** Filled in once the anchor batcher posts Merkle roots on chain. */
-  anchors: { status: "not_anchored_yet" };
+  anchors: AnchorSummary;
 };
+
+/** Which anchored batches cover these events. */
+function anchorSummary(store: Store, events: StoredEvent[]) {
+  const all = store.anchors();
+  const batchOf = (seq: number) => all.find((a) => a.fromSeq <= seq && seq <= a.toSeq);
+  const batches = new Map<number, AnchorRecord>();
+  let unanchored = 0;
+  for (const e of events) {
+    const b = batchOf(e.seq);
+    if (b) batches.set(b.fromSeq, b);
+    else unanchored++;
+  }
+  const summary: AnchorSummary = {
+    status: batches.size === 0 ? "not_anchored_yet" : unanchored ? "partly_anchored" : "anchored",
+    batches: [...batches.values()].sort((a, b) => a.fromSeq - b.fromSeq),
+    unanchored,
+  };
+  return { summary, batchOf };
+}
 
 const BADGE = /^[1-9A-HJ-NP-Za-km-z]{10,40}$/;
 
@@ -67,6 +96,7 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
 
   const prs = new Map<string, PrStanding>();
   const timeline: TimelineEntry[] = [];
+  const { summary: anchors, batchOf } = anchorSummary(store, events);
   let identity: Extract<Verdict, { kind: "verified" }>["agent"] | undefined;
 
   for (const e of events) {
@@ -113,6 +143,7 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       ...(tx.txHash ? { txHash: tx.txHash } : {}),
       ...(tx.amountMicroCcd ? { amountMicroCcd: tx.amountMicroCcd } : {}),
       ...(e.kind === "vouch_pr" ? { vouchPr: (e.body as { vouchPr?: number }).vouchPr } : {}),
+      ...(batchOf(e.seq) ? { anchorTx: batchOf(e.seq)?.txHash } : {}),
     });
   }
 
@@ -141,7 +172,7 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       intact: brokenAt === null,
       ...(brokenAt === null ? {} : { brokenAt }),
     },
-    anchors: { status: "not_anchored_yet" },
+    anchors,
   };
 }
 
@@ -151,14 +182,24 @@ export type VerifyResult = {
     | { reachable: true; badgeValid: boolean; issues: string[] }
     | { reachable: false; reason: string };
   log: { intact: boolean; brokenAt?: number; head?: string };
-  anchors: { status: "not_anchored_yet" };
+  anchors: {
+    status: "verified" | "mismatch" | "unreachable" | "not_anchored_yet";
+    /** Batches read back from chain. */
+    checked: number;
+    unanchored: number;
+    problems: { txHash: string; problem: string }[];
+  };
 };
 
-/** "Verify against chain": re-runs the registry badge checks now and re-hashes the whole log. */
+/**
+ * "Verify against chain": re-runs the registry badge checks now, re-hashes the whole log, and
+ * reads every batch holding this agent's events back from Concordium.
+ */
 export async function verifyAgent(
   store: Store,
   registry: Registry,
   badge: string,
+  anchorer?: Anchorer,
 ): Promise<VerifyResult> {
   let reg: VerifyResult["registry"];
   try {
@@ -177,8 +218,32 @@ export async function verifyAgent(
       ...(brokenAt === null ? {} : { brokenAt }),
       head: store.head()?.hash,
     },
-    anchors: { status: "not_anchored_yet" },
+    anchors: await verifyAnchors(store, badge, anchorer),
   };
+}
+
+async function verifyAnchors(
+  store: Store,
+  badge: string,
+  anchorer?: Anchorer,
+): Promise<VerifyResult["anchors"]> {
+  const { summary } = anchorSummary(store, store.eventsForBadge(badge));
+  const base = { checked: 0, unanchored: summary.unanchored, problems: [] };
+  if (summary.batches.length === 0 || !anchorer) return { ...base, status: "not_anchored_yet" };
+  try {
+    const checks = await Promise.all(summary.batches.map((b) => checkBatch(store, anchorer, b)));
+    const problems = checks
+      .filter((c) => !c.ok)
+      .map((c) => ({ txHash: c.batch.txHash, problem: c.problem ?? "mismatch" }));
+    return {
+      ...base,
+      checked: checks.length,
+      problems,
+      status: problems.length ? "mismatch" : "verified",
+    };
+  } catch {
+    return { ...base, status: "unreachable" };
+  }
 }
 
 const PAGE = readFileSync(new URL("./web/standing.html", import.meta.url), "utf8");
@@ -231,7 +296,11 @@ function send(res: ServerResponse, status: number, body: unknown): true {
  * GET /api/agents/<badge>         standing built from the log
  * GET /api/agents/<badge>/verify  live registry check plus a full re-hash of the log
  */
-export function standingHandler(getStore: () => Store, getRegistry: () => Registry) {
+export function standingHandler(
+  getStore: () => Store,
+  getRegistry: () => Registry,
+  getAnchorer?: () => Anchorer,
+) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     if (req.method !== "GET") return false;
     const path = (req.url ?? "").split("?")[0] ?? "";
@@ -242,7 +311,9 @@ export function standingHandler(getStore: () => Store, getRegistry: () => Regist
     const badge = decodeURIComponent(m[1] ?? "");
     if (!BADGE.test(badge)) return send(res, 400, { error: "not a badge address" });
 
-    if (m[2]) return send(res, 200, await verifyAgent(getStore(), getRegistry(), badge));
+    if (m[2]) {
+      return send(res, 200, await verifyAgent(getStore(), getRegistry(), badge, getAnchorer?.()));
+    }
     const standing = agentStanding(getStore(), badge);
     return standing
       ? send(res, 200, standing)

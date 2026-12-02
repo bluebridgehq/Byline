@@ -1,5 +1,11 @@
-import { ConcordiumDepositClient, loadWalletFile, SponsorService } from "@byline/chain";
 import {
+  ConcordiumAnchorer,
+  ConcordiumDepositClient,
+  loadWalletFile,
+  SponsorService,
+} from "@byline/chain";
+import {
+  type Anchorer,
   cachedRegistry,
   checkCommit,
   type DepositClient,
@@ -12,6 +18,7 @@ import {
   type Verdict,
 } from "@byline/core";
 import type { ApplicationFunctionOptions, Context, Probot } from "probot";
+import { anchorOf, startAnchoring } from "./anchoring.ts";
 import { evidencePack } from "./evidence.ts";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
@@ -51,6 +58,8 @@ export type AppDeps = {
   queue?: KeyedQueue;
   /** null: no deposit contract. Left out: built from the environment on first use. */
   deposits?: DepositClient | null;
+  /** Left out: Concordium, posting only when OPERATOR_WALLET_EXPORT is set. */
+  anchorer?: Anchorer;
 };
 
 const ccd = (micro: bigint) => `${Number(micro) / 1_000_000} CCD`;
@@ -81,6 +90,7 @@ export function createApp(deps: AppDeps = {}) {
   let registry = deps.registry;
   let store = deps.store;
   let deposits = deps.deposits;
+  let anchorer = deps.anchorer;
 
   return (app: Probot, options?: ApplicationFunctionOptions) => {
     const queue =
@@ -97,6 +107,17 @@ export function createApp(deps: AppDeps = {}) {
       if (deposits === undefined) deposits = depositClientFromEnv();
       return deposits;
     };
+    const operatorExport = process.env.OPERATOR_WALLET_EXPORT;
+    const getAnchorer = () => {
+      // Without the operator wallet it can still read anchors back for "verify against chain".
+      anchorer ??= new ConcordiumAnchorer(operatorExport ? loadWalletFile(operatorExport) : null);
+      return anchorer;
+    };
+    if (!deps.anchorer && operatorExport) {
+      const seconds = Number(process.env.ANCHOR_INTERVAL_SEC) || 300;
+      startAnchoring(getStore, getAnchorer(), seconds * 1000, app.log);
+      app.log.info({ seconds }, "anchoring the log on Concordium");
+    }
 
     /**
      * Claims the delivery, replies to GitHub at once (it gives up after 10s) and runs the work
@@ -121,7 +142,7 @@ export function createApp(deps: AppDeps = {}) {
 
     // Public standing API. Only a real server has addHandler; tests call the handler directly.
     try {
-      options?.addHandler(standingHandler(getStore, getRegistry));
+      options?.addHandler(standingHandler(getStore, getRegistry, getAnchorer));
     } catch {
       app.log.debug("no HTTP server, standing API not mounted");
     }
@@ -567,16 +588,23 @@ async function postReport(gh: Gh, commenter: string, prAuthor: string, store: St
   const isAuthor = commenter.toLowerCase() === prAuthor.toLowerCase() && commenter !== "";
   if (!isAuthor && !(await canWrite(gh, commenter))) return;
   const repoFull = `${gh.owner}/${gh.repo}`;
+  const events = store.eventsForPr(repoFull, gh.number);
   await comment(
     gh,
     evidencePack({
       repo: repoFull,
       pr: gh.number,
-      events: store.eventsForPr(repoFull, gh.number),
+      events,
       logHead: store.head(),
       brokenAt: store.verifyChain(),
       requestedBy: commenter,
       publicUrl: process.env.PUBLIC_URL || undefined,
+      anchors: new Map(
+        events.flatMap((e) => {
+          const a = anchorOf(store, e);
+          return a ? [[e.seq, a] as const] : [];
+        }),
+      ),
     }),
   );
 }

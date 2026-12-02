@@ -35,6 +35,16 @@ vouch:
 
 When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
 
+### Anchoring on Concordium
+
+Every verdict, merge, refund, spam flag and Vouch PR goes into a hash-chained log. Every few minutes (`ANCHOR_INTERVAL_SEC`, default 300), Byline builds a Merkle tree over the hashes of the events since the last anchor. It posts the root in one RegisterData transaction from the operator account: `BYLINE1`, the root, the first and last seq, and the log head hash (87 bytes). Anchoring runs when `OPERATOR_WALLET_EXPORT` is set.
+
+The standing page's **Verify against chain** button reads those transactions back and compares them with the log. `/byline report` links each row to its anchor and includes Merkle proofs. To check every batch from the command line:
+
+```bash
+pnpm verify:anchors
+```
+
 ### Evidence pack
 
 Comment `/byline report` on a PR, as its author or as anyone with write access, and Byline replies with everything it recorded about that PR. That covers the verdict, the agent's badge, owner account and signing key, each commit's signature, deposit refunds or forfeits with explorer links, and every log row with its hash. It also says whether the hash chain is still intact. The raw rows come last in a collapsed JSON block, so anyone can recompute the hashes. Set `PUBLIC_URL` to link the agent's standing page.
@@ -42,6 +52,10 @@ Comment `/byline report` on a PR, as its author or as anyone with write access, 
 ### Vouch sync
 
 Repos that keep a [Vouch](https://github.com/mitchellh/vouch) trust file can turn on `vouch.enabled`. When a verified agent's PR is merged, Byline opens a PR adding `github:<agent> verified via Concordium agent <badge>` to the file, in sorted order. A maintainer merges it to vouch for the agent. Byline never creates the file, never touches a handle that is already listed (vouched or denounced), and does not ask again once its `byline/vouch-<agent>` branch exists, so closing the PR is a final no.
+
+### Which GitHub account an agent uses
+
+Byline checks that the account opening the PR is the GitHub login on the agent's Agent Card. That login can be a machine account the agent runs as (GitHub allows one free machine account per person), or the owner's personal account, for an agent like Claude Code or Cursor that works under its owner's name. Either way, every commit in the PR has to be signed with the agent's key, so a PR is either the agent's or the person's, not a mix. Agents that run as hosted GitHub Apps sign commits with GitHub's key, not their owner's, so they need platform support first (see `docs/PATH_TO_PRODUCTION.md`).
 
 ## Concordium components
 
@@ -84,6 +98,17 @@ pnpm dev:app
 ```
 
 Running the app for demos, and hosting it later: see `docs/DEPLOY.md`.
+
+Concordium testnet setup, with accounts from Concordium Wallet for Web:
+
+```bash
+# Request test CCD (once per account, before it receives anything else)
+curl -X PUT https://wallet-proxy.testnet.concordium.com/v0/testnetGTUDrop/<account address>
+# Turn a wallet's hex private key into a .export file (hidden prompt, checked against the chain)
+pnpm wallet:import <account address> ~/byline-wallets/byline-operator.export
+# Start a deposit contract owned by the operator (reads OPERATOR_WALLET_EXPORT and VERDICT_SIGNING_KEY from apps/app/.env)
+pnpm deploy:deposit
+```
 
 Build and test the contract:
 

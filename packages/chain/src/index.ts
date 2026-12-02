@@ -1,3 +1,4 @@
+export * from "./anchor.ts";
 export * from "./deposit.ts";
 export * from "./mcp.ts";
 export * from "./mock.ts";

@@ -312,7 +312,7 @@ button { font: inherit; }
     return h("section", { class: "verify", "aria-labelledby": "verify-title" },
       h("div", {},
         h("h2", { id: "verify-title", text: "Check this record yourself" }),
-        h("p", { text: "Re-runs the badge checks on Concordium and re-hashes the whole event log." })),
+        h("p", { text: "Re-runs the badge checks on Concordium, re-hashes the whole event log, and reads its anchors back from chain." })),
       list, button);
   }
 
@@ -326,7 +326,16 @@ button { font: inherit; }
     const logCheck = v.log.intact
       ? { tone: "ok", mark: "✓", title: "Event log is intact", detail: "Every event re-hashed and still linked to the one before it." }
       : { tone: "fail", mark: "!", title: "Event log was changed", detail: `Event #${v.log.brokenAt} no longer matches its hash.` };
-    const anchorCheck = { tone: "warn", mark: "!", title: "Not anchored on chain yet", detail: "The log root goes on Concordium once anchoring is switched on." };
+    const an = v.anchors;
+    const waiting = an.unanchored ? ` ${an.unanchored} newer ${an.unanchored === 1 ? "event waits" : "events wait"} for the next batch.` : "";
+    const anchorCheck =
+      an.status === "verified"
+        ? { tone: "ok", mark: "✓", title: "Anchored on Concordium", detail: `${an.checked} ${an.checked === 1 ? "batch" : "batches"} read back from chain, and every Merkle root matches the log.${waiting}` }
+        : an.status === "mismatch"
+          ? { tone: "fail", mark: "!", title: "Anchor does not match", detail: an.problems[0] ? `Transaction ${short(an.problems[0].txHash, 8, 5)}: ${an.problems[0].problem}.` : "An anchored root differs from the log." }
+          : an.status === "unreachable"
+            ? { tone: "unknown", mark: "?", title: "Couldn't read the anchors", detail: "Testnet did not answer. This never counts as a pass. Try again in a minute." }
+            : { tone: "warn", mark: "!", title: "Not anchored on chain yet", detail: "Byline posts the log's Merkle root on Concordium every few minutes. This agent's events are not in a batch yet." };
     return [badgeCheck, logCheck, anchorCheck];
   }
 
@@ -429,7 +438,9 @@ button { font: inherit; }
               h("span", { class: "log-meta" },
                 `${e.repo} #${e.pr}, ${when(e.at)}`,
                 e.txHash ? ", " : null,
-                e.txHash ? h("a", { href: explorerTx(e.txHash), text: "transaction" }) : null)),
+                e.txHash ? h("a", { href: explorerTx(e.txHash), text: "transaction" }) : null,
+                e.anchorTx ? ", " : null,
+                e.anchorTx ? h("a", { href: explorerTx(e.anchorTx), text: "anchored" }) : null)),
             h("span", { class: "log-hash", title: e.hash, text: short(e.hash, 8, 5) })))));
 
     const prPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-prs", "aria-labelledby": "tab-prs" }, h("div", { class: "filters", role: "group", "aria-label": "Filter pull requests" }, filterButtons), prList);

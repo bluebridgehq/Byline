@@ -22,7 +22,8 @@ The app only receives events while it is running, so keep it running during the 
 SQLite at `DATABASE_PATH` (default `apps/app/data/byline.sqlite`, ignored by git):
 
 - `deliveries`: every webhook delivery id, so a repeated delivery is processed once
-- `events`: every verdict, hash chained (each row includes the previous row's hash), ready to be anchored on chain
+- `events`: every verdict, hash chained (each row includes the previous row's hash)
+- `anchors`: each batch of events whose Merkle root was posted on Concordium, with its transaction hash
 
 ## Later: hosting it
 

@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type Registry, RegistryUnreachable } from "@byline/core";
+import { MockAnchorer } from "@byline/chain";
+import { encodeAnchor, type Registry, RegistryUnreachable } from "@byline/core";
 import { beforeEach, describe, expect, it } from "vitest";
+import { anchorPending } from "../src/anchoring.ts";
 import { agentStanding, standingHandler, verifyAgent } from "../src/standing.ts";
 import { Store } from "../src/store.ts";
 
@@ -108,6 +110,55 @@ describe("agentStanding", () => {
 
   it("returns null for an agent Byline has never seen", () => {
     expect(agentStanding(store, "JyP9Vd7jebVDAPNaAPM7W")).toBeNull();
+  });
+});
+
+const healthy: Registry = {
+  ownerOfKey: async () => null,
+  agentByKey: async () => null,
+  fetchCard: async () => ({ sha256Hex: "" }),
+  checkBadge: async () => ({ badgeValid: true, checks: {}, issues: [] }),
+};
+
+describe("anchors in standing", () => {
+  let store: Store;
+  let chain: MockAnchorer;
+  beforeEach(() => {
+    store = new Store();
+    seed(store);
+    chain = new MockAnchorer();
+  });
+
+  it("shows which batch covers each event, and what still waits", async () => {
+    await anchorPending(store, chain);
+    store.appendEvent({
+      kind: "merged",
+      repo: "other/repo",
+      pr: 5,
+      headSha: "sha5",
+      body: { badge: BADGE },
+    });
+    const s = agentStanding(store, BADGE);
+    expect(s?.anchors).toMatchObject({ status: "partly_anchored", unanchored: 1 });
+    expect(s?.anchors.batches).toHaveLength(1);
+    expect(s?.timeline[0]?.anchorTx).toBe(store.anchors()[0]?.txHash);
+    expect(s?.timeline.at(-1)?.anchorTx).toBeUndefined();
+  });
+
+  it("reads the batches back from chain when asked to verify", async () => {
+    await anchorPending(store, chain);
+    const v = await verifyAgent(store, healthy, BADGE, chain);
+    expect(v.anchors).toEqual({ status: "verified", checked: 1, unanchored: 0, problems: [] });
+  });
+
+  it("reports a mismatch, and never passes when the chain cannot be read", async () => {
+    const batch = await anchorPending(store, chain);
+    if (!batch) throw new Error("no batch");
+    chain.posted.set(batch.txHash, encodeAnchor({ ...batch, toSeq: batch.toSeq - 1 }));
+    expect((await verifyAgent(store, healthy, BADGE, chain)).anchors.status).toBe("mismatch");
+
+    const down = { anchor: chain.anchor, read: () => Promise.reject(new Error("down")) };
+    expect((await verifyAgent(store, healthy, BADGE, down)).anchors.status).toBe("unreachable");
   });
 });
 
