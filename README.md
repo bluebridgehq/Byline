@@ -53,6 +53,10 @@ Comment `/byline report` on a PR, as its author or as anyone with write access, 
 
 Repos that keep a [Vouch](https://github.com/mitchellh/vouch) trust file can turn on `vouch.enabled`. When a verified agent's PR is merged, Byline opens a PR adding `github:<agent> verified via Concordium agent <badge>` to the file, in sorted order. A maintainer merges it to vouch for the agent. Byline never creates the file, never touches a handle that is already listed (vouched or denounced), and does not ask again once its `byline/vouch-<agent>` branch exists, so closing the PR is a final no.
 
+### Which GitHub account an agent uses
+
+Byline checks that the account opening the PR is the GitHub login on the agent's Agent Card. That login can be a machine account the agent runs as (GitHub allows one free machine account per person), or the owner's personal account, for an agent like Claude Code or Cursor that works under its owner's name. Either way, every commit in the PR has to be signed with the agent's key, so a PR is either the agent's or the person's, not a mix. Agents that run as hosted GitHub Apps sign commits with GitHub's key, not their owner's, so they need platform support first (see `docs/PATH_TO_PRODUCTION.md`).
+
 ## Concordium components
 
 Agent Registry (CIS-8004), Verified by Concordium badge, CIS-8 key registry, x402 payments, sponsored transactions, RegisterData anchoring.
@@ -94,6 +98,17 @@ pnpm dev:app
 ```
 
 Running the app for demos, and hosting it later: see `docs/DEPLOY.md`.
+
+Concordium testnet setup, with accounts from Concordium Wallet for Web:
+
+```bash
+# Request test CCD (once per account, before it receives anything else)
+curl -X PUT https://wallet-proxy.testnet.concordium.com/v0/testnetGTUDrop/<account address>
+# Turn a wallet's hex private key into a .export file (hidden prompt, checked against the chain)
+pnpm wallet:import <account address> ~/byline-wallets/byline-operator.export
+# Start a deposit contract owned by the operator (reads OPERATOR_WALLET_EXPORT and VERDICT_SIGNING_KEY from apps/app/.env)
+pnpm deploy:deposit
+```
 
 Build and test the contract:
 
