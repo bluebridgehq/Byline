@@ -453,6 +453,41 @@ describe("Byline app", () => {
       expect(sent.check?.conclusion).toBe("success");
     });
 
+    it("finds the PR for a re-check from a fork, where GitHub sends no pull_requests", async () => {
+      mock.hold(KEY, OWNER, 10_000_000n);
+      const github = verifiedWithPolicy()
+        .get(`${REPO}/pulls`)
+        .query(true)
+        .reply(200, [
+          { number: 7, head: { sha: "other" } },
+          { number: 1, head: { sha: "head123" } },
+        ])
+        .get(`${REPO}/pulls/1`)
+        .reply(200, {
+          number: 1,
+          state: "open",
+          head: { sha: "head123" },
+          user: { login: AGENT },
+          author_association: "NONE",
+          labels: [],
+        });
+      await run(
+        healthyRegistry(),
+        {
+          action: "requested_action",
+          requested_action: { identifier: "recheck_deposit" },
+          repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+          check_run: { name: CHECK_NAME, head_sha: "head123", pull_requests: [] },
+        },
+        "fork-recheck",
+        "check_run",
+      );
+
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(sent.check?.conclusion).toBe("success");
+    });
+
     const closeEvent = (merged: boolean) => ({
       action: "closed",
       number: 1,
