@@ -183,7 +183,9 @@ export function createApp(deps: AppDeps = {}) {
       ) {
         return;
       }
-      const number = run.pull_requests[0]?.number;
+      const number =
+        run.pull_requests[0]?.number ??
+        (await openPrWithHead(context.octokit, context.repo(), run.head_sha));
       if (!number) return;
       const gh = { octokit: context.octokit, ...context.repo(), number };
       schedule(context, gh, async () => {
@@ -242,6 +244,23 @@ export function createApp(deps: AppDeps = {}) {
 }
 
 export default createApp();
+
+/**
+ * GitHub leaves check_run.pull_requests empty when the PR comes from a fork, which is how most
+ * agents open PRs, so find the open PR whose head is the checked commit.
+ */
+async function openPrWithHead(
+  octokit: Octokit,
+  repo: { owner: string; repo: string },
+  headSha: string,
+): Promise<number | undefined> {
+  const open = await octokit.paginate(octokit.rest.pulls.list, {
+    ...repo,
+    state: "open",
+    per_page: 100,
+  });
+  return open.find((p) => p.head.sha === headSha)?.number;
+}
 
 async function loadPolicy(context: Context): Promise<Policy> {
   return parsePolicy(await context.config(POLICY_FILE));
