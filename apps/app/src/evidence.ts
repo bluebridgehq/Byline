@@ -59,6 +59,10 @@ function describe(e: StoredEvent): string {
       return `Refunded ${ccd(b.amountMicroCcd)} deposit to the agent owner${tx(b.txHash)}`;
     case "spam":
       return `Flagged as spam by ${code(b.by ?? "a maintainer")}${b.txHash ? `, ${ccd(b.amountMicroCcd)} deposit forfeited${tx(b.txHash)}` : ""}`;
+    case "bounty": {
+      const bb = e.body as { amount?: string; token?: string; by?: string };
+      return `Paid a bounty of ${bb.amount ?? "?"} ${code(bb.token ?? "")} to the agent's wallet, requested by ${code(bb.by ?? "a maintainer")}${tx(b.txHash)}`;
+    }
     case "vouch_pr":
       return `Opened Vouch PR #${b.vouchPr} on ${code(b.file ?? "VOUCHED.td")}`;
     default:

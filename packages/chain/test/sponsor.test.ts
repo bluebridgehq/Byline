@@ -12,6 +12,13 @@ import {
   TransactionExpiry,
   type WalletExportFormat,
 } from "@concordium/web-sdk";
+import {
+  CborAccountAddress,
+  createTokenUpdatePayload,
+  TokenAmount,
+  TokenId,
+  TokenOperationType,
+} from "@concordium/web-sdk/plt";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
 import { SponsorPolicyError, SponsorService } from "../src/sponsor.ts";
@@ -162,6 +169,41 @@ describe("SponsorService policy and half-signed round-trip", () => {
       .addSponsor(AccountAddress.fromBase58(SPONSOR_ADDR))
       .build();
     expect(() => service.validate(nonOperator)).toThrow(SponsorPolicyError);
+  });
+
+  it("sponsors bounty transfers only from bountyAccount and only in bountyToken", () => {
+    const service = new SponsorService(
+      sponsorWallet,
+      { depositContract: DEPOSIT_CONTRACT, bountyAccount: SENDER_ADDR, bountyToken: "EUDemo" },
+      undefined,
+      async () => true,
+    );
+    const transfer = (token: string, sender: string) =>
+      Transaction.tokenUpdate(
+        createTokenUpdatePayload(TokenId.fromString(token), {
+          [TokenOperationType.Transfer]: {
+            recipient: CborAccountAddress.fromAccountAddress(
+              AccountAddress.fromBase58(SPONSOR_ADDR),
+            ),
+            amount: TokenAmount.fromDecimal("5", 6),
+          },
+        }),
+      )
+        .addMetadata({
+          sender: AccountAddress.fromBase58(sender),
+          nonce: SequenceNumber.create(3n),
+          expiry: TransactionExpiry.futureMinutes(5),
+        })
+        .addSponsor(AccountAddress.fromBase58(SPONSOR_ADDR))
+        .build();
+
+    expect(() => service.validate(transfer("EUDemo", SENDER_ADDR))).not.toThrow();
+    expect(() => service.validate(transfer("USDT", SENDER_ADDR))).toThrow(/not sponsored/);
+    expect(() => service.validate(transfer("EUDemo", SPONSOR_ADDR))).toThrow(/bountyAccount/);
+    // The default policy sponsors no token transfers at all.
+    expect(() => makeService().validate(transfer("EUDemo", SENDER_ADDR))).toThrow(
+      SponsorPolicyError,
+    );
   });
 
   it("rejects non-allowlisted contract, non-zero CCD on release, high energy, long expiry, and rate limit", () => {

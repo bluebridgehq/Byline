@@ -1,11 +1,15 @@
 import {
+  BOUNTY_TOKEN,
+  BountyRefused,
   ConcordiumAnchorer,
+  ConcordiumBountyClient,
   ConcordiumDepositClient,
   loadWalletFile,
   SponsorService,
 } from "@byline/chain";
 import {
   type Anchorer,
+  type BountyClient,
   cachedRegistry,
   checkCommit,
   type DepositClient,
@@ -14,6 +18,7 @@ import {
   prKey,
   type Registry,
   RegistryClient,
+  RegistryUnreachable,
   registryConfigFromEnv,
   type Verdict,
 } from "@byline/core";
@@ -60,7 +65,12 @@ export type AppDeps = {
   deposits?: DepositClient | null;
   /** Left out: Concordium, posting only when OPERATOR_WALLET_EXPORT is set. */
   anchorer?: Anchorer;
+  /** null: no bounty account. Left out: built from the environment on first use. */
+  bounties?: Bounties | null;
 };
+
+/** Pays bounties in one token. */
+export type Bounties = BountyClient & { tokenId: string };
 
 const ccd = (micro: bigint) => `${Number(micro) / 1_000_000} CCD`;
 
@@ -86,11 +96,32 @@ export function depositClientFromEnv(env: NodeJS.ProcessEnv = process.env): Depo
   });
 }
 
+/**
+ * Bounty payer from BOUNTY_WALLET_EXPORT. The fee is sponsored by SPONSOR_WALLET_EXPORT, or by the
+ * operator when there is no separate sponsor.
+ */
+export function bountyClientFromEnv(env: NodeJS.ProcessEnv = process.env): Bounties | null {
+  if (!env.BOUNTY_WALLET_EXPORT) return null;
+  const payer = loadWalletFile(env.BOUNTY_WALLET_EXPORT);
+  const sponsorExport = env.SPONSOR_WALLET_EXPORT ?? env.OPERATOR_WALLET_EXPORT;
+  const tokenId = env.BOUNTY_TOKEN || BOUNTY_TOKEN;
+  const [index = 0, subindex = 0] = (env.DEPOSIT_CONTRACT ?? "").split(",").map(Number);
+  const sponsor = sponsorExport
+    ? new SponsorService(loadWalletFile(sponsorExport), {
+        depositContract: { index, subindex },
+        bountyAccount: payer.address,
+        bountyToken: tokenId,
+      })
+    : undefined;
+  return new ConcordiumBountyClient({ payer, tokenId, sponsor });
+}
+
 export function createApp(deps: AppDeps = {}) {
   let registry = deps.registry;
   let store = deps.store;
   let deposits = deps.deposits;
   let anchorer = deps.anchorer;
+  let bounties = deps.bounties;
 
   return (app: Probot, options?: ApplicationFunctionOptions) => {
     const queue =
@@ -106,6 +137,10 @@ export function createApp(deps: AppDeps = {}) {
     const getDeposits = () => {
       if (deposits === undefined) deposits = depositClientFromEnv();
       return deposits;
+    };
+    const getBounties = () => {
+      if (bounties === undefined) bounties = bountyClientFromEnv();
+      return bounties;
     };
     const operatorExport = process.env.OPERATOR_WALLET_EXPORT;
     const getAnchorer = () => {
@@ -226,13 +261,21 @@ export function createApp(deps: AppDeps = {}) {
     app.on("issue_comment.created", async (context) => {
       const { issue, comment } = context.payload;
       if (!issue.pull_request || comment.user?.type === "Bot") return;
-      const [command, sub] = comment.body.trim().split(/\s+/);
+      const [command, sub, arg] = comment.body.trim().split(/\s+/);
       if (command?.toLowerCase() !== "/byline") return;
       const gh = { octokit: context.octokit, ...context.repo(), number: issue.number };
       const commenter = comment.user?.login ?? "";
       if (sub?.toLowerCase() === "spam") {
         schedule(context, gh, async () =>
           markSpam(gh, commenter, () => loadPolicy(context), getStore(), getDeposits()),
+        );
+      } else if (sub?.toLowerCase() === "bounty") {
+        schedule(context, gh, async () =>
+          payBounty(gh, commenter, arg ?? "", () => loadPolicy(context), {
+            store: getStore(),
+            registry: getRegistry(),
+            bounties: getBounties(),
+          }),
         );
       } else if (sub?.toLowerCase() === "report") {
         schedule(context, gh, async () =>
@@ -591,6 +634,83 @@ async function markSpam(
     await octokit.rest.pulls.update({ owner, repo, pull_number: number, state: "closed" });
   }
   await comment(gh, lines.join("\n\n"));
+}
+
+const AMOUNT = /^\d+(\.\d{1,6})?$/;
+
+/**
+ * `/byline bounty <amount>`: someone who can push pays the verified agent behind a merged PR, in
+ * the bounty token, to the wallet on the agent's card. One bounty per PR.
+ */
+async function payBounty(
+  gh: Gh,
+  commenter: string,
+  amount: string,
+  loadPolicyFile: () => Promise<Policy>,
+  deps: { store: Store; registry: Registry; bounties: Bounties | null },
+): Promise<void> {
+  if (!(await canWrite(gh, commenter))) return;
+  const say = (text: string) => comment(gh, `**Byline:** ${text}`);
+  const policy = await loadPolicyFile();
+  const { bounties, store, registry } = deps;
+  if (!policy.bounty.enabled) {
+    return say(
+      "bounties are not turned on for this repo (`bounty.enabled` in `.github/byline.yml`).",
+    );
+  }
+  if (!bounties) return say("this Byline instance has no bounty account set up.");
+  const token = bounties.tokenId;
+  if (!AMOUNT.test(amount) || Number(amount) <= 0) {
+    return say("usage: `/byline bounty <amount>`, for example `/byline bounty 5`.");
+  }
+  if (Number(amount) > policy.bounty.maxAmount) {
+    return say(`the largest bounty this repo allows is ${policy.bounty.maxAmount} ${token}.`);
+  }
+
+  const { octokit, owner, repo, number } = gh;
+  const { data: pr } = await octokit.rest.pulls.get({ owner, repo, pull_number: number });
+  if (!pr.merged) return say("bounties are paid on merged pull requests only.");
+  const repoFull = `${owner}/${repo}`;
+  const last = store.latestVerdict(repoFull, number);
+  const verdict = last?.body.verdict as Verdict | undefined;
+  if (verdict?.kind !== "verified") {
+    return say("this pull request was not from a verified agent, so there is no agent to pay.");
+  }
+  if (store.eventsForPr(repoFull, number).some((e) => e.kind === "bounty")) {
+    return say("a bounty was already paid for this pull request.");
+  }
+
+  // The payout wallet is read live from the agent's card, so the owner can change it.
+  const agent = verdict.agent;
+  let wallet: string;
+  try {
+    const record = await registry.agentByKey(agent.pubKeyHex);
+    const card = record?.agentUri ? await registry.fetchCard(record.agentUri) : undefined;
+    wallet = card?.agentWallet ?? agent.ownerAccount;
+  } catch (err) {
+    if (!(err instanceof RegistryUnreachable)) throw err;
+    return say(
+      "could not reach the Concordium registry to find the agent's wallet. Try again in a minute.",
+    );
+  }
+
+  let txHash: string;
+  try {
+    txHash = (await bounties.pay(prKey(owner, repo, number), wallet, amount)).txHash;
+  } catch (err) {
+    if (err instanceof BountyRefused) return say(`no bounty was paid. ${err.message}`);
+    throw err;
+  }
+  store.appendEvent({
+    kind: "bounty",
+    repo: repoFull,
+    pr: number,
+    headSha: last?.headSha ?? "",
+    body: { badge: agent.badge, amount, token, to: wallet, txHash, by: commenter },
+  });
+  await say(
+    `paid a bounty of ${amount} ${token} to agent \`${agent.badge}\` at \`${wallet}\`, requested by \`${commenter}\`. Byline paid the transaction fee. [Transaction](${explorerTx(txHash)})`,
+  );
 }
 
 async function canWrite(gh: Gh, login: string): Promise<boolean> {

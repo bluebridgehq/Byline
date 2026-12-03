@@ -1,4 +1,4 @@
-import { MockDepositClient } from "@byline/chain";
+import { BountyRefused, MockDepositClient } from "@byline/chain";
 import { type DepositClient, type Registry, RegistryUnreachable } from "@byline/core";
 import nock from "nock";
 import { Probot, ProbotOctokit } from "probot";
@@ -801,6 +801,187 @@ describe("Byline app", () => {
       expect(github.isDone()).toBe(true);
       expect(sent.comment).toBeUndefined();
       expect(store.events()).toHaveLength(1);
+    });
+  });
+
+  describe("/byline bounty", () => {
+    const BADGE = "JyP9UUMcDCwgk4fy8a9dH";
+    const WALLET = "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa";
+    const BOUNTY_POLICY = "bounty:\n  enabled: true\n  max_amount: 20\n";
+    let paid: { prKey: string; agentWallet: string; amount: string }[];
+    let refuse: string | undefined;
+
+    const bountyEvent = (body: string, login = "Omoboi-dev") => ({
+      action: "created",
+      repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+      issue: { number: 1, pull_request: { url: "x" }, user: { login: AGENT } },
+      comment: { body, user: { login, type: "User" } },
+    });
+
+    // A registry whose card pays out to WALLET.
+    const payingRegistry = (): Registry => ({
+      ...healthyRegistry(),
+      fetchCard: async () => ({
+        sha256Hex: "ab".repeat(32),
+        githubLogin: AGENT,
+        agentWallet: WALLET,
+      }),
+    });
+
+    const runBounty = async (body: string, id: string, login?: string) => {
+      const probot = new Probot({
+        githubToken: "test",
+        Octokit: ProbotOctokit.defaults({
+          retry: { enabled: false },
+          throttle: { enabled: false },
+        }),
+      });
+      const queue = new KeyedQueue((_, err) => errors.push(err));
+      probot.load(
+        createApp({
+          registry: payingRegistry(),
+          store,
+          queue,
+          deposits: null,
+          bounties: {
+            tokenId: "EUDemo",
+            pay: async (prKey, agentWallet, amount) => {
+              if (refuse) throw new BountyRefused(refuse);
+              paid.push({ prKey, agentWallet, amount });
+              return { txHash: "cd".repeat(32) };
+            },
+          },
+        }),
+      );
+      await probot.receive({
+        id,
+        name: "issue_comment",
+        // biome-ignore lint/suspicious/noExplicitAny: minimal webhook payload for the test
+        payload: bountyEvent(body, login) as any,
+      });
+      await queue.idle();
+    };
+
+    const writer = (yaml: string | null = BOUNTY_POLICY) =>
+      policy(
+        nock(API)
+          .get(`${REPO}/collaborators/Omoboi-dev/permission`)
+          .reply(200, { permission: "write", role_name: "write" }),
+        yaml,
+      );
+
+    beforeEach(() => {
+      paid = [];
+      refuse = undefined;
+      store.appendEvent({
+        kind: "verdict",
+        repo: "bluebridgehq/byline-demo",
+        pr: 1,
+        headSha: "head123",
+        body: {
+          verdict: {
+            kind: "verified",
+            agent: {
+              badge: BADGE,
+              pubKeyHex: "28".repeat(32),
+              ownerAccount: "4Ayv",
+              tokenId: "1646",
+            },
+          },
+        },
+      });
+    });
+
+    it("pays the wallet on the agent's card for a merged PR and logs it", async () => {
+      const github = writer()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, { number: 1, merged: true })
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+      await runBounty("/byline bounty 5", "b1");
+
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(paid).toEqual([
+        { prKey: "bluebridgehq/byline-demo#1", agentWallet: WALLET, amount: "5" },
+      ]);
+      expect(sent.comment?.body).toMatch(
+        /paid a bounty of 5 EUDemo to agent `JyP9UUMcDCwgk4fy8a9dH`/,
+      );
+      expect(sent.comment?.body).not.toMatch(/(^|\s)@\w/);
+      expect(store.events().at(-1)).toMatchObject({
+        kind: "bounty",
+        body: { badge: BADGE, amount: "5", token: "EUDemo", to: WALLET, by: "Omoboi-dev" },
+      });
+    });
+
+    it("refuses a PR that is not merged", async () => {
+      writer()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, { number: 1, merged: false })
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+      await runBounty("/byline bounty 5", "b2");
+      expect(paid).toEqual([]);
+      expect(sent.comment?.body).toMatch(/merged pull requests only/);
+    });
+
+    it.each([
+      ["a bad amount", "/byline bounty lots", /usage/],
+      ["more than max_amount", "/byline bounty 21", /largest bounty this repo allows is 20 EUDemo/],
+    ])("refuses %s before touching the PR", async (_, body, reply) => {
+      writer().post(`${REPO}/issues/1/comments`, capture("comment")).reply(201, {});
+      await runBounty(body, `b-${body}`);
+      expect(paid).toEqual([]);
+      expect(sent.comment?.body).toMatch(reply);
+    });
+
+    it("says so when bounties are off for the repo", async () => {
+      writer(null).post(`${REPO}/issues/1/comments`, capture("comment")).reply(201, {});
+      await runBounty("/byline bounty 5", "b3");
+      expect(paid).toEqual([]);
+      expect(sent.comment?.body).toMatch(/not turned on/);
+    });
+
+    it("pays only once per PR", async () => {
+      store.appendEvent({
+        kind: "bounty",
+        repo: "bluebridgehq/byline-demo",
+        pr: 1,
+        headSha: "head123",
+        body: { badge: BADGE, amount: "5" },
+      });
+      writer()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, { number: 1, merged: true })
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+      await runBounty("/byline bounty 5", "b4");
+      expect(paid).toEqual([]);
+      expect(sent.comment?.body).toMatch(/already paid/);
+    });
+
+    it("explains a payment the token refuses, without logging a bounty", async () => {
+      refuse = "The agent's wallet is not on the EUDemo allow list.";
+      writer()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, { number: 1, merged: true })
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+      await runBounty("/byline bounty 5", "b5");
+      expect(errors).toEqual([]);
+      expect(sent.comment?.body).toMatch(/no bounty was paid\. The agent's wallet is not on/);
+      expect(store.events().some((e) => e.kind === "bounty")).toBe(false);
+    });
+
+    it("ignores someone without write access", async () => {
+      const github = nock(API)
+        .get(`${REPO}/collaborators/drive-by/permission`)
+        .reply(200, { permission: "read", role_name: "read" });
+      await runBounty("/byline bounty 5", "b6", "drive-by");
+      expect(github.isDone()).toBe(true);
+      expect(paid).toEqual([]);
+      expect(sent.comment).toBeUndefined();
     });
   });
 });

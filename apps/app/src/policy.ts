@@ -18,6 +18,8 @@ export type Policy = {
   maintainerAccount?: string;
   /** Open a PR adding a verified agent to the repo's Vouch file once one of its PRs is merged. */
   vouch: { enabled: boolean; file?: string };
+  /** `/byline bounty <amount>` pays a verified agent for a merged PR, up to maxAmount. */
+  bounty: { enabled: boolean; maxAmount: number };
 };
 
 export const DEFAULT_POLICY: Policy = {
@@ -27,6 +29,7 @@ export const DEFAULT_POLICY: Policy = {
   labels: { verified: "verified-agent", unverified: "unverified-agent" },
   deposit: { requiredFor: "none", minMicroCcd: 10_000_000n },
   vouch: { enabled: false },
+  bounty: { enabled: false, maxAmount: 10 },
 };
 
 export const POLICY_FILE = "byline.yml";
@@ -51,6 +54,11 @@ export function parsePolicy(raw: unknown): Policy {
     unknown
   >;
   const vouch = (r.vouch && typeof r.vouch === "object" ? r.vouch : {}) as Record<string, unknown>;
+  const bounty = (r.bounty && typeof r.bounty === "object" ? r.bounty : {}) as Record<
+    string,
+    unknown
+  >;
+  const maxAmount = Number(bounty.max_amount);
   const min = Number(deposit.min_ccd);
   return {
     deposit: {
@@ -74,6 +82,11 @@ export function parsePolicy(raw: unknown): Policy {
       ...(typeof vouch.file === "string" && VOUCH_FILE.test(vouch.file)
         ? { file: vouch.file }
         : {}),
+    },
+    bounty: {
+      enabled: bounty.enabled === true,
+      maxAmount:
+        Number.isFinite(maxAmount) && maxAmount > 0 ? maxAmount : DEFAULT_POLICY.bounty.maxAmount,
     },
     onUnverified:
       r.on_unverified === "close" || r.on_unverified === "label"

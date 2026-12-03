@@ -142,6 +142,26 @@ describe("evidencePack", () => {
     expect(build(seeded())).toContain("- Anchored on Concordium: not yet.");
   });
 
+  it("lists a paid bounty with its transaction", () => {
+    const store = seeded();
+    store.appendEvent({
+      kind: "bounty",
+      repo: REPO,
+      pr: 4,
+      headSha: "abcdef1234",
+      body: {
+        badge: BADGE,
+        amount: "5",
+        token: "EUDemo",
+        txHash: "cc".repeat(32),
+        by: "Omoboi-dev",
+      },
+    });
+    expect(build(store)).toContain(
+      `Paid a bounty of 5 \`EUDemo\` to the agent's wallet, requested by \`Omoboi-dev\` ([transaction](https://ccdexplorer.io/testnet/transaction/${"cc".repeat(32)}))`,
+    );
+  });
+
   it("says so when the chain is broken", () => {
     expect(build(seeded(), { brokenAt: 3 })).toContain("**broken at seq 3**");
   });

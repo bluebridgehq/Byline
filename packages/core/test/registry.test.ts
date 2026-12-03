@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentWalletFromCard,
   githubLoginFromCard,
   normalizeGithubLogin,
   RegistryClient,
@@ -89,11 +90,15 @@ describe("RegistryClient.checkBadge", () => {
 });
 
 describe("RegistryClient.fetchCard", () => {
-  it("hashes the exact bytes served and reads the GitHub login", async () => {
+  it("hashes the exact bytes served and reads the GitHub login and agent wallet", async () => {
     const meta = fixtureJson<{ metadata_hash_hex: string }>("agent-card.meta.json");
     const f = fakeFetch(() => new Response(fixture("agent-card.json")));
     const card = await client(f.fn).fetchCard("https://example.com/card.json");
-    expect(card).toEqual({ sha256Hex: meta.metadata_hash_hex, githubLogin: "byline-good-agent" });
+    expect(card).toEqual({
+      sha256Hex: meta.metadata_hash_hex,
+      githubLogin: "byline-good-agent",
+      agentWallet: expect.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{50}$/),
+    });
   });
 
   it("still hashes a card that is not JSON", async () => {
@@ -208,5 +213,30 @@ describe("registryConfigFromEnv", () => {
 
   it("falls back to testnet defaults", () => {
     expect(registryConfigFromEnv({})).toMatchObject({ network: "testnet", cis8: TESTNET.cis8 });
+  });
+});
+
+describe("agentWalletFromCard", () => {
+  const ADDR = "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa";
+  const card = (agentWallet: unknown) => ({
+    capabilities: {
+      extensions: [
+        {
+          uri: "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+          params: { agentWallet },
+        },
+      ],
+    },
+  });
+
+  it("reads the account from the ccd:<network>:<address> form", () => {
+    expect(agentWalletFromCard(card(`ccd:4221332d34e1694168c2a0c0b3fd0f27:${ADDR}`))).toBe(ADDR);
+    expect(agentWalletFromCard(card(ADDR))).toBe(ADDR);
+  });
+
+  it("ignores anything that is not an account address", () => {
+    expect(agentWalletFromCard(card("ccd:x:not-an-address"))).toBeUndefined();
+    expect(agentWalletFromCard(card(42))).toBeUndefined();
+    expect(agentWalletFromCard({})).toBeUndefined();
   });
 });

@@ -108,6 +108,34 @@ describe("agentStanding", () => {
     });
   });
 
+  it("shows a bounty on its PR, in the totals and in the timeline", () => {
+    store.appendEvent({
+      kind: "bounty",
+      repo: "bluebridgehq/byline-demo",
+      pr: 2,
+      headSha: "sha2",
+      body: {
+        badge: BADGE,
+        amount: "5",
+        token: "EUDemo",
+        txHash: "cc".repeat(32),
+        by: "maintainer",
+      },
+    });
+    const s = agentStanding(store, BADGE);
+    expect(s?.totals.bounties).toBe(1);
+    expect(s?.prs.find((p) => p.pr === 2)?.bounty).toEqual({
+      amount: "5",
+      token: "EUDemo",
+      txHash: "cc".repeat(32),
+    });
+    expect(s?.timeline.at(-1)).toMatchObject({
+      kind: "bounty",
+      txHash: "cc".repeat(32),
+      bounty: { amount: "5", token: "EUDemo" },
+    });
+  });
+
   it("returns null for an agent Byline has never seen", () => {
     expect(agentStanding(store, "JyP9Vd7jebVDAPNaAPM7W")).toBeNull();
   });
