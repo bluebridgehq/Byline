@@ -407,7 +407,7 @@ button { font: inherit; }
             iconBox,
             h("span", { class: "pr-text" },
               h("span", { class: "pr-title", text: `${p.repo} #${p.pr}` }),
-              h("span", { class: "pr-meta", text: `${depositText(p.deposit)}, last seen ${when(p.lastSeen)}` })),
+              h("span", { class: "pr-meta", text: `${depositText(p.deposit)}${p.bounty ? `, ${p.bounty.amount} ${p.bounty.token} bounty` : ""}, last seen ${when(p.lastSeen)}` })),
             h("span", { class: `status ${k.tone}`, text: k.label }));
         }),
         ...(rows.length ? [] : [h("p", { class: "empty-note", text: "No pull requests in this group yet." })]),
@@ -424,10 +424,11 @@ button { font: inherit; }
       if (e.kind === "released") return `${ccd(e.amountMicroCcd)} deposit refunded`;
       if (e.kind === "spam") return e.txHash ? `Flagged as spam, ${ccd(e.amountMicroCcd)} forfeited` : "Flagged as spam";
       if (e.kind === "vouch_pr") return e.vouchPr ? `Vouch PR #${e.vouchPr} opened` : "Vouch PR opened";
+      if (e.kind === "bounty") return e.bounty ? `Bounty of ${e.bounty.amount} ${e.bounty.token} paid` : "Bounty paid";
       return e.kind;
     };
     const logTone = (e) =>
-      e.kind === "spam" ? "tone-spam" : e.kind === "merged" || e.kind === "released" ? "tone-merged" : e.outcome === "verified" || e.kind === "vouch_pr" ? "tone-verified" : "tone-other";
+      e.kind === "spam" ? "tone-spam" : e.kind === "merged" || e.kind === "released" || e.kind === "bounty" ? "tone-merged" : e.outcome === "verified" || e.kind === "vouch_pr" ? "tone-verified" : "tone-other";
     const log = h("ol", { class: "log" },
       ...[...s.timeline].reverse().map((e) =>
         h("li", {},

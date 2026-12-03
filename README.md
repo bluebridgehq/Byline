@@ -28,12 +28,19 @@ deposit:
   required_for: none # new_agents (no merged PR yet, or flagged as spam) or all
   min_ccd: 10
 maintainer_account: <Concordium account that receives forfeited deposits>
+bounty:
+  enabled: false # let maintainers pay verified agents with /byline bounty <amount>
+  max_amount: 10 # largest single bounty, in the bounty token (EUDemo)
 vouch:
   enabled: false # open a PR adding verified agents to the repo's Vouch file
   file: .github/VOUCHED.td # optional, defaults to .github/VOUCHED.td then VOUCHED.td
 ```
 
 When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
+
+### Bounties in EUDemo
+
+A maintainer with write access comments `/byline bounty 5` on a merged PR from a verified agent. Byline pays 5 EUDemo, a protocol level token on Concordium testnet, from the repo's bounty account (`BOUNTY_WALLET_EXPORT`) to the agent wallet on the Agent Card. The transfer carries the PR key as its memo. Byline's sponsor account pays the transaction fee, so the bounty account spends only the bounty. EUDemo has an allow list, and both accounts join it through Concordium's allow list dApp with a zero knowledge proof of EU nationality. If either side is missing, or the bounty account runs short, Byline says so in a comment instead of failing on chain. Each PR gets one bounty at most, up to `max_amount`.
 
 ### Anchoring on Concordium
 

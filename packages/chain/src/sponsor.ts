@@ -15,6 +15,9 @@ export type SponsorPolicy = {
   allowedEntrypoints?: string[];
   /** Operator account allowed to submit sponsored RegisterData anchor transactions. */
   operatorAccount?: string;
+  /** Account allowed to send sponsored bounty payments, and only in bountyToken. */
+  bountyAccount?: string;
+  bountyToken?: string;
   /** Maximum execution energy the sponsor will pay for (default: 30_000). */
   maxEnergy?: bigint;
   /** Maximum expiry window from now in seconds (default: 600 = 10 minutes). */
@@ -44,7 +47,8 @@ export type SponsorSubmitResult = {
 /**
  * Locked-down Concordium V1 sponsor service (PLAN §10 security checklist):
  * - Only sponsors `byline_deposit` entrypoints (`deposit`, `release`, `forfeit`) and
- *   `RegisterData` from `operatorAccount`.
+ *   `RegisterData` from `operatorAccount`, and bounty payments in `bountyToken` from
+ *   `bountyAccount`.
  * - Enforces 0 CCD attached on `release` and `forfeit`, energy cap, expiry <= 10 min,
  *   and per-account rate limiting.
  * - One process per sponsor account so nonces/concurrency stay clean.
@@ -119,6 +123,7 @@ export class SponsorService {
     // Payload allowlist
     const payload = signable.payload as unknown as {
       type: AccountTransactionType;
+      tokenId?: { value: string };
       address?: { index: bigint; subindex: bigint };
       receiveName?: { value: string };
       amount?: { microCcdAmount: bigint };
@@ -152,6 +157,16 @@ export class SponsorService {
     if (payload.type === AccountTransactionType.RegisterData) {
       if (!this.policy.operatorAccount || sender !== this.policy.operatorAccount) {
         throw new SponsorPolicyError("RegisterData sponsorship is restricted to operatorAccount");
+      }
+      return;
+    }
+
+    if (payload.type === AccountTransactionType.TokenUpdate) {
+      if (!this.policy.bountyAccount || sender !== this.policy.bountyAccount) {
+        throw new SponsorPolicyError("Token transfers are sponsored only from bountyAccount");
+      }
+      if (payload.tokenId?.value !== this.policy.bountyToken) {
+        throw new SponsorPolicyError(`Token "${payload.tokenId?.value}" is not sponsored`);
       }
       return;
     }

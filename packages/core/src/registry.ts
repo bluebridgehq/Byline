@@ -74,6 +74,8 @@ export type BadgeCheck = {
 export type AgentCard = {
   sha256Hex: string;
   githubLogin?: string;
+  /** Concordium account the agent is paid at, from the badge extension's agentWallet. */
+  agentWallet?: string;
 };
 
 export interface Registry {
@@ -163,7 +165,11 @@ export class RegistryClient implements Registry {
     } catch {
       return { sha256Hex };
     }
-    return { sha256Hex, githubLogin: githubLoginFromCard(card) };
+    return {
+      sha256Hex,
+      githubLogin: githubLoginFromCard(card),
+      agentWallet: agentWalletFromCard(card),
+    };
   }
 
   private tool<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
@@ -296,4 +302,18 @@ export function githubLoginFromCard(card: unknown): string | undefined {
   const ext = c?.capabilities?.extensions?.find((e) => e?.uri?.endsWith(BADGE_EXTENSION));
   const raw = ext?.params?.services?.github ?? c?.concordium?.services?.github;
   return typeof raw === "string" ? normalizeGithubLogin(raw) : undefined;
+}
+
+const ACCOUNT_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
+
+/** The agent's payout account. The card writes it as `ccd:<network>:<address>`. */
+export function agentWalletFromCard(card: unknown): string | undefined {
+  const c = card as {
+    capabilities?: { extensions?: { uri?: string; params?: { agentWallet?: unknown } }[] };
+  };
+  const ext = c?.capabilities?.extensions?.find((e) => e?.uri?.endsWith(BADGE_EXTENSION));
+  const raw = ext?.params?.agentWallet;
+  if (typeof raw !== "string") return undefined;
+  const address = raw.split(":").at(-1) ?? "";
+  return ACCOUNT_ADDRESS.test(address) ? address : undefined;
 }

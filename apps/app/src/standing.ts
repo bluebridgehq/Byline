@@ -16,6 +16,7 @@ export type PrStanding = {
   merged: boolean;
   spam: boolean;
   deposit?: { status: "refunded" | "forfeited"; txHash: string; amountMicroCcd?: string };
+  bounty?: { amount: string; token: string; txHash: string };
   firstSeen: string;
   lastSeen: string;
 };
@@ -35,6 +36,8 @@ export type TimelineEntry = {
   vouchPr?: number;
   /** The RegisterData transaction whose Merkle root covers this event. */
   anchorTx?: string;
+  /** For bounty: what was paid. */
+  bounty?: { amount: string; token: string };
 };
 
 export type AnchorSummary = {
@@ -59,6 +62,7 @@ export type AgentStanding = {
     spam: number;
     refunded: number;
     forfeited: number;
+    bounties: number;
   };
   prs: PrStanding[];
   timeline: TimelineEntry[];
@@ -130,6 +134,9 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       }
     } else if (e.kind === "released" && tx.txHash) {
       pr.deposit = { status: "refunded", txHash: tx.txHash, amountMicroCcd: tx.amountMicroCcd };
+    } else if (e.kind === "bounty" && tx.txHash) {
+      const b = e.body as { amount?: string; token?: string };
+      pr.bounty = { amount: b.amount ?? "?", token: b.token ?? "", txHash: tx.txHash };
     }
     prs.set(id, pr);
     timeline.push({
@@ -144,6 +151,14 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       ...(tx.amountMicroCcd ? { amountMicroCcd: tx.amountMicroCcd } : {}),
       ...(e.kind === "vouch_pr" ? { vouchPr: (e.body as { vouchPr?: number }).vouchPr } : {}),
       ...(batchOf(e.seq) ? { anchorTx: batchOf(e.seq)?.txHash } : {}),
+      ...(e.kind === "bounty"
+        ? {
+            bounty: {
+              amount: String((e.body as { amount?: unknown }).amount ?? "?"),
+              token: String((e.body as { token?: unknown }).token ?? ""),
+            },
+          }
+        : {}),
     });
   }
 
@@ -163,6 +178,7 @@ export function agentStanding(store: Store, badge: string): AgentStanding | null
       spam: list.filter((p) => p.spam).length,
       refunded: list.filter((p) => p.deposit?.status === "refunded").length,
       forfeited: list.filter((p) => p.deposit?.status === "forfeited").length,
+      bounties: list.filter((p) => p.bounty).length,
     },
     prs: list,
     timeline,

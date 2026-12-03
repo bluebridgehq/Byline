@@ -17,6 +17,7 @@ describe("parsePolicy", () => {
         deposit: { required_for: "new_agents", min_ccd: 2.5 },
         maintainer_account: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
         vouch: { enabled: true, file: "trust/VOUCHED.td" },
+        bounty: { enabled: true, max_amount: 25 },
       }),
     ).toEqual({
       onUnverified: "close",
@@ -26,6 +27,7 @@ describe("parsePolicy", () => {
       deposit: { requiredFor: "new_agents", minMicroCcd: 2_500_000n },
       maintainerAccount: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
       vouch: { enabled: true, file: "trust/VOUCHED.td" },
+      bounty: { enabled: true, maxAmount: 25 },
     });
   });
 
@@ -38,6 +40,7 @@ describe("parsePolicy", () => {
         deposit: { required_for: "sometimes", min_ccd: -1 },
         maintainer_account: "not-an-account",
         vouch: { enabled: "yes", file: "../../etc/passwd.td" },
+        bounty: { enabled: 1, max_amount: -5 },
       }),
     ).toEqual(DEFAULT_POLICY);
     expect(parsePolicy("on_unverified: close")).toEqual(DEFAULT_POLICY);
