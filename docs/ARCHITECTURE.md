@@ -1,6 +1,52 @@
 # Architecture
 
-To be written: request flow from PR webhook to check run, Concordium reads and writes, storage, hosting.
+Byline is one Node service (a Probot GitHub App) plus a small Rust contract on Concordium. GitHub sends it webhooks. It reads the Concordium Agent Registry to decide who is behind a PR, writes a check run back to GitHub, and writes deposits, bounties and log anchors to Concordium.
+
+```mermaid
+flowchart LR
+  subgraph GitHub
+    PR[Agent PR, signed commits]
+    CR[Check run, label, comment]
+    VP[Vouch PR]
+  end
+  subgraph Byline app
+    Q[Per PR queue]
+    J[Judge: signatures, registry, policy]
+    L[(Hash chained log, SQLite)]
+    A[Anchorer]
+    W[Standing page and API]
+  end
+  subgraph Concordium testnet
+    C8[CIS-8 key registry]
+    R[CIS-8004 Agent Registry and badge check]
+    D[byline_deposit contract]
+    T[EUDemo token]
+    RD[RegisterData]
+  end
+  Card[Agent Card, hash pinned on chain]
+
+  PR -->|"webhook"| Q --> J
+  J -->|"owner_of_key"| C8
+  J -->|"agent by Cis8 reference, check-badge"| R
+  J -->|"fetch and hash"| Card
+  J -->|"read deposit"| D
+  J --> CR
+  J --> L
+  L --> A
+  A -->|"Merkle root every few minutes"| RD
+  L --> W
+  J -->|"merge: release, spam: forfeit"| D
+  J -->|"/byline bounty, fee sponsored"| T
+  J -->|"merged"| VP
+```
+
+## Request flow
+
+1. GitHub sends `pull_request` (opened, synchronize, reopened). Byline claims the delivery ID, so a redelivery never runs twice, answers GitHub at once and puts the work in that PR's queue. PRs run in parallel, events for one PR run in order.
+2. The judge lists the PR's commits and checks every signature (below), then reads `.github/byline.yml` from the default branch, so a PR cannot change its own rules.
+3. It writes the **Verified by Concordium** check run: success, action required (deposit needed), failure (unverified) or neutral (registry down, or an exempt collaborator). It adds the label, and for an unverified PR comments and, if the policy says so, closes it.
+4. Every decision is appended to the log as a `verdict` event.
+5. Comments drive the rest: `/byline recheck` (author or writer), `/byline spam`, `/byline bounty <amount>` (writers), `/byline report` (author or writer). Merging or closing the PR settles the deposit.
 
 ## How a PR is verified (`packages/core`)
 
@@ -14,6 +60,57 @@ For each distinct key that signed the PR's commits:
 6. The card's GitHub login must equal the PR author
 
 Any unsigned commit makes the whole PR `unsigned`. Any registry or card host failure gives `registry_unreachable`, never `verified`. Lookups are cached for 60s (15s for "not found"), failures are never cached. Every call passes `network: "testnet"` because the registry defaults to mainnet.
+
+## Deposits
+
+A repo can ask agents that have no merged PR yet (or that were flagged as spam) for a refundable CCD deposit. The deposit is locked in `byline_deposit` under the PR key, `owner/repo#number`, and only counts if the agent's own owner account paid it.
+
+```mermaid
+sequenceDiagram
+  participant Ag as Agent owner
+  participant GH as GitHub
+  participant By as Byline
+  participant D as byline_deposit
+  Ag->>GH: opens PR (signed commits)
+  By->>D: view_deposit(pr_key)
+  By->>GH: check: action required, with the exact byline deposit command
+  Ag->>D: deposit(pr_key), 10 CCD
+  Ag->>GH: /byline recheck (or the Re-check button)
+  By->>D: view_deposit(pr_key)
+  By->>GH: check: success
+  alt merged or closed
+    By->>D: release(verdict, signature)
+    D-->>Ag: refund
+  else /byline spam by a maintainer
+    By->>D: forfeit(verdict, signature)
+    D-->>GH: 10 CCD to maintainer_account, PR closed
+  end
+```
+
+The contract pays out only against a verdict signed by Byline's Ed25519 verdict key and verified on chain. The signed bytes bind the contract address, the action, the recipient for a forfeit, and the PR key, so a verdict cannot be replayed on another PR, action or instance. There is no admin withdrawal, so not even Byline's operator can take a deposit any other way.
+
+## The log and anchoring
+
+Every verdict, merge, refund, forfeit, bounty and Vouch PR is a row in SQLite. Each row's hash covers its seq, time, content and the previous row's hash, so editing any row breaks every hash after it. Every `ANCHOR_INTERVAL_SEC` the anchorer builds a Merkle tree (RFC 6962 style, leaves and inner nodes hashed apart) over the hashes of the new rows and posts one RegisterData transaction from the operator account: `BYLINE1`, the root, the first and last seq, and the head hash, 87 bytes in all.
+
+Anyone with a row and its Merkle proof (both are in `/byline report`) can check it against the chain. The standing page's **Verify against chain** button and `pnpm verify:anchors` read every batch back from Concordium and recompute it.
+
+## Storage
+
+| Table        | Holds                                                        |
+| ------------ | ------------------------------------------------------------ |
+| `deliveries` | Webhook delivery IDs already handled                         |
+| `events`     | The hash chained log                                         |
+| `anchors`    | Each anchored batch: seq range, root, head hash, transaction |
+
+Nothing else is stored. Registry answers are cached in memory only.
+
+## Trust
+
+- **What Byline learns about the human:** nothing beyond an account address. The identity proof stays with Concordium's identity provider. Byline only sees that the badge is valid.
+- **Fail closed:** an unsigned commit, a registry or card host failure, or an unreadable deposit never gives a green check.
+- **Byline's own keys:** the operator account (anchors, contract calls, sponsored fees) and the verdict signing key. On testnet they are files on the host; on mainnet they move to a key management service (see `docs/PATH_TO_PRODUCTION.md`).
+- **Hosting:** for the hackathon the app runs locally and receives webhooks through smee.io. `docs/DEPLOY.md` covers a hosted setup.
 
 ## Agent Card convention
 
