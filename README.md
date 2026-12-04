@@ -102,7 +102,7 @@ We planned to pay bounties over x402 and cut it: a maintainer paying an agent fo
 | `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, bounties                   |
 | `contracts/deposit` | Rust contract holding refundable deposits in CCD                            |
 | `demo`              | Demo agents and end to end script                                           |
-| `docs`              | Architecture, evidence, path to production, demo runbook, video script      |
+| `docs`              | Architecture, evidence, path to production, demo runbook                    |
 
 ## Development
 
