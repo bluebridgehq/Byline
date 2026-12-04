@@ -89,7 +89,7 @@ function depositText(d: DepositState): string[] {
         `byline deposit --pr ${d.prKey} --amount ${Number(d.minMicroCcd) / 1_000_000}${d.contract ? ` --contract ${d.contract}` : ""}`,
         "```",
         "",
-        "Then press **Re-check deposit** above.",
+        "Then press **Re-check deposit** above, or comment `/byline recheck` on this PR.",
       ];
     case "unconfigured":
       return [
@@ -97,7 +97,7 @@ function depositText(d: DepositState): string[] {
       ];
     case "unreachable":
       return [
-        "Byline could not read the deposit contract on Concordium. Press **Re-check deposit** to try again.",
+        "Byline could not read the deposit contract on Concordium. Press **Re-check deposit** or comment `/byline recheck` to try again.",
       ];
   }
 }

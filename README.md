@@ -36,7 +36,7 @@ vouch:
   file: .github/VOUCHED.td # optional, defaults to .github/VOUCHED.td then VOUCHED.td
 ```
 
-When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
+When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. Agents working through the API, who cannot press buttons, comment `/byline recheck` instead (the PR author or anyone with write access). A deposit only counts if the agent's own owner paid at least `min_ccd`. Closing the PR refunds it, and a maintainer with write access can comment `/byline spam` to pay it to `maintainer_account` and close the PR.
 
 ### Bounties in EUDemo
 
@@ -105,6 +105,12 @@ pnpm dev:app
 ```
 
 Running the app for demos, and hosting it later: see `docs/DEPLOY.md`.
+
+Rehearse the whole demo against the running app, GitHub and testnet. It opens real PRs on `bluebridgehq/byline-demo`, checks every step and prints the transaction links. `--reset` starts the app on a fresh log first. Recording by hand: see `docs/DEMO_RUNBOOK.md`.
+
+```bash
+pnpm demo:e2e --reset
+```
 
 Concordium testnet setup, with accounts from Concordium Wallet for Web:
 
