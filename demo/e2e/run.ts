@@ -3,6 +3,7 @@
 //   pnpm demo:e2e            run the story and check every step
 //   pnpm demo:e2e --reset    first close leftover demo PRs and start the app on a fresh log
 //   pnpm demo:e2e --reset-only   only the reset, before recording by hand
+//   pnpm demo:e2e --ai       the good PR is written and paid for by Claude Code as the agent
 //
 // Needs: the app running (`pnpm dev:app`), the agent's fork clone with SSH signing set up,
 // the agent's GitHub token, the agent owner's wallet export, and `gh` logged in as a
@@ -181,6 +182,18 @@ function openAgentPr(opts: {
   const n = Number(url.split("/").pop());
   if (!Number.isInteger(n)) throw new Error(`could not read the PR number from ${url}`);
   return { number: n, sha: git("rev-parse", "HEAD"), url };
+}
+
+/** Runs Claude Code as the agent (demo/agent/run.sh) and returns the PR it opened. */
+function aiAgentPr(notes: string[]) {
+  const branch = `agent/${RUN}`;
+  const out = sh(join(ROOT, "demo/agent/run.sh"), [], { env: { ...env, AGENT_BRANCH: branch } });
+  for (const l of out.split("\n").slice(-3)) notes.push(`agent: ${l}`);
+  const [found] = JSON.parse(
+    ghMaint(["pr", "list", "-R", REPO, "--head", branch, "--json", "number,url,headRefOid"]),
+  ) as { number: number; url: string; headRefOid: string }[];
+  if (!found) throw new Error(`the agent opened no PR from ${branch}`);
+  return { number: found.number, sha: found.headRefOid, url: found.url };
 }
 
 function deposit(n: number): string {
@@ -385,34 +398,50 @@ async function story() {
   });
 
   let good = 0;
-  await step("Good PR: deposit again (spam flag), merge, refund, Vouch PR", async (notes) => {
-    const p = openAgentPr({
-      slug: "good",
-      file: `notes/run-${RUN}.md`,
-      sign: true,
-      content: `# Rehearsal ${RUN}\n\nA small, useful change from a verified agent.\n`,
-      title: "docs: add rehearsal note",
-    });
-    good = p.number;
-    notes.push(p.url);
-    const first = await nextCheck(p.sha);
-    expect(
-      first.conclusion === "action_required",
-      `check is ${first.conclusion}, expected action_required (agent was flagged as spam)`,
-    );
-    const green = await payAndRecheck(p.number, p.sha, first.id, notes);
-    notes.push(`check: ${green.output.title}`);
-    expect(
-      pr(p.number).labels.some((l) => l.name === "verified-agent"),
-      "no verified-agent label",
-    );
-    ghMaint(["pr", "merge", String(p.number), "-R", REPO, "--squash"]);
-    const released = await eventFor(p.number, "released");
-    expect(released.txHash, "the refund has no transaction");
-    notes.push(`refund ${explorer(released.txHash)}`);
-    const vouch = await eventFor(p.number, "vouch_pr");
-    notes.push(`Vouch PR https://github.com/${REPO}/pull/${vouch.vouchPr}`);
-  });
+  const ai = process.argv.includes("--ai");
+  await step(
+    `Good PR${ai ? " by Claude Code as the agent" : ""}: deposit again (spam flag), merge, refund, Vouch PR`,
+    async (notes) => {
+      const p = ai
+        ? aiAgentPr(notes)
+        : openAgentPr({
+            slug: "good",
+            file: `notes/run-${RUN}.md`,
+            sign: true,
+            content: `# Rehearsal ${RUN}\n\nA small, useful change from a verified agent.\n`,
+            title: "docs: add rehearsal note",
+          });
+      good = p.number;
+      notes.push(p.url);
+      if (ai) {
+        // The agent read the check, paid its own deposit and asked for a recheck.
+        const green = await nextCheck(p.sha, 0, 180);
+        expect(
+          green.conclusion === "success",
+          `check is ${green.conclusion}, expected success after the agent paid`,
+        );
+        notes.push(`check: ${green.output.title}`);
+      } else {
+        const first = await nextCheck(p.sha);
+        expect(
+          first.conclusion === "action_required",
+          `check is ${first.conclusion}, expected action_required (agent was flagged as spam)`,
+        );
+        const green = await payAndRecheck(p.number, p.sha, first.id, notes);
+        notes.push(`check: ${green.output.title}`);
+      }
+      expect(
+        pr(p.number).labels.some((l) => l.name === "verified-agent"),
+        "no verified-agent label",
+      );
+      ghMaint(["pr", "merge", String(p.number), "-R", REPO, "--squash"]);
+      const released = await eventFor(p.number, "released");
+      expect(released.txHash, "the refund has no transaction");
+      notes.push(`refund ${explorer(released.txHash)}`);
+      const vouch = await eventFor(p.number, "vouch_pr");
+      notes.push(`Vouch PR https://github.com/${REPO}/pull/${vouch.vouchPr}`);
+    },
+  );
 
   await step(`Bounty: /byline bounty ${BOUNTY} pays EUDemo`, async (notes) => {
     maintComment(good, `/byline bounty ${BOUNTY}`);
