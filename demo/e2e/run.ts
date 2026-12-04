@@ -25,9 +25,14 @@ const AGENT_TOKEN = env.E2E_AGENT_TOKEN ?? join(HOME, "byline-wallets/byline-age
 const OWNER_WALLET = env.E2E_OWNER_WALLET ?? join(HOME, "byline-wallets/agent-owner.export");
 const MAINTAINER_ACCOUNT =
   env.E2E_MAINTAINER ?? "4TptvmHb7wxdFDiyidcpPw8vPPaTqWyFqsyGxq2f3DBVFgamK8";
-const CONTRACT = env.E2E_CONTRACT ?? "13202,0";
-const APP_URL = env.E2E_APP_URL ?? "http://localhost:3000";
 const APP_ENV = join(ROOT, "apps/app/.env");
+/** One value from the app's .env, so the rehearsal always uses the app's own contract. */
+const appEnv = (name: string) =>
+  existsSync(APP_ENV)
+    ? new RegExp(`^${name}=(.*)$`, "m").exec(readFileSync(APP_ENV, "utf8"))?.[1]?.trim()
+    : undefined;
+const CONTRACT = env.E2E_CONTRACT ?? appEnv("DEPOSIT_CONTRACT") ?? "13255,0";
+const APP_URL = env.E2E_APP_URL ?? "http://localhost:3000";
 const CHECK = "Verified by Concordium";
 const VOUCH_BRANCH = `byline/vouch-${AGENT}`;
 const DEPOSIT_CCD = 10;
