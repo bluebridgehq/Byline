@@ -23,6 +23,8 @@ export type AnchorRecord = {
   at: string;
 };
 
+export type LogExport = { events: StoredEvent[]; anchors: AnchorRecord[] };
+
 const GENESIS = "0".repeat(64);
 
 /** Hash of one event: binds its position, its content and the previous hash. */
@@ -226,6 +228,36 @@ export class Store {
       txHash: r.tx_hash,
       at: r.at,
     }));
+  }
+
+  /** The whole log and its anchors, for anyone to check without the app. */
+  exportLog(): LogExport {
+    return { events: this.events(), anchors: this.anchors() };
+  }
+
+  /**
+   * Loads an exported log as is, hashes included, into an empty store. Nothing is recomputed, so
+   * verifyChain and the anchor checks catch any row edited after the export.
+   */
+  importLog(log: LogExport): void {
+    if (this.head()) throw new Error("importLog needs an empty store");
+    const insert = this.db.prepare(
+      "INSERT INTO events (seq, at, kind, repo, pr, head_sha, body, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    for (const e of log.events) {
+      insert.run(
+        e.seq,
+        e.at,
+        e.kind,
+        e.repo,
+        e.pr,
+        e.headSha,
+        JSON.stringify(e.body),
+        e.prevHash,
+        e.hash,
+      );
+    }
+    for (const a of log.anchors) this.recordAnchor(a, new Date(a.at));
   }
 
   /** Hash of the newest event, which commits to the whole log. */

@@ -75,6 +75,7 @@ export class SponsorService {
         `${DEPOSIT_CONTRACT_NAME}.deposit`,
         `${DEPOSIT_CONTRACT_NAME}.release`,
         `${DEPOSIT_CONTRACT_NAME}.forfeit`,
+        `${DEPOSIT_CONTRACT_NAME}.reclaim`,
       ],
     );
     this.maxEnergy = policy.maxEnergy ?? 30_000n;

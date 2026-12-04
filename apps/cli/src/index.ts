@@ -12,6 +12,7 @@ import {
   repinAgentUriOnChain,
   SponsorService,
   submitDeposit,
+  submitReclaim,
 } from "@byline/chain";
 import { isPrKey, RegistryClient, TESTNET } from "@byline/core";
 import {
@@ -218,9 +219,8 @@ async function cmdStatus(argv: string[]): Promise<number> {
   return 1;
 }
 
-async function cmdDeposit(argv: string[]): Promise<number> {
-  const { flags } = parseFlags(argv);
-  const walletPath = resolvePath(requireStringFlag(flags, "wallet"));
+/** The --pr and --contract flags shared by deposit and reclaim. */
+function depositTarget(flags: ReturnType<typeof parseFlags>["flags"]) {
   const prKey = requireStringFlag(flags, "pr");
   // The contract has no admin path, so a deposit under a wrong key could never be paid out.
   if (!isPrKey(prKey)) {
@@ -228,7 +228,6 @@ async function cmdDeposit(argv: string[]): Promise<number> {
       `Invalid --pr "${prKey}", expected "owner/repo#number", e.g. bluebridgehq/byline-demo#7`,
     );
   }
-  const amount = Number(getStringFlag(flags, "amount") ?? "10");
   const contractRaw = getStringFlag(flags, "contract") ?? process.env.DEPOSIT_CONTRACT;
   if (!contractRaw) {
     throw new Error("Missing --contract <index,subindex> (or DEPOSIT_CONTRACT env)");
@@ -237,10 +236,31 @@ async function cmdDeposit(argv: string[]): Promise<number> {
   if (!Number.isInteger(index) || !Number.isInteger(subindex)) {
     throw new Error(`Invalid contract "${contractRaw}", expected "<index>,<subindex>"`);
   }
+  return { prKey, contract: { index: index as number, subindex: subindex as number } };
+}
+
+async function cmdReclaim(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv);
+  const agentWallet = loadWalletFile(resolvePath(requireStringFlag(flags, "wallet")));
+  const { prKey, contract } = depositTarget(flags);
+  console.log(
+    `Reclaiming the deposit for ${prKey} from <${contract.index},${contract.subindex}>...`,
+  );
+  const { txHash } = await submitReclaim({ contract, agentWallet, prKey });
+  console.log(`txHash:   ${txHash}`);
+  console.log(`explorer: https://ccdexplorer.io/testnet/transaction/${txHash}`);
+  return 0;
+}
+
+async function cmdDeposit(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv);
+  const walletPath = resolvePath(requireStringFlag(flags, "wallet"));
+  const { prKey, contract } = depositTarget(flags);
+  const { index, subindex } = contract;
+  const amount = Number(getStringFlag(flags, "amount") ?? "10");
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error(`Invalid --amount "${amount}", must be > 0 CCD`);
   }
-  const contract = { index: index as number, subindex: subindex as number };
   const sponsorPath = getStringFlag(flags, "sponsor-wallet") ?? process.env.SPONSOR_WALLET_EXPORT;
   const sponsor = sponsorPath
     ? new SponsorService(loadWalletFile(resolvePath(sponsorPath)), { depositContract: contract })
@@ -286,6 +306,8 @@ export async function main(argv: string[]): Promise<number> {
         return cmdGitSetup(rest);
       case "deposit":
         return await cmdDeposit(rest);
+      case "reclaim":
+        return await cmdReclaim(rest);
       case "status":
         return await cmdStatus(rest);
       default:

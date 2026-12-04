@@ -14,7 +14,9 @@ export type DecideInput = {
  * problem gives registry_unreachable, never verified.
  */
 export async function decide(input: DecideInput, registry: Registry): Promise<Verdict> {
-  const { commits, prAuthor } = input;
+  const { prAuthor } = input;
+  // GitHub's own "Update branch" merges are not the agent's work and are not counted.
+  const commits = input.commits.filter((c) => c.status !== "github_merge");
   // One unsigned commit is enough: anyone could have written it.
   if (commits.length === 0 || commits.some((c) => c.status !== "valid")) {
     return { kind: "unsigned" };

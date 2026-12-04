@@ -8,7 +8,8 @@
     "start": "tsx src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "verify:anchors": "tsx scripts/verify-anchors.ts"
+    "verify:anchors": "tsx scripts/verify-anchors.ts",
+    "export:log": "tsx scripts/export-log.ts"
   },
   "devDependencies": {
     "nock": "^15.0.6",

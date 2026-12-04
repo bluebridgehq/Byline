@@ -13,6 +13,7 @@ const SIGNER: Signer = Signer::with_one_key();
 
 const VERDICT_SEED: [u8; 32] = [42; 32];
 const WRONG_SEED: [u8; 32] = [99; 32];
+const REFUND_AFTER: Duration = Duration::from_days(30);
 
 fn verdict_keypair(seed: [u8; 32]) -> (SigningKey, PublicKeyEd25519) {
     let sk = SigningKey::from_bytes(&seed);
@@ -59,7 +60,11 @@ fn init_instance(
                 amount: Amount::zero(),
                 mod_ref,
                 init_name: OwnedContractName::new_unchecked("init_byline_deposit".into()),
-                param: OwnedParameter::from_serial(&InitParams { verdict_key }).unwrap(),
+                param: OwnedParameter::from_serial(&InitParams {
+                    verdict_key,
+                    refund_after: REFUND_AFTER,
+                })
+                .unwrap(),
             },
         )
         .unwrap()
@@ -112,7 +117,12 @@ fn call_verdict(
     )
 }
 
-fn query_status(chain: &Chain, contract: ContractAddress, pr_key: &str) -> DepositStatus {
+fn query_status_of(
+    chain: &Chain,
+    contract: ContractAddress,
+    pr_key: &str,
+    depositor: AccountAddress,
+) -> DepositStatus {
     let res = chain
         .contract_invoke(
             ADMIN,
@@ -122,8 +132,9 @@ fn query_status(chain: &Chain, contract: ContractAddress, pr_key: &str) -> Depos
                 amount: Amount::zero(),
                 address: contract,
                 receive_name: OwnedReceiveName::new_unchecked("byline_deposit.view_status".into()),
-                message: OwnedParameter::from_serial(&ViewDepositParams {
+                message: OwnedParameter::from_serial(&DepositKey {
                     pr_key: pr_key.into(),
+                    depositor,
                 })
                 .unwrap(),
             },
@@ -132,7 +143,12 @@ fn query_status(chain: &Chain, contract: ContractAddress, pr_key: &str) -> Depos
     res.parse_return_value().unwrap()
 }
 
-fn query_deposit(chain: &Chain, contract: ContractAddress, pr_key: &str) -> Option<DepositRecord> {
+fn query_deposit_of(
+    chain: &Chain,
+    contract: ContractAddress,
+    pr_key: &str,
+    depositor: AccountAddress,
+) -> Option<DepositRecord> {
     let res = chain
         .contract_invoke(
             ADMIN,
@@ -142,14 +158,23 @@ fn query_deposit(chain: &Chain, contract: ContractAddress, pr_key: &str) -> Opti
                 amount: Amount::zero(),
                 address: contract,
                 receive_name: OwnedReceiveName::new_unchecked("byline_deposit.view_deposit".into()),
-                message: OwnedParameter::from_serial(&ViewDepositParams {
+                message: OwnedParameter::from_serial(&DepositKey {
                     pr_key: pr_key.into(),
+                    depositor,
                 })
                 .unwrap(),
             },
         )
         .unwrap();
     res.parse_return_value().unwrap()
+}
+
+fn query_status(chain: &Chain, contract: ContractAddress, pr_key: &str) -> DepositStatus {
+    query_status_of(chain, contract, pr_key, AGENT)
+}
+
+fn query_deposit(chain: &Chain, contract: ContractAddress, pr_key: &str) -> Option<DepositRecord> {
+    query_deposit_of(chain, contract, pr_key, AGENT)
 }
 
 #[test]
@@ -171,6 +196,7 @@ fn init_stores_admin_and_verdict_key() {
     let config: Config = res.parse_return_value().unwrap();
     assert_eq!(config.admin, ADMIN);
     assert_eq!(config.verdict_key, pk);
+    assert_eq!(config.refund_after, REFUND_AFTER);
 }
 
 #[test]
@@ -190,6 +216,7 @@ fn deposit_stores_amount_and_views_return_state() {
             depositor: AGENT,
             amount: Amount::from_ccd(50),
             status: DepositStatus::Held,
+            deposited_at: chain.block_time(),
         })
     );
     assert_eq!(chain.contract_balance(contract), Some(Amount::from_ccd(50)));
@@ -231,6 +258,7 @@ fn release_with_valid_verdict_refunds_depositor() {
     let verdict = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let sig = sign_verdict(&sk, &verdict);
@@ -255,6 +283,7 @@ fn forfeit_with_valid_verdict_pays_named_maintainer() {
     let verdict = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Forfeit {
             recipient: MAINTAINER,
         },
@@ -279,6 +308,7 @@ fn admin_cannot_move_funds_without_valid_verdict() {
     let release_v = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let bad_sig = sign_verdict(&wrong_sk, &release_v);
@@ -313,6 +343,7 @@ fn verdict_replay_on_same_pr_rejected() {
     let verdict = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let sig = sign_verdict(&sk, &verdict);
@@ -338,6 +369,7 @@ fn verdict_replay_on_another_pr_rejected() {
     let verdict_a = Verdict {
         contract,
         pr_key: pr_a.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let sig_a = sign_verdict(&sk, &verdict_a);
@@ -346,6 +378,7 @@ fn verdict_replay_on_another_pr_rejected() {
     let forged_b = Verdict {
         contract,
         pr_key: pr_b.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let err = call_verdict(&mut chain, contract, ADMIN, "release", forged_b, sig_a).unwrap_err();
@@ -369,6 +402,7 @@ fn verdict_replay_on_another_contract_rejected() {
     let verdict_a = Verdict {
         contract: contract_a,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let sig_a = sign_verdict(&sk, &verdict_a);
@@ -392,6 +426,7 @@ fn forfeit_recipient_tampering_rejected() {
     let legitimate = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Forfeit {
             recipient: MAINTAINER,
         },
@@ -402,6 +437,7 @@ fn forfeit_recipient_tampering_rejected() {
     let tampered = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Forfeit {
             recipient: ATTACKER,
         },
@@ -423,6 +459,7 @@ fn release_and_forfeit_on_nonexistent_pr_rejected() {
     let rel = Verdict {
         contract,
         pr_key: missing_pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let err_rel = call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
@@ -435,6 +472,7 @@ fn release_and_forfeit_on_nonexistent_pr_rejected() {
     let forf = Verdict {
         contract,
         pr_key: missing_pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Forfeit {
             recipient: MAINTAINER,
         },
@@ -458,6 +496,7 @@ fn cross_action_after_settlement_and_redeposit_rejected() {
     let rel = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
@@ -467,6 +506,7 @@ fn cross_action_after_settlement_and_redeposit_rejected() {
     let forf = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Forfeit {
             recipient: MAINTAINER,
         },
@@ -496,6 +536,7 @@ fn forfeit_verdict_rejected_by_release_entrypoint() {
     let forf = Verdict {
         contract,
         pr_key: pr.into(),
+        depositor: AGENT,
         action: VerdictAction::Forfeit {
             recipient: MAINTAINER,
         },
@@ -522,6 +563,7 @@ fn pr_key_boundary_lengths_and_minimum_deposit() {
     let rel = Verdict {
         contract,
         pr_key: max_key.clone(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
@@ -572,6 +614,7 @@ fn concurrent_deposits_are_isolated_and_emit_events() {
     let rel1 = Verdict {
         contract,
         pr_key: pr1.into(),
+        depositor: AGENT,
         action: VerdictAction::Release,
     };
     let rel_res =
@@ -591,7 +634,7 @@ fn concurrent_deposits_are_isolated_and_emit_events() {
         chain.account_balance_available(AGENT).unwrap(),
         agent_a_before + Amount::from_ccd(50)
     );
-    assert_eq!(query_status(&chain, contract, pr2), DepositStatus::Held);
+    assert_eq!(query_status_of(&chain, contract, pr2, AGENT_B), DepositStatus::Held);
     assert_eq!(chain.contract_balance(contract), Some(Amount::from_ccd(100)));
 
     // Forfeit pr2 -> MAINTAINER receives 100 CCD, contract balance hits 0
@@ -599,6 +642,7 @@ fn concurrent_deposits_are_isolated_and_emit_events() {
     let forf2 = Verdict {
         contract,
         pr_key: pr2.into(),
+        depositor: AGENT_B,
         action: VerdictAction::Forfeit {
             recipient: MAINTAINER,
         },
@@ -618,6 +662,7 @@ fn concurrent_deposits_are_isolated_and_emit_events() {
         forf_events,
         vec![DepositEvent::Forfeited {
             pr_key: pr2.into(),
+            depositor: AGENT_B,
             recipient: MAINTAINER,
             amount: Amount::from_ccd(100),
         }]
@@ -650,4 +695,159 @@ fn malformed_parameters_rejected_with_parse_params() {
         err.parse_return_value::<ContractError>().unwrap(),
         ContractError::ParseParams
     );
+}
+
+#[test]
+fn squatting_a_pr_key_does_not_block_the_owner() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr = "bluebridgehq/byline-demo#30";
+
+    // A stranger front runs the owner with dust under the same PR key.
+    do_deposit(&mut chain, contract, ATTACKER, pr, Amount::from_micro_ccd(1)).unwrap();
+    // The owner's deposit still goes through and is stored on its own.
+    do_deposit(&mut chain, contract, AGENT, pr, Amount::from_ccd(10)).unwrap();
+    assert_eq!(query_deposit(&chain, contract, pr).unwrap().amount, Amount::from_ccd(10));
+    assert_eq!(
+        query_deposit_of(&chain, contract, pr, ATTACKER).unwrap().amount,
+        Amount::from_micro_ccd(1)
+    );
+
+    let agent_before = chain.account_balance_available(AGENT).unwrap();
+    let rel = Verdict {
+        contract,
+        pr_key: pr.into(),
+        depositor: AGENT,
+        action: VerdictAction::Release,
+    };
+    call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
+        .unwrap();
+    assert_eq!(
+        chain.account_balance_available(AGENT).unwrap(),
+        agent_before + Amount::from_ccd(10)
+    );
+    assert_eq!(query_status_of(&chain, contract, pr, ATTACKER), DepositStatus::Held);
+}
+
+#[test]
+fn a_verdict_cannot_be_moved_to_another_depositor() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr = "bluebridgehq/byline-demo#31";
+    do_deposit(&mut chain, contract, AGENT, pr, Amount::from_ccd(10)).unwrap();
+    do_deposit(&mut chain, contract, AGENT_B, pr, Amount::from_ccd(10)).unwrap();
+
+    let for_agent = Verdict {
+        contract,
+        pr_key: pr.into(),
+        depositor: AGENT,
+        action: VerdictAction::Forfeit {
+            recipient: MAINTAINER,
+        },
+    };
+    let sig = sign_verdict(&sk, &for_agent);
+    let moved = Verdict {
+        depositor: AGENT_B,
+        ..for_agent
+    };
+    let err = call_verdict(&mut chain, contract, ADMIN, "forfeit", moved, sig).unwrap_err();
+    assert_eq!(
+        err.parse_return_value::<ContractError>().unwrap(),
+        ContractError::InvalidSignature
+    );
+    assert_eq!(query_status_of(&chain, contract, pr, AGENT_B), DepositStatus::Held);
+}
+
+fn do_reclaim(
+    chain: &mut Chain,
+    contract: ContractAddress,
+    sender: AccountAddress,
+    pr_key: &str,
+) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+    chain.contract_update(
+        SIGNER,
+        sender,
+        Address::Account(sender),
+        Energy::from(10_000),
+        UpdateContractPayload {
+            amount: Amount::zero(),
+            address: contract,
+            receive_name: OwnedReceiveName::new_unchecked("byline_deposit.reclaim".into()),
+            message: OwnedParameter::from_serial(&DepositParams {
+                pr_key: pr_key.into(),
+            })
+            .unwrap(),
+        },
+    )
+}
+
+#[test]
+fn the_depositor_reclaims_an_unsettled_deposit_after_the_timeout() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr = "bluebridgehq/byline-demo#32";
+    do_deposit(&mut chain, contract, AGENT, pr, Amount::from_ccd(10)).unwrap();
+
+    let early = do_reclaim(&mut chain, contract, AGENT, pr).unwrap_err();
+    assert_eq!(early.parse_return_value::<ContractError>().unwrap(), ContractError::TooEarly);
+
+    chain.tick_block_time(REFUND_AFTER).unwrap();
+
+    // Only the depositor's own deposit can be reclaimed.
+    let other = do_reclaim(&mut chain, contract, ATTACKER, pr).unwrap_err();
+    assert_eq!(
+        other.parse_return_value::<ContractError>().unwrap(),
+        ContractError::DepositNotFound
+    );
+
+    let before = chain.account_balance_available(AGENT).unwrap();
+    let res = do_reclaim(&mut chain, contract, AGENT, pr).unwrap();
+    let events: Vec<DepositEvent> =
+        res.events().flat_map(|(_, e)| e).map(|e| e.parse().unwrap()).collect();
+    assert_eq!(
+        events,
+        vec![DepositEvent::Reclaimed {
+            pr_key: pr.into(),
+            depositor: AGENT,
+            amount: Amount::from_ccd(10),
+        }]
+    );
+    // The reclaim transaction's own fee is paid outside the contract.
+    assert!(chain.account_balance_available(AGENT).unwrap() > before);
+    assert_eq!(chain.contract_balance(contract), Some(Amount::zero()));
+    assert_eq!(query_status(&chain, contract, pr), DepositStatus::Released);
+
+    // Nothing is left to reclaim, release or forfeit.
+    let again = do_reclaim(&mut chain, contract, AGENT, pr).unwrap_err();
+    assert_eq!(
+        again.parse_return_value::<ContractError>().unwrap(),
+        ContractError::DepositNotHeld
+    );
+    let rel = Verdict {
+        contract,
+        pr_key: pr.into(),
+        depositor: AGENT,
+        action: VerdictAction::Release,
+    };
+    let err = call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel))
+        .unwrap_err();
+    assert_eq!(
+        err.parse_return_value::<ContractError>().unwrap(),
+        ContractError::DepositNotHeld
+    );
+}
+
+#[test]
+fn signing_bytes_match_the_typescript_client() {
+    // Same vector as SHARED_VECTOR_HEX in packages/chain/test/deposit.test.ts.
+    let verdict = Verdict {
+        contract: ContractAddress::new(12900, 0),
+        pr_key: "o/r#7".into(),
+        depositor: AccountAddress([2; 32]),
+        action: VerdictAction::Forfeit {
+            recipient: AccountAddress([3; 32]),
+        },
+    };
+    let hex: String = verdict_signing_bytes(&verdict)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(hex, "42594c494e452d564552444943542d5632643200000000000000000000000000000103030303030303030303030303030303030303030303030303030303030303030202020202020202020202020202020202020202020202020202020202020202050000006f2f722337");
 }

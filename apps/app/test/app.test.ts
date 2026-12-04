@@ -501,7 +501,12 @@ describe("Byline app", () => {
         repo: "bluebridgehq/byline-demo",
         pr: 1,
         headSha: "head123",
-        body: { verdict: { kind: "verified", agent: { badge: "JyP9UUMcDCwgk4fy8a9dH" } } },
+        body: {
+          verdict: {
+            kind: "verified",
+            agent: { badge: "JyP9UUMcDCwgk4fy8a9dH", ownerAccount: OWNER },
+          },
+        },
       });
 
     it("refunds the deposit and records the merge when the PR is merged", async () => {
@@ -512,7 +517,7 @@ describe("Byline app", () => {
       await run(healthyRegistry(), closeEvent(true), "close", "pull_request");
 
       expect(github.isDone()).toBe(true);
-      expect(await mock.status(KEY)).toBe("released");
+      expect(await mock.status(KEY, OWNER)).toBe("released");
       expect(sent.comment?.body).toMatch(/refunded the 10 CCD deposit/);
       expect(store.events().map((e) => e.kind)).toEqual(["verdict", "merged", "released"]);
       expect(store.agentHas("merged", "JyP9UUMcDCwgk4fy8a9dH")).toBe(true);
@@ -523,7 +528,7 @@ describe("Byline app", () => {
       mock.hold(KEY, OWNER, 10_000_000n);
       nock(API).post(`${REPO}/issues/1/comments`).reply(201, {});
       await run(healthyRegistry(), closeEvent(false), "close", "pull_request");
-      expect(await mock.status(KEY)).toBe("released");
+      expect(await mock.status(KEY, OWNER)).toBe("released");
       expect(store.agentHas("merged", "JyP9UUMcDCwgk4fy8a9dH")).toBe(false);
     });
 
@@ -553,7 +558,7 @@ describe("Byline app", () => {
       await run(healthyRegistry(), commentEvent("/byline spam"), "spam", "issue_comment");
 
       expect(github.isDone()).toBe(true);
-      expect(await mock.status(KEY)).toBe("forfeited");
+      expect(await mock.status(KEY, OWNER)).toBe("forfeited");
       expect(sent.close).toEqual({ state: "closed" });
       expect(sent.comment?.body).toMatch(/paid to the maintainer account/);
       expect(sent.comment?.body).not.toMatch(/@\w/);
@@ -597,6 +602,17 @@ describe("Byline app", () => {
       expect(store.events()).toEqual([]);
     });
 
+    it("never touches a stranger's deposit under the same PR key", async () => {
+      seedVerdict();
+      const STRANGER = "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST";
+      mock.hold(KEY, STRANGER, 1n);
+      await run(healthyRegistry(), closeEvent(false), "close-stranger", "pull_request");
+
+      expect(errors).toEqual([]);
+      expect(await mock.status(KEY, STRANGER)).toBe("held");
+      expect(store.events().map((e) => e.kind)).toEqual(["verdict"]);
+    });
+
     it("ignores /byline spam from someone without write access", async () => {
       mock.hold(KEY, OWNER, 10_000_000n);
       const github = nock(API)
@@ -610,7 +626,7 @@ describe("Byline app", () => {
       );
 
       expect(github.isDone()).toBe(true);
-      expect(await mock.status(KEY)).toBe("held");
+      expect(await mock.status(KEY, OWNER)).toBe("held");
       expect(store.events()).toEqual([]);
     });
 

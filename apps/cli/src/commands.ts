@@ -6,7 +6,8 @@ export const COMMANDS = {
   register: "Register the agent in the CIS-8004 Agent Registry with a Cis8 external reference",
   "git-setup": "Configure git to sign commits with the agent key",
   deposit: "Pay the refundable deposit for a pull request",
-  status: "Show the agent's badge check and Byline standing",
+  reclaim: "Take back a deposit nobody settled, once the contract's refund period has passed",
+  status: "Show the agent's key binding, registry entry and badge check",
 } as const;
 
 export type Command = keyof typeof COMMANDS;

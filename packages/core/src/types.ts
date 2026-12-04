@@ -33,10 +33,7 @@ export type DepositInfo = {
   amountMicroCcd: bigint;
 };
 
-/**
- * A deposit only counts when the agent's own owner paid at least the repo's minimum.
- * Anyone can deposit for any PR key, so status "held" alone proves nothing.
- */
+/** A deposit only counts when the agent's own owner paid at least the repo's minimum. */
 export function depositSatisfies(
   info: DepositInfo,
   req: { ownerAccount: string; minMicroCcd: bigint },
@@ -50,12 +47,15 @@ export function depositSatisfies(
 
 export type TxResult = { txHash: string };
 
-/** Implemented in packages/chain, called by apps/app. */
+/**
+ * Implemented in packages/chain, called by apps/app. Deposits are keyed by PR and depositor, so
+ * a stranger's deposit under the same PR key can never block or stand in for the owner's.
+ */
 export interface DepositClient {
-  status(prKey: string): Promise<DepositStatus>;
-  info(prKey: string): Promise<DepositInfo>;
-  release(prKey: string): Promise<TxResult>;
-  forfeit(prKey: string, to: string): Promise<TxResult>;
+  status(prKey: string, depositor: string): Promise<DepositStatus>;
+  info(prKey: string, depositor: string): Promise<DepositInfo>;
+  release(prKey: string, depositor: string): Promise<TxResult>;
+  forfeit(prKey: string, depositor: string, to: string): Promise<TxResult>;
 }
 
 /** Posts a Byline anchor (see anchor.ts) on chain with RegisterData, and reads one back. */
