@@ -6,9 +6,9 @@ AI agents now open a large share of pull requests, and maintainers can't tell wh
 
 Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concordium testnet.
 
-> **For judges: check it yourself in two minutes**
+> **Live on Concordium testnet**
 >
-> - **Main explorer link:** the deposit contract [`<13202,0>`](https://ccdexplorer.io/testnet/instance/13202/0). It holds every deposit, refund and forfeit.
+> - **Deposit contract:** [`<13202,0>`](https://ccdexplorer.io/testnet/instance/13202/0). It holds every deposit, refund and forfeit.
 > - **The agent:** `byline-agent` is CIS-8004 token 1646, badge `JyP9VxpeoFM1HvSeQCfY9`. Its [live badge check](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9VxpeoFM1HvSeQCfY9?network=testnet) and its [Agent Card](https://github.com/bluebridgehq/byline-agents/blob/main/byline-agent.json).
 > - **One full run on GitHub**, from the 4 Dec dress rehearsal on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo):
 >   - [PR 11](https://github.com/bluebridgehq/byline-demo/pull/11): unsigned commit, closed by Byline.
