@@ -2,6 +2,7 @@
 //
 //   pnpm demo:e2e            run the story and check every step
 //   pnpm demo:e2e --reset    first close leftover demo PRs and start the app on a fresh log
+//   pnpm demo:e2e --reset-only   only the reset, before recording by hand
 //
 // Needs: the app running (`pnpm dev:app`), the agent's fork clone with SSH signing set up,
 // the agent's GitHub token, the agent owner's wallet export, and `gh` logged in as a
@@ -458,8 +459,9 @@ async function main() {
   const started = Date.now();
   try {
     await preflight();
-    if (process.argv.includes("--reset")) await reset();
-    await story();
+    const resetOnly = process.argv.includes("--reset-only");
+    if (resetOnly || process.argv.includes("--reset")) await reset();
+    if (!resetOnly) await story();
   } catch {
     // Reported in the table below.
   }
