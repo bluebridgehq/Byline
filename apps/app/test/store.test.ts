@@ -22,6 +22,26 @@ describe("Store", () => {
     expect(s.claimDelivery("d1", "pull_request")).toBe(true);
   });
 
+  it("exports the log so another store can check it, and catches an edited export", () => {
+    const s = new Store();
+    s.appendEvent(event(1));
+    const last = s.appendEvent(event(2));
+    s.recordAnchor({ fromSeq: 1, toSeq: 2, root: "r", headHash: last.hash, txHash: "t" });
+    const log = s.exportLog();
+
+    const copy = new Store();
+    copy.importLog(JSON.parse(JSON.stringify(log)));
+    expect(copy.verifyChain()).toBeNull();
+    expect(copy.exportLog()).toEqual(log);
+    expect(() => copy.importLog(log)).toThrow(/empty store/);
+
+    const edited = structuredClone(log);
+    (edited.events[0] as { body: unknown }).body = { outcome: "enforced" };
+    const forged = new Store();
+    forged.importLog(edited);
+    expect(forged.verifyChain()).toBe(1);
+  });
+
   it("chains each event to the one before it", () => {
     const s = new Store();
     const a = s.appendEvent(event(1));
