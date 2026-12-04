@@ -4,6 +4,23 @@ Every Concordium testnet transaction that proves part of Byline works. Add a row
 
 Explorer: `https://ccdexplorer.io/testnet/transaction/<hash>`
 
+## Dress rehearsal (4 Dec 2026)
+
+`pnpm demo:e2e --reset` ran the whole demo twice in a row with no manual fixes. Every step passed, and each run took about 3.5 minutes. Each run starts on a fresh log, so `byline-agent` is a new agent again. The agent uses `/byline recheck` instead of the button. Junk PRs were [PR 8](https://github.com/bluebridgehq/byline-demo/pull/8) and [PR 12](https://github.com/bluebridgehq/byline-demo/pull/12), good PRs [PR 9](https://github.com/bluebridgehq/byline-demo/pull/9) and [PR 13](https://github.com/bluebridgehq/byline-demo/pull/13). `verify:anchors` reported every batch ok in both runs.
+
+| Step                                      | Run 1                                                                                                                   | Run 2                                                                                                                   |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Unsigned PR closed                        | [PR 7](https://github.com/bluebridgehq/byline-demo/pull/7)                                                              | [PR 11](https://github.com/bluebridgehq/byline-demo/pull/11)                                                            |
+| Deposit (junk PR)                         | [922b4eec](https://ccdexplorer.io/testnet/transaction/922b4eeca3cb31fc011a3370add383005fbcc94434e8b0f76e900bf9afd442e3) | [5f659d05](https://ccdexplorer.io/testnet/transaction/5f659d05079ce43d14df9ee8c9924ce335e89587d07dd109c9abe9ff02f640ef) |
+| Forfeit after `/byline spam`              | [3964d2cf](https://ccdexplorer.io/testnet/transaction/3964d2cf8ee1407eb465a2d21d7e3dd81f9eb004b8c44a15126c7eed6f33464c) | [c9692cef](https://ccdexplorer.io/testnet/transaction/c9692cef848c111b6311d4c0be0b4db5ee83077bb1f2ece04c212b33af436a30) |
+| Deposit (good PR, asked again after spam) | [8fc35e31](https://ccdexplorer.io/testnet/transaction/8fc35e3100d704a4eacffc5d81a487a7bd9f5420afbacde2776b4fde92187afd) | [19e15337](https://ccdexplorer.io/testnet/transaction/19e15337fdd4d1131e630665c3c92462c7b3dc78406b561d17014ecf4f494504) |
+| Refund on merge                           | [87413802](https://ccdexplorer.io/testnet/transaction/87413802a121c04f19cf01cef97e778771ed2c0436a2c32231e44939d0d16b99) | [301a78dd](https://ccdexplorer.io/testnet/transaction/301a78dd10ff3f9315e61499372214038249756da431baee6cffc975f79d6b81) |
+| Vouch PR                                  | [PR 10](https://github.com/bluebridgehq/byline-demo/pull/10)                                                            | [PR 14](https://github.com/bluebridgehq/byline-demo/pull/14)                                                            |
+| Bounty, 5 EUDemo, fee sponsored           | [1fee7fd7](https://ccdexplorer.io/testnet/transaction/1fee7fd7be2b8a95636bab3d658e2313cd138ab3d0551b41fce336ddf2ea6cfa) | [96bb6e0f](https://ccdexplorer.io/testnet/transaction/96bb6e0f5f666b17f5d4718a0eb68ade713cdb8a50d1be38f432e627b0d4f83d) |
+| Anchor batch 1                            | [30a50f27](https://ccdexplorer.io/testnet/transaction/30a50f2702715ac84faa8eb5482ca4dda6d1e0f3ef9475dd71d28f498860adbd) | [36a65dcf](https://ccdexplorer.io/testnet/transaction/36a65dcf9bd9b233d3cb65f92515611b74f90d353c23f585cc6ab3ccad23cc0e) |
+| Anchor batch 2                            | [53380f96](https://ccdexplorer.io/testnet/transaction/53380f969acf1db1c353ea2011fd5ab7090b6de098fed614e8ad81b656e74d12) | [7eef7ad1](https://ccdexplorer.io/testnet/transaction/7eef7ad108e9ec474b94e3fe677fcc4c18198225da24244872b5e21b777e31a7) |
+| Anchor batch 3                            | [595e32ab](https://ccdexplorer.io/testnet/transaction/595e32ab264c781e4f20a8a6661f28f53503cd9f65332006f4398fb29451b63d) | [8e90a407](https://ccdexplorer.io/testnet/transaction/8e90a407ec7c9e5eedf56537c1780b435cdc277c0db0a0c4fe084bb8cd7348af) |
+
 ## Current setup (2 Dec 2026)
 
 Johnson's machine broke on 1 Dec, and his testnet keys went with it. Everything below runs on new accounts: `byline-operator` `4n3gia6r…pb64zc`, `agent-owner` `4STiUSkz…LisqZa`, and `maintainer` `4TptvmHb…gamK8`.

@@ -106,6 +106,12 @@ pnpm dev:app
 
 Running the app for demos, and hosting it later: see `docs/DEPLOY.md`.
 
+Rehearse the whole demo against the running app, GitHub and testnet. It opens real PRs on `bluebridgehq/byline-demo`, checks every step and prints the transaction links. `--reset` starts the app on a fresh log first. Recording by hand: see `docs/DEMO_RUNBOOK.md`.
+
+```bash
+pnpm demo:e2e --reset
+```
+
 Concordium testnet setup, with accounts from Concordium Wallet for Web:
 
 ```bash
