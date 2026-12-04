@@ -120,6 +120,8 @@ function commitRow(c: CommitSignature): string {
       return `| ${short} | not an SSH signature | |`;
     case "unsigned":
       return `| ${short} | unsigned | |`;
+    case "github_merge":
+      return `| ${short} | merge made by GitHub (Update branch), not counted | |`;
   }
 }
 

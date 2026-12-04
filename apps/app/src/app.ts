@@ -15,6 +15,7 @@ import {
   type DepositClient,
   decide,
   depositSatisfies,
+  isGithubMerge,
   prKey,
   type Registry,
   RegistryClient,
@@ -378,7 +379,11 @@ async function judge(
     pull_number: pr.number,
     per_page: 100,
   });
-  const signatures = commits.map((c) => checkCommit(c.sha, c.commit.verification));
+  const signatures = commits.map((c) =>
+    isGithubMerge(c)
+      ? { sha: c.sha, status: "github_merge" as const }
+      : checkCommit(c.sha, c.commit.verification),
+  );
   const verdict = await decide({ commits: signatures, prAuthor: pr.author }, deps.registry);
   const policy = await loadPolicyFile();
   const outcome = outcomeOf(verdict, isExempt(policy, pr.author, pr.association));

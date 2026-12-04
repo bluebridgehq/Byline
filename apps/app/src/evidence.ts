@@ -74,6 +74,7 @@ function commitRow(c: CommitSignature): string {
   const sha = `\`${c.sha.slice(0, 7)}\``;
   if (c.status === "valid") return `| ${sha} | signed (SSH, Ed25519) | \`${c.fingerprint}\` |`;
   if (c.status === "invalid") return `| ${sha} | bad signature | ${c.reason} |`;
+  if (c.status === "github_merge") return `| ${sha} | merge made by GitHub, not counted | |`;
   return `| ${sha} | ${c.status === "not_ssh" ? "not an SSH signature" : "unsigned"} | |`;
 }
 

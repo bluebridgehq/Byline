@@ -85,6 +85,15 @@ describe("decide", () => {
     expect(v.kind).toBe("verified");
   });
 
+  it("does not count a merge GitHub made with Update branch", async () => {
+    const merge = { sha: "m1", status: "github_merge" } as const;
+    const v = await decide({ commits: [signed(), merge], prAuthor: AUTHOR }, world());
+    expect(v.kind).toBe("verified");
+    expect(await decide({ commits: [merge], prAuthor: AUTHOR }, world())).toEqual({
+      kind: "unsigned",
+    });
+  });
+
   it("calls a PR with no commits unsigned", async () => {
     expect(await decide({ commits: [], prAuthor: AUTHOR }, world())).toEqual({ kind: "unsigned" });
   });
