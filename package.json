@@ -15,6 +15,7 @@
     "cli": "pnpm --filter @byline/cli exec tsx src/index.ts",
     "smoke:testnet": "pnpm --filter @byline/core exec tsx scripts/smoke-testnet.ts",
     "verify:anchors": "pnpm --filter @byline/app verify:anchors",
+    "demo:e2e": "tsx demo/e2e/run.ts",
     "wallet:import": "pnpm --filter @byline/chain exec tsx scripts/wallet-from-key.ts",
     "deploy:deposit": "pnpm --filter @byline/chain exec tsx scripts/deploy-deposit.ts"
   },
