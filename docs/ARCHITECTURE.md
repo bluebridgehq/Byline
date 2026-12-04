@@ -59,11 +59,11 @@ For each distinct key that signed the PR's commits:
 5. Byline fetches the Agent Card itself, its SHA-256 must equal the on-chain `metadata_hash`
 6. The card's GitHub login must equal the PR author
 
-Any unsigned commit makes the whole PR `unsigned`. Any registry or card host failure gives `registry_unreachable`, never `verified`. Lookups are cached for 60s (15s for "not found"), failures are never cached. Every call passes `network: "testnet"` because the registry defaults to mainnet.
+Any unsigned commit makes the whole PR `unsigned`. The one exception is a merge commit that GitHub itself made and signed, as the **Update branch** button does: it only brings the base branch in, so it is listed but not counted, and the PR still needs at least one commit signed by the agent. Any registry or card host failure gives `registry_unreachable`, never `verified`. Lookups are cached for 60s (15s for "not found"), failures are never cached. Every call passes `network: "testnet"` because the registry defaults to mainnet.
 
 ## Deposits
 
-A repo can ask agents that have no merged PR yet (or that were flagged as spam) for a refundable CCD deposit. The deposit is locked in `byline_deposit` under the PR key, `owner/repo#number`, and only counts if the agent's own owner account paid it.
+A repo can ask agents that have no merged PR yet (or that were flagged as spam) for a refundable CCD deposit. The deposit is locked in `byline_deposit` under the PR key, `owner/repo#number`, together with the account that paid it, and only counts if that account is the agent's owner. Keying by depositor means a stranger who deposits first under the same PR key blocks nobody: their deposit sits apart and Byline never reads it.
 
 ```mermaid
 sequenceDiagram
@@ -72,11 +72,11 @@ sequenceDiagram
   participant By as Byline
   participant D as byline_deposit
   Ag->>GH: opens PR (signed commits)
-  By->>D: view_deposit(pr_key)
+  By->>D: view_deposit(pr_key, owner)
   By->>GH: check: action required, with the exact byline deposit command
   Ag->>D: deposit(pr_key), 10 CCD
   Ag->>GH: /byline recheck (or the Re-check button)
-  By->>D: view_deposit(pr_key)
+  By->>D: view_deposit(pr_key, owner)
   By->>GH: check: success
   alt merged or closed
     By->>D: release(verdict, signature)
@@ -87,7 +87,7 @@ sequenceDiagram
   end
 ```
 
-The contract pays out only against a verdict signed by Byline's Ed25519 verdict key and verified on chain. The signed bytes bind the contract address, the action, the recipient for a forfeit, and the PR key, so a verdict cannot be replayed on another PR, action or instance. There is no admin withdrawal, so not even Byline's operator can take a deposit any other way.
+The contract pays out only against a verdict signed by Byline's Ed25519 verdict key and verified on chain. The signed bytes bind the contract address, the action, the recipient for a forfeit, the depositor and the PR key, so a verdict cannot be replayed on another PR, depositor, action or instance. There is no admin withdrawal, so not even Byline's operator can take a deposit any other way. And if Byline stops answering, or loses its verdict key, the depositor calls `reclaim` (`byline reclaim`) after the refund period set at deploy (30 days) and gets the deposit back, so funds are never locked for good.
 
 ## The log and anchoring
 

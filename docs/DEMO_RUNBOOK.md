@@ -15,12 +15,12 @@ How to run the live demo for the video, by hand, on `bluebridgehq/byline-demo`. 
 
 1. Start the app and leave its terminal visible: `pnpm dev:app`. Wait for `Connected to https://smee.io/...`.
 2. Keep `ANCHOR_INTERVAL_SEC=60` in `apps/app/.env` so anchors land within a minute on camera.
-3. Rehearse once: `pnpm demo:e2e --reset`. Every line must say PASS.
+3. Rehearse once: `pnpm demo:e2e --reset --ai`. Every line must say PASS.
 4. Reset for the take: `pnpm demo:e2e --reset-only`. This closes leftover demo PRs, deletes the old `byline/vouch-byline-agent` branch and restarts the app on a fresh log, so `byline-agent` is a new agent again. Old logs stay in `apps/app/data/`.
 5. Open these tabs:
    - the demo repo's pull requests: https://github.com/bluebridgehq/byline-demo/pulls
    - the standing page: http://localhost:3000/a/JyP9VxpeoFM1HvSeQCfY9 (it says "no record" until the first PR)
-   - the agent on CCDExplorer and the deposit contract: https://ccdexplorer.io/testnet/instance/13202/0
+   - the agent on CCDExplorer and the deposit contract: https://ccdexplorer.io/testnet/instance/13255/0
 6. In a second terminal, go to the agent's clone and set the agent's token for `gh`:
 
 ```bash
@@ -50,7 +50,7 @@ git checkout -B demo/junk upstream/main && echo "Best deals: example.com/deals" 
 Show: the check says **Verified agent, deposit needed**, with the exact `byline deposit` command. Then pay it as the agent owner (replace `<N>` with the PR number) and ask for a recheck:
 
 ```bash
-pnpm --dir ~/Hackatons/Byline cli deposit --wallet ~/byline-wallets/agent-owner.export --pr bluebridgehq/byline-demo#<N> --amount 10 --contract 13202,0
+pnpm --dir ~/Hackatons/Byline cli deposit --wallet ~/byline-wallets/agent-owner.export --pr bluebridgehq/byline-demo#<N> --amount 10 --contract 13255,0
 ```
 
 ```bash
@@ -59,13 +59,23 @@ gh pr comment <N> -R bluebridgehq/byline-demo --body "/byline recheck"
 
 Show: the check turns green, **Verified agent, deposit held**. In the browser, comment `/byline spam` as the maintainer. Show: Byline forfeits the 10 CCD to the maintainer account, links the transaction and closes the PR.
 
-### 3. Good PR: deposit, merge, refund, Vouch
+### 3. Good PR by a real AI agent: it pays its own deposit
+
+Claude Code, running as `byline-agent`, does this take on its own. It writes a small docs note, opens a signed PR, reads Byline's check, sees that a deposit is needed again (the agent was just flagged as spam), pays the deposit itself and comments `/byline recheck`:
+
+```bash
+~/Hackatons/Byline/demo/agent/run.sh
+```
+
+Show the terminal as it works, then the PR: the green **Verified agent, deposit held** check and the agent's own `/byline recheck` comment. Squash merge in the browser. Show: Byline refunds the deposit (comment with the transaction) and opens a PR adding `byline-agent` to `.github/VOUCHED.td`.
+
+If the agent run fails on camera, the same take by hand:
 
 ```bash
 git checkout -B demo/good upstream/main && printf "# Usage\n\nRun the tests with pnpm test.\n" > notes/usage.md && git add notes && git commit -qm "docs: add usage notes" && git push -q origin demo/good && gh pr create -R bluebridgehq/byline-demo --head byline-agent:demo/good --title "docs: add usage notes" --body "Adds usage notes."
 ```
 
-Show: a deposit is asked for again, because this agent was just flagged as spam. Deposit and recheck as in take 2, then squash merge in the browser. Show: Byline refunds the deposit (comment with the transaction) and opens a PR adding `byline-agent` to `.github/VOUCHED.td`.
+Then deposit and recheck as in take 2.
 
 ### 4. Bounty
 
