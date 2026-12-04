@@ -560,6 +560,43 @@ describe("Byline app", () => {
       expect(store.agentHas("spam", "JyP9UUMcDCwgk4fy8a9dH")).toBe(true);
     });
 
+    const recheckComment = (login: string) => ({
+      action: "created",
+      repository: { owner: { login: "bluebridgehq" }, name: "byline-demo" },
+      issue: { number: 1, pull_request: { url: "x" }, user: { login: AGENT } },
+      comment: { body: "/byline recheck", user: { login, type: "User" } },
+    });
+
+    it("re-checks when the PR author comments /byline recheck", async () => {
+      mock.hold(KEY, OWNER, 10_000_000n);
+      const github = verifiedWithPolicy()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, {
+          number: 1,
+          state: "open",
+          head: { sha: "head123" },
+          user: { login: AGENT },
+          author_association: "NONE",
+          labels: [],
+        });
+      await run(healthyRegistry(), recheckComment(AGENT), "recheck-cmd", "issue_comment");
+
+      expect(errors).toEqual([]);
+      expect(github.isDone()).toBe(true);
+      expect(sent.check?.conclusion).toBe("success");
+    });
+
+    it("ignores /byline recheck from someone who is neither the author nor a writer", async () => {
+      const github = nock(API)
+        .get(`${REPO}/collaborators/drive-by/permission`)
+        .reply(200, { permission: "read", role_name: "read" });
+      await run(healthyRegistry(), recheckComment("drive-by"), "recheck-cmd2", "issue_comment");
+
+      expect(github.isDone()).toBe(true);
+      expect(sent.check).toBeUndefined();
+      expect(store.events()).toEqual([]);
+    });
+
     it("ignores /byline spam from someone without write access", async () => {
       mock.hold(KEY, OWNER, 10_000_000n);
       const github = nock(API)

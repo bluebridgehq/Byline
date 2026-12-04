@@ -223,23 +223,7 @@ export function createApp(deps: AppDeps = {}) {
         (await openPrWithHead(context.octokit, context.repo(), run.head_sha));
       if (!number) return;
       const gh = { octokit: context.octokit, ...context.repo(), number };
-      schedule(context, gh, async () => {
-        const { data: pr } = await gh.octokit.rest.pulls.get({
-          owner: gh.owner,
-          repo: gh.repo,
-          pull_number: number,
-        });
-        if (pr.state !== "open") return;
-        const info: PrInfo = {
-          number,
-          state: pr.state,
-          headSha: pr.head.sha,
-          author: pr.user?.login ?? "",
-          association: pr.author_association,
-          labels: pr.labels.map((l) => l.name ?? ""),
-        };
-        await judge(gh, info, () => loadPolicy(context), context.id, judgeDeps());
-      });
+      schedule(context, gh, () => recheck(gh, () => loadPolicy(context), context.id, judgeDeps()));
     });
 
     app.on("pull_request.closed", async (context) => {
@@ -277,6 +261,14 @@ export function createApp(deps: AppDeps = {}) {
             bounties: getBounties(),
           }),
         );
+      } else if (sub?.toLowerCase() === "recheck") {
+        // The button only exists in GitHub's web page, so agents working through the API ask here.
+        schedule(context, gh, async () => {
+          const author = issue.user?.login ?? "";
+          const isAuthor = commenter !== "" && commenter.toLowerCase() === author.toLowerCase();
+          if (!isAuthor && !(await canWrite(gh, commenter))) return;
+          await recheck(gh, () => loadPolicy(context), context.id, judgeDeps());
+        });
       } else if (sub?.toLowerCase() === "report") {
         schedule(context, gh, async () =>
           postReport(gh, commenter, issue.user?.login ?? "", getStore()),
@@ -303,6 +295,30 @@ async function openPrWithHead(
     per_page: 100,
   });
   return open.find((p) => p.head.sha === headSha)?.number;
+}
+
+/** Judges an open PR again, for the Re-check button and `/byline recheck`. */
+async function recheck(
+  gh: Gh,
+  loadPolicyFile: () => Promise<Policy>,
+  delivery: string,
+  deps: { registry: Registry; store: Store; deposits: DepositClient | null },
+): Promise<void> {
+  const { data: pr } = await gh.octokit.rest.pulls.get({
+    owner: gh.owner,
+    repo: gh.repo,
+    pull_number: gh.number,
+  });
+  if (pr.state !== "open") return;
+  const info: PrInfo = {
+    number: gh.number,
+    state: pr.state,
+    headSha: pr.head.sha,
+    author: pr.user?.login ?? "",
+    association: pr.author_association,
+    labels: pr.labels.map((l) => l.name ?? ""),
+  };
+  await judge(gh, info, loadPolicyFile, delivery, deps);
 }
 
 async function loadPolicy(context: Context): Promise<Policy> {
