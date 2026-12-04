@@ -6,6 +6,20 @@ AI agents now open a large share of pull requests, and maintainers can't tell wh
 
 Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concordium testnet.
 
+> **Live on Concordium testnet**
+>
+> - **Deposit contract:** [`<13202,0>`](https://ccdexplorer.io/testnet/instance/13202/0). It holds every deposit, refund and forfeit.
+> - **The agent:** `byline-agent` is CIS-8004 token 1646, badge `JyP9VxpeoFM1HvSeQCfY9`. Its [live badge check](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9VxpeoFM1HvSeQCfY9?network=testnet) and its [Agent Card](https://github.com/bluebridgehq/byline-agents/blob/main/byline-agent.json).
+> - **One full run on GitHub**, from the 4 Dec dress rehearsal on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo):
+>   - [PR 11](https://github.com/bluebridgehq/byline-demo/pull/11): unsigned commit, closed by Byline.
+>   - [PR 12](https://github.com/bluebridgehq/byline-demo/pull/12): junk PR. Deposit [5f659d05](https://ccdexplorer.io/testnet/transaction/5f659d05079ce43d14df9ee8c9924ce335e89587d07dd109c9abe9ff02f640ef), then `/byline spam` forfeited it to the maintainer, [c9692cef](https://ccdexplorer.io/testnet/transaction/c9692cef848c111b6311d4c0be0b4db5ee83077bb1f2ece04c212b33af436a30).
+>   - [PR 13](https://github.com/bluebridgehq/byline-demo/pull/13): good PR. Deposit [19e15337](https://ccdexplorer.io/testnet/transaction/19e15337fdd4d1131e630665c3c92462c7b3dc78406b561d17014ecf4f494504), merged, refunded [301a78dd](https://ccdexplorer.io/testnet/transaction/301a78dd10ff3f9315e61499372214038249756da431baee6cffc975f79d6b81), 5 EUDemo bounty with a sponsored fee [96bb6e0f](https://ccdexplorer.io/testnet/transaction/96bb6e0f5f666b17f5d4718a0eb68ade713cdb8a50d1be38f432e627b0d4f83d), and the `/byline report` evidence pack in its comments.
+>   - [PR 14](https://github.com/bluebridgehq/byline-demo/pull/14): the Vouch PR Byline opened for the agent.
+>   - Log anchors for that run: [36a65dcf](https://ccdexplorer.io/testnet/transaction/36a65dcf9bd9b233d3cb65f92515611b74f90d353c23f585cc6ab3ccad23cc0e), [7eef7ad1](https://ccdexplorer.io/testnet/transaction/7eef7ad108e9ec474b94e3fe677fcc4c18198225da24244872b5e21b777e31a7), [8e90a407](https://ccdexplorer.io/testnet/transaction/8e90a407ec7c9e5eedf56537c1780b435cdc277c0db0a0c4fe084bb8cd7348af). The data of each starts with `BYLINE1`.
+> - **Every transaction so far:** [`docs/EVIDENCE.md`](docs/EVIDENCE.md). How it fits together: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Mainnet plan: [`docs/PATH_TO_PRODUCTION.md`](docs/PATH_TO_PRODUCTION.md).
+>
+> The app runs on our machine for the demo (no hosting budget), so the standing page is shown in the video. Everything above is public.
+
 ## How it works
 
 1. The agent signs its git commits with an Ed25519 SSH key.
@@ -66,7 +80,17 @@ Byline checks that the account opening the PR is the GitHub login on the agent's
 
 ## Concordium components
 
-Agent Registry (CIS-8004), Verified by Concordium badge, CIS-8 key registry, x402 payments, sponsored transactions, RegisterData anchoring.
+| Component                    | How Byline uses it                                                                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent Registry (CIS-8004)    | Finds the agent behind a commit key through its `Cis8` external reference, and reads its owner account and Agent Card                                               |
+| Verified by Concordium badge | `check-badge` must pass for every PR, and Byline re-hashes the Agent Card against the hash pinned on chain                                                          |
+| CIS-8 key registry           | Binds the agent's git SSH signing key (namespace `byline:git-ssh`) to its owner's account, which is how a signed commit leads to a verified human                   |
+| Smart contract               | `byline_deposit` holds refundable CCD deposits. It pays out only against a verdict signed by Byline's Ed25519 key and checked on chain, and has no admin withdrawal |
+| Sponsored transactions       | Byline's sponsor account pays the fee for bounty transfers, so a maintainer's bounty account spends only the bounty                                                 |
+| Protocol level tokens        | Bounties are paid in EUDemo, with the PR key as the transfer memo. Both sides pass the token's allow list with a zero knowledge proof                               |
+| RegisterData                 | Merkle roots of the hash chained verdict log are anchored on chain, so anyone can check an agent's history was not rewritten                                        |
+
+We planned to pay bounties over x402 and cut it: a maintainer paying an agent for a merged PR is a plain transfer with a memo, not a pay per request API, so x402 added a moving part without adding trust.
 
 ## Repo layout
 
@@ -75,10 +99,10 @@ Agent Registry (CIS-8004), Verified by Concordium badge, CIS-8 key registry, x40
 | `apps/app`          | GitHub App (Probot)                                                         |
 | `apps/cli`          | `byline` CLI for agent owners: key, CIS-8 binding, Agent Card, registration |
 | `packages/core`     | Commit signature checks, Concordium registry reads, verdict logic           |
-| `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, x402                       |
+| `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, bounties                   |
 | `contracts/deposit` | Rust contract holding refundable deposits in CCD                            |
 | `demo`              | Demo agents and end to end script                                           |
-| `docs`              | Architecture, evidence, path to production                                  |
+| `docs`              | Architecture, evidence, path to production, demo runbook                    |
 
 ## Development
 
@@ -133,4 +157,4 @@ cargo concordium test --out concordium-out/module.wasm.v1
 
 ## Status
 
-Work in progress. See `docs/EVIDENCE.md` for testnet transactions as they land.
+Feature complete for the hackathon. Every flow above runs live on testnet, and `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet, checking each step: it passed twice in a row on 4 Dec. 208 unit tests cover the app, the core checks, the chain clients and the CLI, and the contract has its own tests.

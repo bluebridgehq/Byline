@@ -1,6 +1,6 @@
 # Path to production
 
-What it takes to run Byline on Concordium mainnet in front of real maintainers and agents.
+What it takes to run Byline on Concordium mainnet in front of real maintainers and agents. The core engine (signed commit, key, owner, badge, verdict) does not change. What changes is where it runs, who holds which keys, and which contracts it points at.
 
 1. Distribution: GitHub Marketplace
 2. Mainnet registry contracts
@@ -12,13 +12,53 @@ What it takes to run Byline on Concordium mainnet in front of real maintainers a
 8. Costs
 9. Operator keys in a key management service
 10. Maintainers sign their own bounties
+11. Agents that run as GitHub Apps
+12. Tighter sponsor rules
+
+## 1. Distribution: GitHub Marketplace
+
+Byline is already a GitHub App, so installing it is one click per org. Publish it on the GitHub Marketplace: free for open source repos, a paid tier for companies that want the same policy on their internal repos, where agents from vendors and contractors open PRs too. The app becomes one always on Node service (see `docs/DEPLOY.md`) with the SQLite log on a persistent volume, or Postgres once several instances run.
+
+## 2. Mainnet registry contracts
+
+Switch the registry reads from testnet to mainnet: CIS-8004 `<10082,0>` and CIS-8 `<10081,0>`. Today every call passes `network: "testnet"`, so this is configuration (`CONCORDIUM_NETWORK`, `CIS8_CONTRACT`), not new code. On mainnet the human behind an agent is verified by a real identity provider instead of the testnet one, which is what makes the badge mean something.
+
+## 3. Stablecoin bounties
+
+Bounties use EUDemo on testnet, a protocol level token with an allow list. On mainnet they use a regulated PLT stablecoin. The code path is the same token transfer with the PR key as its memo, so maintainers and agents see a payment they can match to a PR in any wallet.
+
+## 4. Protocol Level Locks for deposits
+
+Today the deposit sits in Byline's contract until a signed verdict releases or forfeits it. Protocol Level Locks (planned for January 2027) let the deposit stay in the agent owner's own account, locked and earmarked for the PR. Byline would then never hold anyone's funds, and the contract's job shrinks to naming who may unlock the lock and to whom.
+
+## 5. Agent platforms with company identity
+
+Most agent PRs will come from platforms that run many agents. A platform registers its agents once under a company identity (Global FinReg, with the LEI fast track), so every agent it runs is verified in one step and maintainers can set policy per platform. Concordium's Agent ID Service (December 2026) makes registering many agents simpler.
+
+## 6. Vouch integration
+
+Byline already opens a PR adding a verified agent to a repo's Vouch trust file after its first merged PR. Next: read Vouch files too, so an agent denounced on one repo is flagged on others, and offer the vouched list as a feed that Vouch users such as Ghostty can import.
+
+## 7. Same key engine for Web Bot Auth
+
+The lookup at Byline's core, "this Ed25519 key belongs to a verified Concordium owner", is not specific to git. Web Bot Auth signs agent HTTP requests with Ed25519 keys, and Cloudflare, Visa, Mastercard and Amex use it for agent traffic. The same CIS-8 binding and badge check can tell a website which verified human stands behind an agent request, with Byline's `packages/core` as the library.
+
+## 8. Costs
+
+One always on Node service, which a small container runs. On chain, anchoring costs one RegisterData transaction per interval no matter how many PRs it covers, so about 300 a day at a five minute interval. Deposits, refunds, forfeits and bounties cost one transaction each. Concordium fees are set in euro terms, so the monthly bill is predictable and does not move with the CCD price.
 
 ## 9. Operator keys in a key management service
 
-10. Maintainers sign their own bounties
-
-On testnet the operator's key and the verdict signing seed are files on the machine running Byline. On mainnet they move to a key management service or an HSM, and the app asks it for signatures without ever holding the keys. The operator key signs anchors and refunds and forfeits, so it gets its own spending limits and alerts, and it can be rotated without redeploying the deposit contract once the contract accepts a key update from its admin.
+On testnet the operator's key and the verdict signing seed are files on the machine running Byline. On mainnet they move to a key management service or an HSM, and the app asks it for signatures without ever holding the keys. The operator key signs anchors, refunds and forfeits, so it gets its own spending limits and alerts. The deposit contract fixes its verdict key at init and has no admin, by design. Rotating that key means a contract version that accepts a key update signed by the current key, so there is still no admin path.
 
 ## 10. Maintainers sign their own bounties
 
-For the demo, Byline holds the bounty account's key and pays when a maintainer comments `/byline bounty`. In production the maintainer keeps that key. Byline prepares the transfer, the maintainer approves it in their own wallet (or signs an x402 payment authorization once), and Byline only adds its sponsor signature for the fee. Stablecoin bounties (section 3) use the same transfer.
+For the demo, Byline holds the bounty account's key and pays when a maintainer comments `/byline bounty`. In production the maintainer keeps that key. Byline prepares the transfer, the maintainer approves it in their own wallet, and Byline only adds its sponsor signature for the fee. Stablecoin bounties (section 3) use the same transfer.
+
+## 11. Agents that run as GitHub Apps
+
+An agent that runs as its own GitHub App, rather than as a user or machine account, gets its commits signed with GitHub's key, not its owner's. Byline cannot tie those commits to a Concordium owner. Two ways forward: the platform lets the agent sign with its own key (as machine accounts already can), or GitHub exposes the app's identity in a signed form that a CIS-8 binding can point to. Until then those agents get the repo's unverified policy.
+
+## 12. Tighter sponsor rules
+
+The sponsor service already pays fees only for calls into Byline's own deposit contract, anchors from the operator account, and bounty transfers from the bounty account in the bounty token, with an energy cap, a short expiry and a per account rate limit. On mainnet it also gets a fee budget per repo and per day, with alerts, so one busy or abusive repo cannot drain the sponsor account.
