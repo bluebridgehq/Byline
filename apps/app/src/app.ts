@@ -346,7 +346,7 @@ async function depositState(
   if (verdict.kind !== "verified") return { state: "not_required" };
   if (!deposits) return { state: "unconfigured" };
   try {
-    const info = await deposits.info(key);
+    const info = await deposits.info(key, verdict.agent.ownerAccount);
     const req = {
       ownerAccount: verdict.agent.ownerAccount,
       minMicroCcd: policy.deposit.minMicroCcd,
@@ -453,6 +453,19 @@ function verifiedBadge(store: Store, repoFull: string, pr: number) {
   return { badge: agent?.badge, login: agent?.githubLogin, headSha: last?.headSha ?? "" };
 }
 
+/**
+ * Whose deposit a PR would hold: the owner of the agent in its latest verified verdict. Deposits
+ * are keyed by PR and depositor, so a stranger's deposit under the same key is never touched.
+ */
+function depositorOf(store: Store, repoFull: string, pr: number): string | undefined {
+  const verdicts = store.eventsForPr(repoFull, pr).filter((e) => e.kind === "verdict");
+  for (const e of verdicts.reverse()) {
+    const verdict = e.body.verdict as Verdict | undefined;
+    if (verdict?.kind === "verified") return verdict.agent.ownerAccount;
+  }
+  return undefined;
+}
+
 /** Any close refunds a held deposit: a declined PR must not lock the agent's CCD for good. */
 async function settleOnClose(
   gh: Gh,
@@ -467,10 +480,12 @@ async function settleOnClose(
   if (merged && badge) store.appendEvent({ ...base, kind: "merged", body: { badge, author } });
   if (!deposits) return;
 
+  const depositor = depositorOf(store, repoFull, gh.number);
+  if (!depositor) return;
   const key = prKey(gh.owner, gh.repo, gh.number);
-  const info = await deposits.info(key);
+  const info = await deposits.info(key, depositor);
   if (info.status !== "held") return;
-  const { txHash } = await deposits.release(key);
+  const { txHash } = await deposits.release(key, depositor);
   store.appendEvent({
     ...base,
     kind: "released",
@@ -622,15 +637,16 @@ async function markSpam(
   if (!deposits) {
     lines.push("No deposit contract is configured, so there was no deposit to forfeit.");
   } else {
-    const info = await deposits.info(key);
-    if (info.status !== "held") {
+    const depositor = depositorOf(store, repoFull, number);
+    const info = depositor ? await deposits.info(key, depositor) : undefined;
+    if (!depositor || info?.status !== "held") {
       lines.push("There was no held deposit for this PR.");
     } else if (!policy.maintainerAccount) {
       lines.push(
         "A deposit is held, but `maintainer_account` is not set in `.github/byline.yml`, so it stays held.",
       );
     } else {
-      txHash = (await deposits.forfeit(key, policy.maintainerAccount)).txHash;
+      txHash = (await deposits.forfeit(key, depositor, policy.maintainerAccount)).txHash;
       amountMicroCcd = String(info.amountMicroCcd);
       lines.push(
         `The ${ccd(info.amountMicroCcd)} deposit was paid to the maintainer account. [Transaction](${explorerTx(txHash)})`,

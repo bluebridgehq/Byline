@@ -21,7 +21,9 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import type { SponsorService } from "./sponsor.ts";
 import { type GrpcConfig, type LoadedWallet, TESTNET_GRPC } from "./submit.ts";
 
-export const VERDICT_DOMAIN_PREFIX = Buffer.from("BYLINE-VERDICT-V1", "utf8");
+export const VERDICT_DOMAIN_PREFIX = Buffer.from("BYLINE-VERDICT-V2", "utf8");
+/** Default time after which a depositor may reclaim a deposit nobody settled. */
+export const DEFAULT_REFUND_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 export const DEPOSIT_CONTRACT_NAME = "byline_deposit";
 
 export type ContractRef = { index: number; subindex: number };
@@ -31,6 +33,8 @@ export type VerdictAction = { kind: "release" } | { kind: "forfeit"; recipient: 
 export type DepositVerdict = {
   contract: ContractRef;
   prKey: string;
+  /** The account whose deposit the verdict settles. */
+  depositor: string;
   action: VerdictAction;
 };
 
@@ -60,24 +64,32 @@ function decodeAccountBytes(base58: string): Buffer {
   return Buffer.from(AccountAddress.fromBase58(base58).decodedAddress);
 }
 
-/** Serialize InitParams { verdict_key: PublicKeyEd25519 }. */
-export function serializeInitParams(verdictPublicKey: Uint8Array): Buffer {
+/** Serialize InitParams { verdict_key: PublicKeyEd25519, refund_after: Duration (u64 LE ms) }. */
+export function serializeInitParams(
+  verdictPublicKey: Uint8Array,
+  refundAfterMs: number = DEFAULT_REFUND_AFTER_MS,
+): Buffer {
   if (verdictPublicKey.length !== 32) {
     throw new Error(`Expected 32-byte Ed25519 public key, got ${verdictPublicKey.length}`);
   }
-  return Buffer.from(verdictPublicKey);
+  return Buffer.concat([Buffer.from(verdictPublicKey), encodeU64LE(refundAfterMs)]);
 }
 
-/** Serialize DepositParams / ViewDepositParams { pr_key: String }. */
+/** Serialize DepositParams { pr_key: String }, used by deposit and reclaim. */
 export function serializePrKeyParam(prKey: string): Buffer {
   return encodeString(prKey);
 }
 
+/** Serialize DepositKey { pr_key: String, depositor: AccountAddress }, used by the views. */
+export function serializeDepositKey(prKey: string, depositor: string): Buffer {
+  return Buffer.concat([encodeString(prKey), decodeAccountBytes(depositor)]);
+}
+
 /**
  * Exact canonical signing bytes matching `verdict_signing_bytes` in `contracts/deposit/src/lib.rs`:
- * `b"BYLINE-VERDICT-V1" || contract.index (u64 LE) || contract.subindex (u64 LE)
+ * `b"BYLINE-VERDICT-V2" || contract.index (u64 LE) || contract.subindex (u64 LE)
  *  || action_tag (0 = Release, 1 = Forfeit) || [recipient (32B) if Forfeit]
- *  || pr_key.len() (u32 LE) || pr_key.as_bytes()`
+ *  || depositor (32B) || pr_key.len() (u32 LE) || pr_key.as_bytes()`
  */
 export function serializeVerdictSigningBytes(verdict: DepositVerdict): Buffer {
   const parts: Buffer[] = [
@@ -90,7 +102,7 @@ export function serializeVerdictSigningBytes(verdict: DepositVerdict): Buffer {
   } else {
     parts.push(Buffer.from([1]), decodeAccountBytes(verdict.action.recipient));
   }
-  parts.push(encodeString(verdict.prKey));
+  parts.push(decodeAccountBytes(verdict.depositor), encodeString(verdict.prKey));
   return Buffer.concat(parts);
 }
 
@@ -116,6 +128,7 @@ export function serializeVerdictParams(verdict: DepositVerdict, signature: Uint8
     encodeU64LE(verdict.contract.index),
     encodeU64LE(verdict.contract.subindex),
     encodeString(verdict.prKey),
+    decodeAccountBytes(verdict.depositor),
     actionBytes,
     Buffer.from(signature),
   ]);
@@ -143,7 +156,8 @@ export function deserializeDepositRecord(bytes: Uint8Array): DepositInfo {
   const b = Buffer.from(bytes);
   if (b.length < 1) throw new Error("Empty view_deposit return value");
   if (b[0] === 0) return { status: "none", depositor: null, amountMicroCcd: 0n };
-  if (b[0] !== 1 || b.length < 42) throw new Error("Malformed view_deposit return value");
+  // Some(DepositRecord { depositor, amount, status, deposited_at })
+  if (b[0] !== 1 || b.length < 50) throw new Error("Malformed view_deposit return value");
   const depositor = b.subarray(1, 33);
   const address = AccountAddress.fromBuffer(
     depositor.buffer.slice(depositor.byteOffset, depositor.byteOffset + 32),
@@ -151,7 +165,7 @@ export function deserializeDepositRecord(bytes: Uint8Array): DepositInfo {
   return {
     depositor: AccountAddress.toBase58(address),
     amountMicroCcd: b.readBigUInt64LE(33),
-    status: deserializeDepositStatus(b.subarray(41)),
+    status: deserializeDepositStatus(b.subarray(41, 42)),
   };
 }
 
@@ -176,6 +190,7 @@ export async function deployDepositContract(opts: {
   wasmPath: string;
   operatorWallet: LoadedWallet;
   verdictPublicKey: Uint8Array;
+  refundAfterMs?: number;
   grpc?: GrpcConfig;
 }): Promise<DeployDepositResult> {
   const client = createGrpcClient(opts.grpc);
@@ -216,7 +231,7 @@ export async function deployDepositContract(opts: {
   // 2. Initialize contract instance
   const { nonce: initNonce } = await client.getNextAccountNonce(sender);
   const initParam = Parameter.fromHexString(
-    serializeInitParams(opts.verdictPublicKey).toString("hex"),
+    serializeInitParams(opts.verdictPublicKey, opts.refundAfterMs).toString("hex"),
   );
   const initTx = Transaction.initContract(
     {
@@ -272,23 +287,24 @@ export class ConcordiumDepositClient implements DepositClient {
     this.client = createGrpcClient(opts.grpc);
   }
 
-  async status(prKey: string): Promise<DepositStatus> {
-    return deserializeDepositStatus(await this.view("view_status", prKey));
+  async status(prKey: string, depositor: string): Promise<DepositStatus> {
+    return deserializeDepositStatus(await this.view("view_status", prKey, depositor));
   }
 
-  /** Depositor and amount too: the app must check these, since anyone can deposit for any PR key. */
-  async info(prKey: string): Promise<DepositInfo> {
-    return deserializeDepositRecord(await this.view("view_deposit", prKey));
+  /** The owner's deposit for this PR, with its amount, which the app checks against policy. */
+  async info(prKey: string, depositor: string): Promise<DepositInfo> {
+    return deserializeDepositRecord(await this.view("view_deposit", prKey, depositor));
   }
 
   private async view(
     entrypoint: "view_status" | "view_deposit",
     prKey: string,
+    depositor: string,
   ): Promise<Uint8Array> {
     const res = await this.client.invokeContract({
       contract: ContractAddress.create(this.contract.index, this.contract.subindex),
       method: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.${entrypoint}`),
-      parameter: Parameter.fromHexString(serializePrKeyParam(prKey).toString("hex")),
+      parameter: Parameter.fromHexString(serializeDepositKey(prKey, depositor).toString("hex")),
     });
     if (!res || res.tag === "failure") {
       throw new Error(`${entrypoint} failed: ${res ? jsonSafe(res.reason) : "empty response"}`);
@@ -309,19 +325,21 @@ export class ConcordiumDepositClient implements DepositClient {
     });
   }
 
-  async release(prKey: string): Promise<TxResult> {
+  async release(prKey: string, depositor: string): Promise<TxResult> {
     const verdict: DepositVerdict = {
       contract: this.contract,
       prKey,
+      depositor,
       action: { kind: "release" },
     };
     return this.submitVerdict("release", verdict);
   }
 
-  async forfeit(prKey: string, to: string): Promise<TxResult> {
+  async forfeit(prKey: string, depositor: string, to: string): Promise<TxResult> {
     const verdict: DepositVerdict = {
       contract: this.contract,
       prKey,
+      depositor,
       action: { kind: "forfeit", recipient: to },
     };
     return this.submitVerdict("forfeit", verdict);
@@ -368,22 +386,36 @@ export class ConcordiumDepositClient implements DepositClient {
  * Deposit as the agent. Needs only the agent's wallet, never the operator wallet or verdict key,
  * so agent-side tools (the CLI) can use it. With a sponsor the agent pays no fee.
  */
-export async function submitDeposit(opts: {
+export function submitDeposit(opts: AgentCallOptions & { amountCcd: number | bigint }) {
+  return submitAgentCall("deposit", CcdAmount.fromCcd(opts.amountCcd), opts);
+}
+
+/** Takes back a deposit nobody settled, once the contract's refund_after has passed. */
+export function submitReclaim(opts: AgentCallOptions) {
+  return submitAgentCall("reclaim", CcdAmount.zero(), opts);
+}
+
+type AgentCallOptions = {
   contract: ContractRef;
   agentWallet: LoadedWallet;
   prKey: string;
-  amountCcd: number | bigint;
   sponsor?: SponsorService;
   grpc?: GrpcConfig;
   client?: ConcordiumGRPCNodeClient;
-}): Promise<TxResult> {
+};
+
+async function submitAgentCall(
+  entrypoint: "deposit" | "reclaim",
+  amount: CcdAmount.Type,
+  opts: AgentCallOptions,
+): Promise<TxResult> {
   const client = opts.client ?? createGrpcClient(opts.grpc);
   const sender = AccountAddress.fromBase58(opts.agentWallet.address);
   const { nonce } = await client.getNextAccountNonce(sender);
   const payload = {
-    amount: CcdAmount.fromCcd(opts.amountCcd),
+    amount,
     address: ContractAddress.create(opts.contract.index, opts.contract.subindex),
-    receiveName: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.deposit`),
+    receiveName: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.${entrypoint}`),
     message: Parameter.fromHexString(serializePrKeyParam(opts.prKey).toString("hex")),
   };
   const energy = Energy.create(20_000n);

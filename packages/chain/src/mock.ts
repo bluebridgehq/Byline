@@ -20,33 +20,41 @@ export class MockDepositClient implements DepositClient {
 
   /** Test helper: pretend `depositor` paid a deposit for this PR. */
   hold(prKey: string, depositor = "mock-owner", amountMicroCcd = 10_000_000n): void {
-    this.deposits.set(prKey, { status: "held", depositor, amountMicroCcd });
+    this.deposits.set(slot(prKey, depositor), { status: "held", depositor, amountMicroCcd });
   }
 
-  async status(prKey: string): Promise<DepositStatus> {
-    return (await this.info(prKey)).status;
+  async status(prKey: string, depositor: string): Promise<DepositStatus> {
+    return (await this.info(prKey, depositor)).status;
   }
 
-  async info(prKey: string): Promise<DepositInfo> {
-    return this.deposits.get(prKey) ?? { status: "none", depositor: null, amountMicroCcd: 0n };
+  async info(prKey: string, depositor: string): Promise<DepositInfo> {
+    return (
+      this.deposits.get(slot(prKey, depositor)) ?? {
+        status: "none",
+        depositor: null,
+        amountMicroCcd: 0n,
+      }
+    );
   }
 
-  async release(prKey: string): Promise<TxResult> {
-    this.settle(prKey, "released");
-    return fakeTx("release", prKey);
+  async release(prKey: string, depositor: string): Promise<TxResult> {
+    this.settle(prKey, depositor, "released");
+    return fakeTx("release", prKey, depositor);
   }
 
-  async forfeit(prKey: string, to: string): Promise<TxResult> {
-    this.settle(prKey, "forfeited");
-    return fakeTx("forfeit", prKey, to);
+  async forfeit(prKey: string, depositor: string, to: string): Promise<TxResult> {
+    this.settle(prKey, depositor, "forfeited");
+    return fakeTx("forfeit", prKey, depositor, to);
   }
 
-  private settle(prKey: string, next: DepositStatus): void {
-    const d = this.deposits.get(prKey);
+  private settle(prKey: string, depositor: string, next: DepositStatus): void {
+    const d = this.deposits.get(slot(prKey, depositor));
     if (d?.status !== "held") throw new Error(`no held deposit for ${prKey}`);
-    this.deposits.set(prKey, { ...d, status: next });
+    this.deposits.set(slot(prKey, depositor), { ...d, status: next });
   }
 }
+
+const slot = (prKey: string, depositor: string) => `${prKey}|${depositor}`;
 
 export class MockAnchorer implements Anchorer {
   readonly posted = new Map<string, Uint8Array>();

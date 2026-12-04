@@ -7,17 +7,26 @@ describe("MockDepositClient", () => {
 
   it("moves a held deposit to released", async () => {
     const client = new MockDepositClient();
-    expect(await client.status(key)).toBe("none");
-    client.hold(key);
-    const { txHash } = await client.release(key);
+    expect(await client.status(key, "owner")).toBe("none");
+    client.hold(key, "owner");
+    const { txHash } = await client.release(key, "owner");
     expect(txHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(await client.status(key)).toBe("released");
+    expect(await client.status(key, "owner")).toBe("released");
   });
 
   it("refuses to settle a deposit twice", async () => {
     const client = new MockDepositClient();
-    client.hold(key);
-    await client.forfeit(key, "maintainer");
-    await expect(client.release(key)).rejects.toThrow(/no held deposit/);
+    client.hold(key, "owner");
+    await client.forfeit(key, "owner", "maintainer");
+    await expect(client.release(key, "owner")).rejects.toThrow(/no held deposit/);
+  });
+
+  it("keeps each depositor's deposit for a PR apart", async () => {
+    const client = new MockDepositClient();
+    client.hold(key, "stranger", 1n);
+    expect(await client.status(key, "owner")).toBe("none");
+    client.hold(key, "owner");
+    await client.release(key, "owner");
+    expect(await client.status(key, "stranger")).toBe("held");
   });
 });
