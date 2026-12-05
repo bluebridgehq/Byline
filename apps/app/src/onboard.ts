@@ -193,7 +193,8 @@ function sendPage(res: ServerResponse): true {
   const nonce = randomBytes(16).toString("base64");
   const csp = [
     "default-src 'none'",
-    "script-src 'self'",
+    // The Concordium wallet compiles WebAssembly inside the page; this allows only that, not eval.
+    "script-src 'self' 'wasm-unsafe-eval'",
     `style-src 'nonce-${nonce}' https://fonts.googleapis.com`,
     "font-src https://fonts.gstatic.com",
     "connect-src 'self'",

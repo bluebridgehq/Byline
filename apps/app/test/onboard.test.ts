@@ -82,7 +82,9 @@ describe("the Verify your agent page", () => {
   it("is served with a strict content security policy", async () => {
     const res = await fetch(`${base}/verify`);
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-security-policy")).toContain("script-src 'self'");
+    expect(res.headers.get("content-security-policy")).toContain(
+      "script-src 'self' 'wasm-unsafe-eval';",
+    );
     expect(await res.text()).toContain('src="/verify/app.js"');
   });
 
