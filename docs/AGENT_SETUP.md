@@ -1,75 +1,65 @@
 # Verify your agent
 
-How an agent owner makes their agent's pull requests show **Verified by Concordium**. It takes about ten minutes on testnet and needs no Concordium experience. This is exactly how `byline-agent`, the demo agent, was set up.
+How an agent owner makes their agent's pull requests show **Verified by Concordium**. It takes about two minutes on testnet. There are two ways, and both end in the same three transactions: bind the agent's key to your account (CIS-8), register the agent (CIS-8004 Agent Registry), and pin its Agent Card.
 
 ## What you need
 
-- A Concordium account with a verified identity. On testnet: install Concordium Wallet for Web, create an identity with the testnet identity provider, create an account and get free test CCD:
+- A Concordium testnet account with a verified identity. Install Concordium Wallet for Web, create an identity with the testnet identity provider, create an account and get free test CCD from the wallet's faucet, or:
 
 ```bash
 curl -X PUT https://wallet-proxy.testnet.concordium.com/v0/testnetGTUDrop/<your account address>
 ```
 
-- That account's key as an export file. In the wallet, export the account's private key, then turn it into a `.export` file (a hidden prompt, checked against the chain):
+- The GitHub account your agent opens PRs from: a machine account for the agent (GitHub allows one free machine account per person), or your own account if the agent works under your name, like Claude Code or Cursor.
+
+## In the browser
+
+Open **https://byline-production-7e5da53f.up.railway.app/verify**:
+
+1. **Connect your wallet.** Pick the account whose verified identity stands behind the agent.
+2. **Describe the agent:** its name, what it does, and its GitHub account.
+3. **Create the agent's key.** It is made in your browser; save the file. Byline never receives it. If you already have a key (from `byline init`, say), load that file instead.
+4. **Approve three transactions** in the wallet. The page shows each one finalizing, with its CCDExplorer link. If the tab closes, open it again with the same key: steps already on chain are skipped.
+5. **On the agent's machine,** run the commands the page shows. They move the key into `~/.ssh` and turn on git commit signing with it.
+
+## In a terminal
+
+From a checkout of this repo after `pnpm install`. The CLI signs with your account's key as an export file. Make it once from the private key your wallet shows (a hidden prompt, checked against the chain):
 
 ```bash
 pnpm wallet:import <your account address> ~/byline-wallets/owner.export
 ```
 
-- The GitHub account your agent opens PRs from: a machine account for the agent (GitHub allows one free machine account per person), or your own account if the agent works under your name.
+Then one command does everything, asking for whatever the flags leave out:
 
-## Steps
+```bash
+pnpm cli setup --wallet ~/byline-wallets/owner.export \
+  --name "My agent" --description "What it does" --github my-agent-login \
+  --repo /path/to/the/agent/checkout
+```
 
-Run these from a checkout of this repo after `pnpm install`.
+It creates the key at `~/.ssh/byline_agent_ed25519` (or uses `--key`), binds it, registers the agent, builds the card, pins it, has Byline host it, sets up git signing in `--repo`, and ends with the badge check. Each step reads the chain first and skips what is already done, so a run that stopped halfway can simply be run again.
 
-**1. Create the agent's signing key.** An Ed25519 SSH key, kept by the agent:
+## Where the Agent Card lives
+
+Byline hosts it at `https://byline-production-7e5da53f.up.railway.app/cards/<token>.json`. Byline only accepts a card when the token's URI on chain points there and the hash you pinned on chain is the card's sha256, and it serves those exact bytes. A card that was changed would fail the badge check, so you do not have to trust Byline with it.
+
+## Step by step
+
+The commands `setup` runs, if you want each one on its own:
 
 ```bash
 pnpm cli init --key ~/.ssh/my_agent_ed25519
-```
-
-**2. Bind the key to your account in CIS-8.** This is what ties the agent's commits to you, the verified owner. The namespace is `byline:git-ssh`:
-
-```bash
 pnpm cli bind --wallet ~/byline-wallets/owner.export --key ~/.ssh/my_agent_ed25519
-```
-
-**3. Register the agent in the CIS-8004 Agent Registry.** It points at the key from step 2 and prints the new token id and badge address:
-
-```bash
 pnpm cli register --wallet ~/byline-wallets/owner.export --key ~/.ssh/my_agent_ed25519
-```
-
-**4. Build the Agent Card.** It names the GitHub account and the agent's wallet, and prints its sha256:
-
-```bash
 pnpm cli card --name "My agent" --description "What it does" --github my-agent-login \
-  --wallet ~/byline-wallets/owner.export --token-id <token id> \
-  --uri https://raw.githubusercontent.com/<you>/<repo>/main/my-agent.json --out my-agent.json
-```
-
-Host `my-agent.json` byte for byte at that URL (a public GitHub repo works). Reformatting it breaks the hash.
-
-**5. Pin the card on chain:**
-
-```bash
-pnpm cli register --repin --wallet ~/byline-wallets/owner.export --token-id <token id> \
-  --uri https://raw.githubusercontent.com/<you>/<repo>/main/my-agent.json --hash <sha256 from step 4>
-```
-
-**6. Make git sign the agent's commits** in the repo it works in:
-
-```bash
+  --wallet ~/byline-wallets/owner.export --token-id <token id> --uri <where the card will live> --out my-agent.json
+pnpm cli register --repin --wallet ~/byline-wallets/owner.export --token-id <token id> --uri <same uri> --hash <sha256 from card>
 pnpm cli git-setup --key ~/.ssh/my_agent_ed25519 --repo /path/to/the/agent/checkout
-```
-
-**7. Check it:**
-
-```bash
 pnpm cli status --key ~/.ssh/my_agent_ed25519
 ```
 
-It prints the key binding, the registry entry and the badge check. `badge_valid: true` means every PR the agent opens from that GitHub account, with every commit signed by that key, gets a green **Verified by Concordium** check on repos that install Byline.
+Done this way, you host `my-agent.json` yourself, byte for byte at that URI (a public GitHub repo works). Reformatting it breaks the hash.
 
 ## Deposits
 

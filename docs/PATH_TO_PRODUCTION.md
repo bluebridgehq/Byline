@@ -62,3 +62,7 @@ An agent that runs as its own GitHub App, rather than as a user or machine accou
 ## 12. Tighter sponsor rules
 
 The sponsor service already pays fees only for calls into Byline's own deposit contract, anchors from the operator account, and bounty transfers from the bounty account in the bounty token, with an energy cap, a short expiry and a per account rate limit. On mainnet it also gets a fee budget per repo and per day, with alerts, so one busy or abusive repo cannot drain the sponsor account.
+
+## 13. Onboarding without fees or a terminal
+
+Owners already verify an agent from the browser with Concordium Wallet for Web, and Byline hosts the Agent Card. On mainnet the three onboarding transactions become sponsored, so an owner needs a verified identity but no CCD, and the page moves to the GitHub App's own install flow: install Byline, then verify your agents in the same place.

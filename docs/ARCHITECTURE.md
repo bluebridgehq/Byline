@@ -97,11 +97,12 @@ Anyone with a row and its Merkle proof (both are in `/byline report`) can check 
 
 ## Storage
 
-| Table        | Holds                                                        |
-| ------------ | ------------------------------------------------------------ |
-| `deliveries` | Webhook delivery IDs already handled                         |
-| `events`     | The hash chained log                                         |
-| `anchors`    | Each anchored batch: seq range, root, head hash, transaction |
+| Table        | Holds                                                          |
+| ------------ | -------------------------------------------------------------- |
+| `deliveries` | Webhook delivery IDs already handled                           |
+| `events`     | The hash chained log                                           |
+| `anchors`    | Each anchored batch: seq range, root, head hash, transaction   |
+| `cards`      | Agent Cards Byline hosts, each with the sha256 pinned on chain |
 
 Nothing else is stored. Registry answers are cached in memory only.
 
@@ -111,6 +112,14 @@ Nothing else is stored. Registry answers are cached in memory only.
 - **Fail closed:** an unsigned commit, a registry or card host failure, or an unreadable deposit never gives a green check.
 - **Byline's own keys:** the operator account (anchors, contract calls, sponsored fees) and the verdict signing key. On testnet they are files on the host; on mainnet they move to a key management service (see `docs/PATH_TO_PRODUCTION.md`).
 - **Hosting:** the app runs on Railway with a persistent volume for its SQLite log, and GitHub sends webhooks to it directly. Locally it runs with webhooks through smee.io. See `docs/DEPLOY.md`.
+
+## Onboarding
+
+Both ways in end in the same three transactions: bind the agent's key in CIS-8, register the agent in CIS-8004, pin its Agent Card. Concordium's Agent Registry MCP server builds each one; only the signing differs.
+
+- **`byline setup`** (`apps/cli/src/setup.ts`) signs with the owner's wallet export. Each step first reads the chain and skips what is done.
+- **The Verify your agent page** (`/verify`, `apps/app/src/onboard.ts` and `src/web/`) makes the agent's Ed25519 key in the browser, signs the CIS-8 binding proof with it there, and hands each transaction to Concordium Wallet for Web. The parameter goes to the wallet as a fixed size byte array, so the wallet signs exactly the bytes the MCP server built. Byline's server never sees the agent's private key or the owner's wallet keys.
+- **Card hosting** (`apps/app/src/cards.ts`): Byline serves `/cards/<token>.json`, but only accepts a card when the token's URI on chain points there and the hash pinned on chain is the card's sha256. Swapping a card would break the badge check, so Byline can host it without being trusted with it.
 
 ## Agent Card convention
 
