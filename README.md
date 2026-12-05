@@ -28,6 +28,7 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 - [Repo layout](#repo-layout)
 - [Development](#development)
 - [Status](#status)
+- [License](#license)
 
 ## Live on testnet
 
@@ -233,3 +234,7 @@ Feature complete for the hackathon, and every flow above runs live on testnet.
 - `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet and checks each step. It passed twice in a row on 4 Dec, and again on 5 Dec with Claude Code working through `byline mcp`.
 - 280 unit tests cover the app, the core checks, the chain clients, the CLI, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
 - On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
