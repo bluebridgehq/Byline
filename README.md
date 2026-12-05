@@ -107,7 +107,7 @@ When a deposit is required, the check asks for it with the exact `byline deposit
 
 A maintainer with write access comments `/byline bounty 5` on a merged PR from a verified agent. Byline pays 5 EUDemo, a protocol level token on Concordium testnet, from the repo's bounty account (`BOUNTY_WALLET_EXPORT`) to the agent wallet on the Agent Card, with the PR key as the memo. Byline's sponsor account pays the transaction fee, so the bounty account spends only the bounty.
 
-EUDemo has an allow list, and both accounts join it through Concordium's allow list dApp with a zero knowledge proof of EU nationality. If either side is missing, or the bounty account runs short, Byline says so in a comment instead of failing on chain. Each PR gets one bounty at most, up to `max_amount`.
+EUDemo has an allow list, and both accounts join it through Concordium's allow list dApp with a zero knowledge proof of EU nationality. If either side is missing, or the bounty account runs short, Byline says so in a comment instead of failing on chain. Each PR gets one bounty at most, up to `max_amount`. A public Byline instance sets `BOUNTY_REPOS` to the repos its bounty account pays on, so a stranger who installs the app cannot pay bounties out of it.
 
 ### Owner ID proof
 
@@ -229,5 +229,5 @@ cargo concordium test --out concordium-out/module.wasm.v1
 Feature complete for the hackathon, and every flow above runs live on testnet.
 
 - `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet and checks each step. It passed twice in a row on 4 Dec, and again on 5 Dec with Claude Code working through `byline mcp`.
-- 277 unit tests cover the app, the core checks, the chain clients, the CLI, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
+- 280 unit tests cover the app, the core checks, the chain clients, the CLI, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
 - On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.

@@ -76,6 +76,8 @@ export type AppDeps = {
   anchorer?: Anchorer;
   /** null: no bounty account. Left out: built from the environment on first use. */
   bounties?: Bounties | null;
+  /** Repos the bounty account pays on, as owner/name. null: every repo. Left out: BOUNTY_REPOS. */
+  bountyRepos?: string[] | null;
 };
 
 /** Pays bounties in one token. */
@@ -145,12 +147,25 @@ export function bountyClientFromEnv(env: NodeJS.ProcessEnv = process.env): Bount
   return new ConcordiumBountyClient({ payer, tokenId, sponsor });
 }
 
+/**
+ * BOUNTY_REPOS, comma separated owner/name. A public instance sets it so that a stranger who
+ * installs the app cannot pay bounties out of the operator's account.
+ */
+export function bountyReposFromEnv(env: NodeJS.ProcessEnv = process.env): string[] | null {
+  const repos = (env.BOUNTY_REPOS ?? "")
+    .split(",")
+    .map((r) => r.trim().toLowerCase())
+    .filter(Boolean);
+  return repos.length ? repos : null;
+}
+
 export function createApp(deps: AppDeps = {}) {
   let registry = deps.registry;
   let store = deps.store;
   let deposits = deps.deposits;
   let anchorer = deps.anchorer;
   let bounties = deps.bounties;
+  const bountyRepos = deps.bountyRepos !== undefined ? deps.bountyRepos : bountyReposFromEnv();
 
   return (app: Probot, options?: ApplicationFunctionOptions) => {
     const queue =
@@ -308,6 +323,7 @@ export function createApp(deps: AppDeps = {}) {
             store: getStore(),
             registry: getRegistry(),
             bounties: getBounties(),
+            bountyRepos,
           }),
         );
       } else if (sub?.toLowerCase() === "recheck") {
@@ -744,7 +760,12 @@ async function payBounty(
   commenter: string,
   amount: string,
   loadPolicyFile: () => Promise<Policy>,
-  deps: { store: Store; registry: Registry; bounties: Bounties | null },
+  deps: {
+    store: Store;
+    registry: Registry;
+    bounties: Bounties | null;
+    bountyRepos: string[] | null;
+  },
 ): Promise<void> {
   if (!(await canWrite(gh, commenter))) return;
   const say = (text: string) => comment(gh, `**Byline:** ${text}`);
@@ -756,6 +777,11 @@ async function payBounty(
     );
   }
   if (!bounties) return say("this Byline instance has no bounty account set up.");
+  if (deps.bountyRepos && !deps.bountyRepos.includes(`${gh.owner}/${gh.repo}`.toLowerCase())) {
+    return say(
+      "this Byline instance's bounty account only pays on the repos its operator chose, and this is not one of them. To pay bounties here, run Byline with your own bounty account.",
+    );
+  }
   const token = bounties.tokenId;
   if (!AMOUNT.test(amount) || Number(amount) <= 0) {
     return say("usage: `/byline bounty <amount>`, for example `/byline bounty 5`.");
