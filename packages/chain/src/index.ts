@@ -1,6 +1,7 @@
 export * from "./anchor.ts";
 export * from "./bounty.ts";
 export * from "./deposit.ts";
+export * from "./idproof.ts";
 export * from "./mcp.ts";
 export * from "./mock.ts";
 export * from "./onboarding.ts";

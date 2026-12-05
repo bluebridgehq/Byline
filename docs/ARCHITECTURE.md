@@ -125,6 +125,8 @@ Both ways in end in the same three transactions: bind the agent's key in CIS-8, 
 
 - **Home** (`/`, `apps/app/src/site.ts` and `src/web/home.html`): what Byline does, a live demo of the check, and the agents Byline knows (`GET /api/agents`): those in its log and those whose card it hosts, each with its badge checked live.
 - **Agent page** (`/a/<badge>`, `src/web/standing.html`): the agent's record from the log (`GET /api/agents/<badge>`) and its profile from the chain (`GET /api/agents/<badge>/profile`): owner, token, and the Agent Card read for people, with whether its sha256 matches the hash pinned on chain. A new agent has a profile before it has any record, so its page works from the moment it is registered. The raw card stays one link away.
+- **For judges** (`/judges`, `src/web/judges.html`): a five step tour with live numbers from `GET /api/stats`. The demo video step shows once `DEMO_VIDEO_URL` is set.
+- **Owner ID proof** (`/verify?prove=<badge>`, `src/ownerproof.ts`, `packages/chain/src/idproof.ts`): `POST /api/agents/<badge>/owner-proof/request` anchors a Verify & Access V1 request from the operator account; the owner's wallet answers with a presentation; `POST /api/agents/<badge>/owner-proof` checks it with `VerificationAuditRecordV1.createChecked`, checks the credential belongs to the agent's current owner account, anchors the audit record and stores it. Profiles carry it as `ownerProof`, and `require_owner_proof` turns a verified agent without one into `owner_unproven`.
 
 ## Agent Card convention
 

@@ -9,6 +9,7 @@ export const COMMANDS = {
   deposit: "Pay the refundable deposit for a pull request",
   reclaim: "Take back a deposit nobody settled, once the contract's refund period has passed",
   status: "Show the agent's key binding, registry entry and badge check",
+  mcp: "Serve the agent's side of Byline as MCP tools for Claude Code, Cursor or any MCP client",
 } as const;
 
 export type Command = keyof typeof COMMANDS;

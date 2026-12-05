@@ -5,7 +5,10 @@ import {
   ConcordiumBountyClient,
   ConcordiumDepositClient,
   ConcordiumMcpClient,
+  IdProofService,
   loadWalletFile,
+  OWNER_PROOF_STATEMENTS,
+  parsePresentation,
   SponsorService,
 } from "@byline/chain";
 import {
@@ -29,6 +32,7 @@ import { anchorOf, startAnchoring } from "./anchoring.ts";
 import { cardsHandler } from "./cards.ts";
 import { evidencePack } from "./evidence.ts";
 import { onboardHandler } from "./onboard.ts";
+import { type IdProofs, ownerProofHandler } from "./ownerproof.ts";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
 import {
@@ -78,6 +82,26 @@ export type AppDeps = {
 export type Bounties = BountyClient & { tokenId: string };
 
 const ccd = (micro: bigint) => `${Number(micro) / 1_000_000} CCD`;
+
+/** Concordium ID proofs for agent owners, anchored by the operator account, if it is set. */
+function idProofsFromEnv(env = process.env): IdProofs | null {
+  if (!env.OPERATOR_WALLET_EXPORT) return null;
+  const service = new IdProofService(loadWalletFile(env.OPERATOR_WALLET_EXPORT));
+  return {
+    statements: OWNER_PROOF_STATEMENTS,
+    createRequest: (opts) => service.createRequest(opts),
+    parsePresentation,
+    check: (id, request, presentation, expect) =>
+      service.check(
+        id,
+        request as Parameters<IdProofService["check"]>[1],
+        presentation as Parameters<IdProofService["check"]>[2],
+        expect,
+      ),
+    anchorRecord: (record) =>
+      service.anchorRecord(record as Parameters<IdProofService["anchorRecord"]>[0]),
+  };
+}
 
 /** Deposit client from DEPOSIT_CONTRACT, OPERATOR_WALLET_EXPORT and VERDICT_SIGNING_KEY, if all set. */
 export function depositClientFromEnv(env: NodeJS.ProcessEnv = process.env): DepositClient | null {
@@ -196,6 +220,12 @@ export function createApp(deps: AppDeps = {}) {
         options?.addHandler(
           onboardHandler(() => ({ mcp, registry: fresh(), store: getStore(), publicUrl })),
         );
+        let idProofs: IdProofs | null | undefined;
+        const getIdProofs = () => {
+          if (idProofs === undefined) idProofs = idProofsFromEnv();
+          return idProofs;
+        };
+        options?.addHandler(ownerProofHandler(getStore, fresh, getIdProofs, publicUrl));
       }
     } catch {
       app.log.debug("no HTTP server, standing API not mounted");
@@ -402,8 +432,20 @@ async function judge(
       ? { sha: c.sha, status: "github_merge" as const }
       : checkCommit(c.sha, c.commit.verification),
   );
-  const verdict = await decide({ commits: signatures, prAuthor: pr.author }, deps.registry);
   const policy = await loadPolicyFile();
+  let verdict = await decide({ commits: signatures, prAuthor: pr.author }, deps.registry);
+  if (
+    verdict.kind === "verified" &&
+    policy.requireOwnerProof &&
+    !deps.store.ownerProof(verdict.agent.badge, verdict.agent.ownerAccount)
+  ) {
+    const site = process.env.PUBLIC_URL;
+    verdict = {
+      kind: "owner_unproven",
+      agent: verdict.agent,
+      ...(site ? { proveUrl: `${site}/verify?prove=${verdict.agent.badge}` } : {}),
+    };
+  }
   const outcome = outcomeOf(verdict, isExempt(policy, pr.author, pr.association));
 
   const deposit: DepositState =

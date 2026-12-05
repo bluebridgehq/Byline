@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@byline/chain": "workspace:*",
-    "@byline/core": "workspace:*"
+    "@byline/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.1.12"
   }
 }

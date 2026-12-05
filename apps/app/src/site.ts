@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type CardDetails, cardDetails, type Registry, RegistryUnreachable } from "@byline/core";
 import { cardUri } from "./cards.ts";
 import { agentStanding } from "./standing.ts";
-import type { Store } from "./store.ts";
+import type { OwnerProofRecord, Store } from "./store.ts";
 
 const BADGE = /^[1-9A-HJ-NP-Za-km-z]{10,40}$/;
 const PROFILE_TTL_MS = 5 * 60_000;
@@ -31,6 +31,8 @@ export type AgentProfile = {
   card: CardSummary | null;
   /** Why the card is missing, when it is. */
   cardProblem?: string;
+  /** The owner's Concordium ID proof, if the current owner made one. */
+  ownerProof: OwnerProofRecord | null;
   checkedAt: string;
 };
 
@@ -105,6 +107,7 @@ export async function agentProfile(
     issues: check.issues,
     card,
     ...(cardProblem ? { cardProblem } : {}),
+    ownerProof: store.ownerProof(badge, agent.ownerAccount) ?? null,
     checkedAt: now.toISOString(),
   };
 }
@@ -179,6 +182,13 @@ export async function listAgents(
 }
 
 const HOME = readFileSync(new URL("./web/home.html", import.meta.url), "utf8");
+const JUDGES = readFileSync(new URL("./web/judges.html", import.meta.url), "utf8");
+
+/** The demo video link for the judges page, only when it is a plain https URL. */
+function demoVideo(env = process.env): string {
+  const url = env.DEMO_VIDEO_URL ?? "";
+  return /^https:\/\/[\w.-]+\/[\w./?=&%#-]*$/.test(url) ? url : "";
+}
 
 /** CSP for Byline's own pages: one nonce for the inline style and script, data from 'self' only. */
 export function pageCsp(nonce: string): string {
@@ -222,7 +232,9 @@ function send(res: ServerResponse, status: number, body: unknown): true {
 
 /**
  * GET /                            the home page
+ * GET /judges                      the tour for judges
  * GET /api/agents                  agents Byline knows, newest first
+ * GET /api/stats                   headline numbers for the judges page
  * GET /api/agents/<badge>/profile  the agent on chain now and its card, readable (?fresh=1 skips the cache)
  */
 export function siteHandler(
@@ -238,6 +250,10 @@ export function siteHandler(
     const url = new URL(req.url ?? "/", "http://byline");
     const path = url.pathname;
     if (path === "/") return sendHtml(res, HOME);
+    if (path === "/judges" || path === "/judges/") {
+      return sendHtml(res, JUDGES.replaceAll("__DEMO_VIDEO__", demoVideo()));
+    }
+    if (path === "/api/stats") return send(res, 200, getStore().stats());
     if (path === "/api/agents" || path === "/api/agents/") {
       return send(res, 200, { agents: await listAgents(getStore(), (b) => profiles.get(b)) });
     }
@@ -246,7 +262,10 @@ export function siteHandler(
     const badge = decodeURIComponent(m[1] ?? "");
     if (!BADGE.test(badge)) return send(res, 400, { error: "not a badge address" });
     try {
-      return send(res, 200, await profiles.get(badge, url.searchParams.has("fresh")));
+      const profile = await profiles.get(badge, url.searchParams.has("fresh"));
+      // A new owner proof shows at once, without waiting for the cached profile to expire.
+      const ownerProof = getStore().ownerProof(badge, profile.ownerAccount) ?? null;
+      return send(res, 200, { ...profile, ownerProof });
     } catch (err) {
       if (err instanceof NoSuchAgent) return send(res, 404, { error: err.message });
       if (err instanceof RegistryUnreachable) {

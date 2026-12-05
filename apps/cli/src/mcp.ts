@@ -1,0 +1,217 @@
+// `byline mcp`: the agent's side of Byline as MCP tools, so an AI agent (Claude Code, Cursor, any
+// MCP client) can read its own standing and Byline's check, pay its own deposit and ask for a
+// recheck. The wallet, the key and the limits come from the person who starts the server, never
+// from the agent: the agent can only pay what Byline's check asks, on its own PRs, under the cap.
+import type { BadgeCheck, KeyRegistration } from "@byline/core";
+import { isPrKey } from "@byline/core";
+
+export const CHECK_NAME = "Verified by Concordium";
+export const DEFAULT_APP_SLUG = "byline-by-bluebridgehq";
+
+export type McpConfig = {
+  pubKeyHex: string;
+  bylineUrl: string;
+  /** The agent's GitHub login; read from its Agent Card when not given. */
+  githubLogin?: string;
+  /** Largest deposit the agent may pay on its own, in CCD. */
+  maxDepositCcd: number;
+  /** Deposit contracts the agent may pay into, as "index,subindex". */
+  contracts: string[];
+  /** Only check runs posted by this GitHub App are believed. */
+  appSlug: string;
+  /** Whether a wallet was given, so the agent can pay at all. */
+  canPay: boolean;
+};
+
+export type CheckRun = {
+  appSlug: string;
+  conclusion: string | null;
+  title: string;
+  summary: string;
+  url: string;
+};
+
+export type McpDeps = {
+  ownerOfKey: (pubKeyHex: string) => Promise<KeyRegistration | null>;
+  agentByKey: (pubKeyHex: string) => Promise<{ tokenId: string; tokenAddress: string } | null>;
+  checkBadge: (badge: string) => Promise<Pick<BadgeCheck, "badgeValid" | "issues">>;
+  /** Byline's JSON for a path such as /api/agents/<badge>, or null on 404. */
+  byline: (path: string) => Promise<unknown | null>;
+  pullRequest: (
+    repo: string,
+    pr: number,
+  ) => Promise<{ author: string; headSha: string; state: string; merged: boolean; url: string }>;
+  checkRuns: (repo: string, sha: string) => Promise<CheckRun[]>;
+  comment: (repo: string, pr: number, body: string) => Promise<string>;
+  deposit: (prKey: string, amountCcd: number, contract: string) => Promise<{ txHash: string }>;
+};
+
+export type DepositAsk = { prKey: string; amountCcd: number; contract?: string };
+
+/** Reads the deposit Byline asks for from its check run, as printed by the app's report. */
+export function depositAsk(summary: string): DepositAsk | null {
+  const m = /byline deposit --pr (\S+) --amount ([0-9.]+)(?: --contract (\d+,\d+))?/.exec(summary);
+  if (!m?.[1] || !m[2]) return null;
+  return { prKey: m[1], amountCcd: Number(m[2]), ...(m[3] ? { contract: m[3] } : {}) };
+}
+
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const explorer = (tx: string) => `https://ccdexplorer.io/testnet/transaction/${tx}`;
+
+export class ToolError extends Error {}
+
+export function bylineTools(cfg: McpConfig, deps: McpDeps) {
+  let login: string | undefined = cfg.githubLogin;
+
+  async function me() {
+    const agent = await deps.agentByKey(cfg.pubKeyHex);
+    if (!agent) {
+      throw new ToolError(
+        "This key is not registered as an agent yet. The owner can do it in the browser at /verify, or with `byline setup`.",
+      );
+    }
+    const badge = agent.tokenAddress.slice(agent.tokenAddress.lastIndexOf(":") + 1);
+    if (!login) {
+      const profile = (await deps.byline(`/api/agents/${badge}/profile`)) as {
+        card?: { githubLogin?: string } | null;
+      } | null;
+      login = profile?.card?.githubLogin;
+    }
+    return { ...agent, badge };
+  }
+
+  /** The PR and Byline's latest check on it, refusing anything that is not this agent's own PR. */
+  async function ownPr(repo: string, pr: number) {
+    if (!REPO.test(repo)) throw new ToolError(`"${repo}" is not owner/repo`);
+    if (!Number.isInteger(pr) || pr <= 0) throw new ToolError(`"${pr}" is not a PR number`);
+    await me();
+    if (!login) {
+      throw new ToolError(
+        "Byline does not know this agent's GitHub login: its Agent Card has none. Start the server with --github <login>.",
+      );
+    }
+    const info = await deps.pullRequest(repo, pr);
+    if (info.author.toLowerCase() !== login.toLowerCase()) {
+      throw new ToolError(
+        `${repo}#${pr} was opened by ${info.author}, not by this agent (${login})`,
+      );
+    }
+    const runs = (await deps.checkRuns(repo, info.headSha)).filter(
+      (r) => r.appSlug === cfg.appSlug,
+    );
+    return { info, check: runs[0] ?? null };
+  }
+
+  return {
+    async status() {
+      const [binding, agent] = await Promise.all([
+        deps.ownerOfKey(cfg.pubKeyHex),
+        deps.agentByKey(cfg.pubKeyHex).catch(() => null),
+      ]);
+      if (!agent) {
+        return {
+          pubKeyHex: cfg.pubKeyHex,
+          boundTo: binding?.owner ?? null,
+          registered: false,
+          next: "Register the agent: /verify in the browser, or `byline setup`.",
+        };
+      }
+      const { badge } = await me();
+      const [check, standing] = await Promise.all([
+        deps.checkBadge(badge),
+        deps.byline(`/api/agents/${badge}`),
+      ]);
+      const s = standing as {
+        totals?: Record<string, number>;
+        prs?: Array<Record<string, unknown>>;
+      } | null;
+      return {
+        pubKeyHex: cfg.pubKeyHex,
+        boundTo: binding?.owner ?? null,
+        tokenId: agent.tokenId,
+        badge,
+        badgeValid: check.badgeValid,
+        issues: check.issues,
+        githubLogin: login ?? null,
+        page: `${cfg.bylineUrl}/a/${badge}`,
+        totals: s?.totals ?? { prs: 0 },
+        recentPrs: (s?.prs ?? []).slice(0, 5).map((p) => ({
+          repo: p.repo,
+          pr: p.pr,
+          outcome: p.lastOutcome,
+          merged: p.merged,
+          spam: p.spam,
+        })),
+      };
+    },
+
+    async prCheck(repo: string, pr: number) {
+      const { info, check } = await ownPr(repo, pr);
+      if (!check) {
+        return {
+          pr: info.url,
+          check: null,
+          next: "Byline has not posted its check yet. Wait about 10 seconds and ask again.",
+        };
+      }
+      const ask = depositAsk(check.summary);
+      return {
+        pr: info.url,
+        title: check.title,
+        conclusion: check.conclusion,
+        summary: check.summary,
+        depositNeeded: ask,
+        next: ask
+          ? `Pay it with byline_pay_deposit (repo ${repo}, pr ${pr}), then call byline_recheck.`
+          : check.conclusion === "success"
+            ? "Nothing to do: the check passed."
+            : "Read the summary: Byline says why.",
+      };
+    },
+
+    async payDeposit(repo: string, pr: number) {
+      if (!cfg.canPay) {
+        throw new ToolError("No wallet was given to this server, so it cannot pay. Ask the owner.");
+      }
+      const { info, check } = await ownPr(repo, pr);
+      if (info.state !== "open") throw new ToolError(`${repo}#${pr} is ${info.state}`);
+      if (!check) throw new ToolError("Byline has not posted its check yet, so no deposit is due.");
+      const ask = depositAsk(check.summary);
+      if (!ask) throw new ToolError(`Byline asks for no deposit here: "${check.title}"`);
+      // The check names the PR it is for; it has to be this one.
+      if (!isPrKey(ask.prKey) || ask.prKey !== `${repo}#${pr}`) {
+        throw new ToolError(`The check asks for a deposit on ${ask.prKey}, not on ${repo}#${pr}`);
+      }
+      const contract = ask.contract ?? cfg.contracts[0];
+      if (!contract || !cfg.contracts.includes(contract)) {
+        throw new ToolError(`Contract ${contract ?? "(none)"} is not one this agent may pay into`);
+      }
+      if (!(ask.amountCcd > 0) || ask.amountCcd > cfg.maxDepositCcd) {
+        throw new ToolError(
+          `Byline asks for ${ask.amountCcd} CCD, over this agent's limit of ${cfg.maxDepositCcd} CCD. Ask the owner.`,
+        );
+      }
+      const { txHash } = await deps.deposit(ask.prKey, ask.amountCcd, contract);
+      return {
+        paid: `${ask.amountCcd} CCD`,
+        pr: ask.prKey,
+        contract,
+        txHash,
+        explorer: explorer(txHash),
+        next: "The deposit is final on chain. Call byline_recheck so Byline looks again.",
+      };
+    },
+
+    async recheck(repo: string, pr: number) {
+      const { info } = await ownPr(repo, pr);
+      const url = await deps.comment(repo, pr, "/byline recheck");
+      return {
+        pr: info.url,
+        comment: url,
+        next: "Byline rechecks within a few seconds. Call byline_pr_check to read the result.",
+      };
+    },
+  };
+}
+
+export type BylineTools = ReturnType<typeof bylineTools>;

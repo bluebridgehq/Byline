@@ -41,6 +41,9 @@ type Wallet = {
     parameters?: unknown,
     schema?: unknown,
   ): Promise<string>;
+  getMostRecentlySelectedAccount?(): Promise<string | undefined>;
+  /** Concordium ID proofs (Verify & Access V1). Older wallet versions do not have it. */
+  requestVerifiablePresentationV1?(request: unknown): Promise<unknown>;
 };
 
 declare global {
@@ -220,7 +223,10 @@ async function loadKey(event: Event) {
 type Row = "bind" | "register" | "pin";
 
 function row(id: Row, mode: "idle" | "active" | "done", text: string, tx?: string) {
-  const li = $(`tx-${id}`);
+  setRow($(`tx-${id}`), mode, text, tx);
+}
+
+function setRow(li: HTMLElement, mode: "idle" | "active" | "done", text: string, tx?: string) {
   li.classList.toggle("active", mode === "active");
   li.classList.toggle("done", mode === "done");
   li.querySelector(".tx-link")?.remove();
@@ -358,6 +364,7 @@ function finish(s: Status) {
   $<HTMLAnchorElement>("standing-link").href = `${origin}/a/${s.agent.badge}`;
   $<HTMLAnchorElement>("card-link").href = `${origin}/a/${s.agent.badge}#card`;
   $("note-sign").textContent = `Token ${s.agent.tokenId}`;
+  $("prove-from-done").dataset.badge = s.agent.badge;
   $("band-intro").textContent = `Token ${s.agent.tokenId}, badge ${s.agent.badge}`;
   $("commands").textContent = [
     `mv ~/Downloads/${KEY_FILE} ~/.ssh/ && chmod 600 ~/.ssh/${KEY_FILE}`,
@@ -386,6 +393,134 @@ function finish(s: Status) {
   go("done");
 }
 
+// Optional: the owner proves with Concordium ID that they are 18 or older with a valid ID.
+
+type OwnerProof = { proved: string[]; requestTx: string; auditTx?: string };
+
+let proveBadge = "";
+let proveOwner = "";
+
+/** The wallet shows the proof as date ranges; this says what they mean, with today's dates. */
+function explainRanges(now = new Date()): string {
+  const day = (d: Date) =>
+    d.toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  const bornBefore = new Date(now);
+  bornBefore.setUTCFullYear(bornBefore.getUTCFullYear() - 18);
+  bornBefore.setUTCDate(bornBefore.getUTCDate() + 1);
+  return `Your wallet shows this as two date ranges: born before ${day(bornBefore)}, and an ID that expires ${day(now)} or later. That is how 18 or older and not expired are proven without showing either date.`;
+}
+
+function showProve(badge: string, label: string) {
+  proveBadge = badge;
+  proveOwner = "";
+  $("prove-explain").textContent = explainRanges();
+  for (const s of STEPS) $(`s-${s}`).hidden = true;
+  $("s-prove").hidden = false;
+  $("prove-agent").textContent = label;
+  $<HTMLAnchorElement>("prove-page").href = `/a/${encodeURIComponent(badge)}`;
+  showError(null);
+  $("h-prove").focus();
+  // Name the agent and its owner, so the right account is picked in the wallet first.
+  api<{ tokenId: string; ownerAccount: string; card: { name?: string } | null }>(
+    `/api/agents/${encodeURIComponent(badge)}/profile`,
+  )
+    .then((p) => {
+      proveOwner = p.ownerAccount;
+      $("prove-agent").textContent =
+        `${p.card?.name ?? badge}, token ${p.tokenId}, owned by ${short(p.ownerAccount)}`;
+      $("prove-hint").textContent =
+        `Select account ${short(p.ownerAccount)} in your wallet first: the proof has to come from it.`;
+    })
+    .catch(() => {});
+}
+
+/** The account the wallet will prove from: the one selected in it now. */
+async function selectedAccount(wallet: Wallet): Promise<string> {
+  const selected = await wallet.getMostRecentlySelectedAccount?.().catch(() => undefined);
+  if (selected) return selected;
+  const [first] = await wallet.requestAccounts();
+  return first ?? "";
+}
+
+/** The wallet's answer as JSON text, keeping big numbers exact for Byline's parser. */
+function presentationText(presentation: unknown): string {
+  const raw = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;
+  return JSON.stringify(presentation, (_, v) =>
+    typeof v === "bigint" ? (raw ? raw(v.toString()) : v.toString()) : v,
+  );
+}
+
+async function prove() {
+  if (state.busy || !proveBadge) return;
+  showError(null);
+  const button = $<HTMLButtonElement>("prove");
+  const rows = { request: $("pr-request"), wallet: $("pr-wallet"), check: $("pr-check") };
+  try {
+    const wallet = state.wallet ?? (await findWallet());
+    if (!wallet) {
+      showError("No Concordium wallet found in this browser. Install Concordium Wallet for Web.");
+      return;
+    }
+    if (!wallet.requestVerifiablePresentationV1) {
+      showError(
+        "This wallet version cannot make Concordium ID proofs yet. Update Concordium Wallet for Web.",
+      );
+      return;
+    }
+    state.busy = true;
+    button.disabled = true;
+    await wallet.requestAccounts();
+    state.wallet = wallet;
+    const selected = await selectedAccount(wallet);
+    if (proveOwner && selected && selected !== proveOwner) {
+      showError(
+        `Your wallet has account ${short(selected)} selected, but this agent is owned by ${short(proveOwner)}. Open the wallet from the browser toolbar, switch to ${short(proveOwner)}, then press Make the proof again.`,
+      );
+      return;
+    }
+
+    setRow(rows.request, "active", "Anchoring…");
+    const base = `/api/agents/${encodeURIComponent(proveBadge)}/owner-proof`;
+    const req = await api<{ id: string; owner: string; request: unknown; requestTx: string }>(
+      `${base}/request`,
+      {},
+    );
+    setRow(rows.request, "done", "", req.requestTx);
+
+    setRow(rows.wallet, "active", "Approve in wallet");
+    $("prove-hint").textContent =
+      `Pick account ${short(req.owner)} in the wallet: it owns this agent.`;
+    const presentation = await wallet.requestVerifiablePresentationV1(req.request);
+    setRow(rows.wallet, "done", "Proof made");
+
+    setRow(rows.check, "active", "Checking…");
+    const proof = await api<OwnerProof>(base, {
+      id: req.id,
+      presentation: presentationText(presentation),
+    });
+    setRow(rows.check, "done", "", proof.auditTx ?? proof.requestTx);
+    $("prove-hint").textContent = `Proved: ${proof.proved.join(", ")}.`;
+    $<HTMLAnchorElement>("prove-audit").href = `${EXPLORER}${proof.auditTx ?? proof.requestTx}`;
+    $("prove-done").hidden = false;
+    button.hidden = true;
+  } catch (err) {
+    for (const li of Object.values(rows)) {
+      if (li.classList.contains("active")) setRow(li, "idle", "Not done");
+    }
+    showError(
+      `The proof did not go through: ${(err as Error).message ?? "declined in the wallet"}`,
+    );
+  } finally {
+    state.busy = false;
+    button.disabled = false;
+  }
+}
+
 async function copyCommands() {
   await navigator.clipboard.writeText($("commands").textContent ?? "");
   $("copy").textContent = "Copied";
@@ -402,4 +537,18 @@ $("key-continue").addEventListener("click", () => {
 });
 $("sign").addEventListener("click", () => void sign());
 $("copy").addEventListener("click", () => void copyCommands());
-go("connect");
+$("prove").addEventListener("click", () => void prove());
+$("prove-from-done").addEventListener("click", () => {
+  const badge = $("prove-from-done").dataset.badge ?? "";
+  if (badge) showProve(badge, $("band-intro").textContent ?? badge);
+});
+
+const startBadge = new URLSearchParams(window.location.search).get("prove");
+if (startBadge && /^[1-9A-HJ-NP-Za-km-z]{10,40}$/.test(startBadge)) {
+  $("band-title").textContent = "Prove you stand behind your agent";
+  $("band-intro").textContent = "Your agent is registered. This adds a Concordium ID proof to it.";
+  $("steps").hidden = true;
+  showProve(startBadge, startBadge);
+} else {
+  go("connect");
+}

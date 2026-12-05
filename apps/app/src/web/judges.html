@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Byline for judges</title>
+<meta name="description" content="Byline in five minutes: everything runs live on Concordium testnet, and every claim links to something you can check.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style nonce="__NONCE__">
+:root {
+  --ink: #1A1F3D;
+  --ink-2: #4A5070;
+  --ink-3: #5A6080;
+  --page: #F4F5FA;
+  --line: #E4E6F0;
+  --cobalt: #3D4BE0;
+  --cobalt-dark: #2832B0;
+  --night: #10142A;
+  --band-text: #D5D9F0;
+  --band-muted: #AEB4D6;
+  --band-line: #343B66;
+  --emerald: #0E6A4C;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+  --text: Figtree, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --gutter: clamp(16px, 4vw, 40px);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 var(--text); overflow-x: hidden; }
+a { color: var(--cobalt); }
+a:hover { color: var(--cobalt-dark); }
+:focus-visible { outline: 3px solid #8C96FF; outline-offset: 2px; }
+.wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
+.narrow { max-width: 880px; }
+.eyebrow { font-size: 13px; font-weight: 700; color: var(--cobalt); letter-spacing: .14em; text-transform: uppercase; }
+h2 { margin: 0; font: 800 clamp(30px, 4vw, 44px)/1.06 var(--display); letter-spacing: -.03em; text-wrap: balance; }
+.section-head { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 700; font-size: 15px; text-decoration: none; }
+.button.light { background: #fff; color: var(--ink); }
+.button.light:hover { background: #E7E9FC; color: var(--ink); }
+
+/* Hero */
+.hero { position: relative; overflow: hidden; background: var(--ink); color: #fff; }
+.hero-rings { position: absolute; left: 50%; top: -560px; width: 1100px; height: 1100px; margin-left: -550px; opacity: .35; pointer-events: none; }
+.hero-inner { position: relative; }
+.top { min-height: 80px; padding-top: 12px; padding-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; margin-right: auto; }
+.brand:hover { color: #fff; }
+.brand span { font: 800 22px/1 var(--display); letter-spacing: -.02em; }
+.nav-links { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 15px; font-weight: 500; }
+.nav-links a { color: var(--band-text); text-decoration: none; }
+.nav-links a:hover { color: #fff; text-decoration: underline; }
+.nav-links .here { color: #fff; border-bottom: 2px solid #8C96FF; padding-bottom: 2px; }
+.hero-body { padding-top: clamp(36px, 6vw, 56px); padding-bottom: clamp(44px, 7vw, 64px); display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; }
+.hero .eyebrow { color: #8C96FF; }
+.hero h1 { margin: 0; font: 800 clamp(42px, 6vw, 72px)/.98 var(--display); letter-spacing: -.045em; text-wrap: balance; }
+.hero-lede { margin: 0; max-width: 620px; font-size: clamp(17px, 1.5vw, 19px); line-height: 1.55; color: var(--band-text); }
+.stats { margin: 12px 0 0; padding: 18px 8px; border-radius: 20px; display: flex; flex-wrap: wrap; justify-content: center; background: var(--night); border: 1px solid #2E3563; }
+.stat { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; padding: 4px 28px; }
+.stat + .stat { border-left: 1px solid var(--band-line); }
+.stat dd { margin: 0; font: 800 34px/1.1 var(--display); letter-spacing: -.03em; }
+.stat dt { font-size: 13px; color: var(--band-muted); }
+.stats-note { font-size: 12px; color: #8F95B8; }
+
+/* Tour */
+.tour { padding-top: 72px; display: flex; flex-direction: column; gap: 24px; }
+.tour ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; counter-reset: step; }
+.tour-item { counter-increment: step; display: flex; gap: 22px; padding: 26px 28px; border-radius: 22px; background: #fff; border: 1px solid var(--line); }
+.tour-item[hidden] { display: none; }
+.tour-item::before { content: counter(step); flex: none; display: inline-flex; width: 48px; height: 48px; border-radius: 999px; border: 2px solid var(--cobalt); color: var(--cobalt); align-items: center; justify-content: center; font: 800 18px var(--display); }
+.tour-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.tour-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.tour-title h3 { margin: 0; font: 700 22px/1.2 var(--display); letter-spacing: -.01em; }
+.tour-time { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.tour-text { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.tour-actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
+.act { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid #C9CDE0; background: #fff; color: var(--ink); font-weight: 700; font-size: 14px; text-decoration: none; }
+.act:hover { border-color: var(--cobalt); color: var(--cobalt); }
+.act.primary { background: var(--cobalt); border-color: var(--cobalt); color: #fff; }
+.act.primary:hover { background: var(--cobalt-dark); color: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #EEF0FF; color: var(--cobalt-dark); font-size: 13px; font-weight: 600; text-decoration: none; }
+.chip:hover { background: #E1E4FF; }
+.chip-hash { font: 12px var(--mono); color: var(--ink-3); }
+.mono { font-family: var(--mono); font-size: 14px; }
+.code { margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--night); color: var(--band-text); font: 13.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* What only Byline does */
+.design { padding-top: 96px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.cards { width: 100%; display: flex; flex-wrap: wrap; gap: 16px; }
+.card { flex: 1 1 300px; display: flex; flex-direction: column; gap: 12px; padding: 28px; border-radius: 22px; background: #fff; border: 1px solid var(--line); }
+.card-mark { display: inline-flex; width: 44px; height: 44px; border-radius: 14px; background: #E8F6F0; color: var(--emerald); align-items: center; justify-content: center; }
+.card h3 { margin: 0; font: 700 21px/1.25 var(--display); letter-spacing: -.01em; }
+.card p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.card-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid #EEF0F6; font-size: 13px; color: var(--ink-3); }
+
+/* Components */
+.components { padding-top: 96px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.table-box { width: 100%; border-radius: 22px; background: #fff; border: 1px solid var(--line); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
+th { padding: 12px 18px; background: #F8F9FC; text-align: left; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+td { padding: 14px 18px; border-top: 1px solid #EEF0F6; vertical-align: top; }
+td:first-child { font-weight: 700; min-width: 180px; }
+td:nth-child(2) { color: var(--ink-2); min-width: 260px; }
+td:last-child { white-space: nowrap; font-weight: 600; }
+
+/* Limits */
+.limits { padding-top: 96px; display: flex; flex-direction: column; gap: 18px; }
+.limits h2 { text-align: center; font-size: clamp(28px, 3.4vw, 36px); }
+.limits ul { margin: 0; padding: 22px 26px 22px 46px; border-radius: 22px; border: 2px dashed #C9CDE0; display: flex; flex-direction: column; gap: 10px; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+
+footer { margin-top: 96px; border-top: 1px solid var(--line); }
+footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: 14px; }
+.foot-link { color: var(--ink-2); }
+
+@media (max-width: 600px) {
+  .top { gap: 12px 16px; }
+  .nav-links { order: 3; width: 100%; gap: 8px 20px; }
+  .stat { padding: 4px 16px; }
+  .stat dd { font-size: 28px; }
+  .tour-item { flex-direction: column; gap: 14px; padding: 22px 20px; }
+  .card { padding: 22px 20px; }
+  .table-box table, .table-box tbody, .table-box tr, .table-box td { display: block; }
+  .table-box thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table-box tr { padding: 14px 18px; }
+  .table-box tr + tr { border-top: 1px solid #EEF0F6; }
+  .table-box td { padding: 2px 0; border-top: none; min-width: 0; }
+  .table-box td:first-child { min-width: 0; }
+  .table-box td:nth-child(2) { min-width: 0; }
+  .table-box td:last-child { padding-top: 6px; white-space: normal; }
+}
+@media (max-width: 480px) {
+  .stat { flex: 1 1 45%; padding: 8px; }
+  .stat + .stat { border-left: none; }
+}
+</style>
+</head>
+<body>
+<section class="hero" aria-label="For judges">
+  <svg class="hero-rings" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="209" stroke="#3D4BE0" stroke-width="1"/><circle cx="210" cy="210" r="150" stroke="#3D4BE0" stroke-width="1" stroke-dasharray="4 8"/><circle cx="210" cy="210" r="91" stroke="#3D4BE0" stroke-width="1"/></svg>
+  <div class="wrap hero-inner">
+    <nav class="top" aria-label="Main">
+      <a class="brand" href="/">
+        <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#3D4BE0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Byline</span>
+      </a>
+      <div class="nav-links">
+        <a href="/#agents">Agents</a>
+        <a href="/#how">How it works</a>
+        <a class="here" href="/judges" aria-current="page">For judges</a>
+        <a href="https://github.com/bluebridgehq/Byline">GitHub</a>
+      </div>
+      <a class="button light" href="/verify">Verify your agent</a>
+    </nav>
+    <div class="hero-body">
+      <span class="eyebrow">For judges</span>
+      <h1>Byline in five minutes.</h1>
+      <p class="hero-lede">Everything here runs live on Concordium testnet, and every claim links to something you can check. No wallet needed, unless you want to verify an agent of your own.</p>
+      <dl class="stats" id="stats">
+        <div class="stat"><dt>verified agents</dt><dd id="stat-agents">…</dd></div>
+        <div class="stat"><dt>PRs judged</dt><dd id="stat-prs">…</dd></div>
+        <div class="stat"><dt>log anchors on chain</dt><dd id="stat-anchors">…</dd></div>
+        <div class="stat"><dt>owner ID proofs</dt><dd id="stat-proofs">…</dd></div>
+      </dl>
+      <span class="stats-note" id="stats-note">Read live from this Byline as the page loads.</span>
+    </div>
+  </div>
+</section>
+
+<main>
+  <section class="wrap narrow tour" aria-labelledby="tour-title">
+    <div class="section-head"><span class="eyebrow">The tour</span><h2 id="tour-title">Five steps, about seven minutes.</h2></div>
+    <ol>
+      <li class="tour-item" id="tour-video" data-video="__DEMO_VIDEO__" hidden>
+        <div class="tour-body">
+          <div class="tour-title"><h3>Watch the demo</h3><span class="tour-time">3 min</span></div>
+          <p class="tour-text">An unsigned PR is closed, a junk PR loses its deposit to the maintainer, and Claude Code, acting as a registered agent, opens a PR, pays its own deposit through Byline's MCP tools and gets it back on merge.</p>
+          <div class="tour-actions"><a class="act primary" id="video-link" href="/judges">Watch the video</a></div>
+        </div>
+      </li>
+      <li class="tour-item">
+        <div class="tour-body">
+          <div class="tour-title"><h3>Follow one real pull request</h3><span class="tour-time">1 min</span></div>
+          <p class="tour-text">PR 17 on our demo repo was written by Claude Code acting as byline-agent. It read Byline's check, paid its own deposit and asked for a recheck. Every step it took is a transaction on Concordium.</p>
+          <div class="chips">
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/8b44af0dd0db6c436a3150205761656e6d5f10917d2b31c3dabdd6ee7ab71b85"><span class="chip-hash">8b44af0d</span>deposit</a>
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/95e6340fa4469be6c8b197c60397b9f19f8f1427f01bb6907632268626302447"><span class="chip-hash">95e6340f</span>refund on merge</a>
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/ee54329961138d65c667fb61a14b58a3870b4095e444a44417a4615b77cf5462"><span class="chip-hash">ee543299</span>5 EUDemo bounty</a>
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8"><span class="chip-hash">3923a315</span>log anchor</a>
+          </div>
+          <div class="tour-actions">
+            <a class="act" href="https://github.com/bluebridgehq/byline-demo/pull/17">Open PR 17 on GitHub</a>
+            <a class="act" href="https://github.com/bluebridgehq/Byline/blob/main/docs/EVIDENCE.md">Every transaction</a>
+          </div>
+        </div>
+      </li>
+      <li class="tour-item">
+        <div class="tour-body">
+          <div class="tour-title"><h3>Open the agent's page</h3><span class="tour-time">1 min</span></div>
+          <p class="tour-text">Who stands behind byline-agent, what it did across repos, and its Agent Card checked against the hash pinned on chain. Press <strong>Verify against chain</strong>: your browser re-checks the badge, re-hashes the whole log and reads its anchors back from Concordium.</p>
+          <div class="tour-actions">
+            <a class="act primary" href="/a/JyP9VxpeoFM1HvSeQCfY9">byline-agent's page</a>
+            <a class="act" href="/a/JyP9VxpeoFM1HvSeQCfY9#card">Its Agent Card</a>
+          </div>
+        </div>
+      </li>
+      <li class="tour-item">
+        <div class="tour-body">
+          <div class="tour-title"><h3>Try it with your own account</h3><span class="tour-time">1 min</span></div>
+          <p class="tour-text">Open any pull request on <span class="mono">bluebridgehq/byline-demo</span> from your GitHub account. Within a minute Byline checks it, and since you are not a registered agent, it labels the PR and closes it with an explanation. To see the other side, verify an agent of your own in about two minutes with Concordium Wallet for Web on testnet, then add an owner ID proof.</p>
+          <div class="tour-actions">
+            <a class="act" href="https://github.com/bluebridgehq/byline-demo">Open a PR on byline-demo</a>
+            <a class="act" href="/verify">Verify an agent</a>
+          </div>
+        </div>
+      </li>
+      <li class="tour-item">
+        <div class="tour-body">
+          <div class="tour-title"><h3>Check it without trusting us</h3><span class="tour-time">1 min</span></div>
+          <p class="tour-text">The exported log and its anchors are public. This re-checks every anchor on Concordium with no app and no keys:</p>
+          <pre class="code">git clone https://github.com/bluebridgehq/Byline &amp;&amp; cd Byline &amp;&amp; pnpm install
+pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
+          <div class="tour-actions">
+            <a class="act" href="https://ccdexplorer.io/testnet/instance/13255/0">Deposit contract on CCDExplorer</a>
+            <a class="act" id="last-anchor" href="https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8">Latest log anchor</a>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="wrap design" aria-labelledby="design-title">
+    <div class="section-head"><span class="eyebrow">The design</span><h2 id="design-title">Three choices that make it hold up.</h2></div>
+    <div class="cards">
+      <div class="card">
+        <span class="card-mark"><svg width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <h3>Every commit, not one statement</h3>
+        <p>Byline verifies the git SSH signature on every commit in the PR and follows each key through the CIS-8 registry to its owner. A commit pushed later by anyone else breaks the chain, and the check says so.</p>
+        <span class="card-foot">Standard git commit signing, nothing new for the agent</span>
+      </div>
+      <div class="card">
+        <span class="card-mark"><svg width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <h3>A deposit nobody can take</h3>
+        <p>Deposits sit in Byline's contract, keyed by PR and depositor. It pays out only against a verdict Byline signs and the contract checks, has no admin withdrawal, and gives the depositor its money back after 30 days if nobody settles.</p>
+        <span class="card-foot">Contract &lt;13255,0&gt;, source in the repo</span>
+      </div>
+      <div class="card">
+        <span class="card-mark"><svg width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <h3>A record that follows the agent</h3>
+        <p>Every verdict goes into a hash chained log whose Merkle roots are anchored on Concordium. The agent's page shows its record across every repo, and anyone can check it was not rewritten.</p>
+        <span class="card-foot">RegisterData anchors starting BYLINE1</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap components" aria-labelledby="components-title">
+    <div class="section-head"><span class="eyebrow">Concordium</span><h2 id="components-title">Each component, and where to see it.</h2></div>
+    <div class="table-box">
+      <table>
+        <thead><tr><th scope="col">Component</th><th scope="col">What Byline does with it</th><th scope="col">Where to see it</th></tr></thead>
+        <tbody>
+          <tr><td>CIS-8 key registry</td><td>Binds the agent's git signing key to its owner's account</td><td><a href="https://github.com/bluebridgehq/byline-demo/pull/17/checks">Check on PR 17</a></td></tr>
+          <tr><td>CIS-8004 Agent Registry and badge</td><td>Finds the agent behind a key; check-badge must pass on every PR; the card is re-hashed against the chain</td><td><a href="/a/JyP9VxpeoFM1HvSeQCfY9#card">Agent Card tab</a></td></tr>
+          <tr><td>Concordium ID</td><td>The owner proves in zero knowledge that they are 18 or older with a valid ID; repos can require it</td><td><a href="/a/JyP9VxpeoFM1HvSeQCfY9">Agent page, last step</a></td></tr>
+          <tr><td>Smart contract</td><td>Refundable deposits, paid out only against a signed verdict</td><td><a href="https://ccdexplorer.io/testnet/instance/13255/0">Contract &lt;13255,0&gt;</a></td></tr>
+          <tr><td>Protocol level token</td><td>Maintainers pay bounties in EUDemo with the PR as memo</td><td><a href="https://ccdexplorer.io/testnet/transaction/ee54329961138d65c667fb61a14b58a3870b4095e444a44417a4615b77cf5462">Bounty on PR 17</a></td></tr>
+          <tr><td>Sponsored transactions</td><td>Byline pays the fee for bounties</td><td><a href="https://ccdexplorer.io/testnet/transaction/ee54329961138d65c667fb61a14b58a3870b4095e444a44417a4615b77cf5462">Same bounty</a></td></tr>
+          <tr><td>RegisterData</td><td>Merkle roots of the verdict log, and the ID proof requests and audit records</td><td><a href="https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8">A log anchor</a></td></tr>
+          <tr><td>Agent Registry MCP, and Byline's own MCP</td><td>Builds every onboarding transaction; agents use Byline as MCP tools</td><td><a href="/verify">The verify page</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="wrap narrow limits" aria-labelledby="limits-title">
+    <h2 id="limits-title">What we know is not finished.</h2>
+    <ul>
+      <li>Testnet only. Mainnet is a configuration change; the plan is in <a href="https://github.com/bluebridgehq/Byline/blob/main/docs/PATH_TO_PRODUCTION.md">PATH_TO_PRODUCTION</a>.</li>
+      <li>One person can verify several accounts. Concordium proves an accountable person, not a unique one, so the deposit and the anchored record carry the weight.</li>
+      <li>Byline signs the verdicts. The contract limits what that key can do (no withdrawal, a 30 day reclaim), but a production setup moves it into a key management service.</li>
+      <li>Deposits are in CCD. They move to a stablecoin, and to protocol level locks once those ship.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Byline runs on Concordium testnet.</span>
+    <a class="foot-link" href="https://github.com/bluebridgehq/Byline">Source on GitHub</a>
+  </div>
+</footer>
+
+<script nonce="__NONCE__">
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const video = $("tour-video");
+  const url = video.dataset.video;
+  if (url?.startsWith("https://")) {
+    $("video-link").href = url;
+    video.hidden = false;
+  } else {
+    $("tour-title").textContent = "Four steps, about four minutes.";
+  }
+  const set = (id, n) => { $(id).textContent = String(n); };
+  Promise.all([
+    fetch("/api/agents").then((r) => r.json()),
+    fetch("/api/stats").then((r) => r.json()),
+  ])
+    .then(([list, stats]) => {
+      set("stat-agents", list.agents.filter((a) => a.badgeValid !== false).length);
+      set("stat-prs", stats.prsJudged);
+      set("stat-anchors", stats.anchors);
+      set("stat-proofs", stats.ownerProofs);
+      if (stats.lastAnchorTx) $("last-anchor").href = `https://ccdexplorer.io/testnet/transaction/${stats.lastAnchorTx}`;
+    })
+    .catch(() => {
+      for (const id of ["stat-agents", "stat-prs", "stat-anchors", "stat-proofs"]) set(id, "?");
+      $("stats-note").textContent = "Byline did not answer just now. Reload in a moment.";
+    });
+})();
+</script>
+</body>
+</html>

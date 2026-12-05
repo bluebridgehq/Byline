@@ -18,6 +18,7 @@ describe("parsePolicy", () => {
         maintainer_account: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
         vouch: { enabled: true, file: "trust/VOUCHED.td" },
         bounty: { enabled: true, max_amount: 25 },
+        require_owner_proof: true,
       }),
     ).toEqual({
       onUnverified: "close",
@@ -28,6 +29,7 @@ describe("parsePolicy", () => {
       maintainerAccount: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
       vouch: { enabled: true, file: "trust/VOUCHED.td" },
       bounty: { enabled: true, maxAmount: 25 },
+      requireOwnerProof: true,
     });
   });
 
@@ -41,6 +43,7 @@ describe("parsePolicy", () => {
         maintainer_account: "not-an-account",
         vouch: { enabled: "yes", file: "../../etc/passwd.td" },
         bounty: { enabled: 1, max_amount: -5 },
+        require_owner_proof: "yes",
       }),
     ).toEqual(DEFAULT_POLICY);
     expect(parsePolicy("on_unverified: close")).toEqual(DEFAULT_POLICY);
