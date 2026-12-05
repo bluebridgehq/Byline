@@ -234,7 +234,7 @@ export function createApp(deps: AppDeps = {}) {
       const fresh = () => new RegistryClient(registryConfigFromEnv());
       options?.addHandler(siteHandler(getStore, fresh, publicUrl));
       if (options?.addHandler) {
-        const [index = 13255, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13255,0")
+        const [index = 13264, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13264,0")
           .split(",")
           .map(Number);
         const chain = new ConcordiumReader({ index, subindex });

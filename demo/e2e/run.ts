@@ -34,7 +34,7 @@ const appEnv = (name: string) =>
   existsSync(APP_ENV)
     ? new RegExp(`^${name}=(.*)$`, "m").exec(readFileSync(APP_ENV, "utf8"))?.[1]?.trim()
     : undefined;
-const CONTRACT = env.E2E_CONTRACT ?? appEnv("DEPOSIT_CONTRACT") ?? "13255,0";
+const CONTRACT = env.E2E_CONTRACT ?? appEnv("DEPOSIT_CONTRACT") ?? "13264,0";
 const APP_URL = env.E2E_APP_URL ?? "http://localhost:3000";
 const LOCAL_APP = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(`${APP_URL}/`);
 const CHECK = "Verified by Concordium";

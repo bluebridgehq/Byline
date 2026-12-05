@@ -410,7 +410,7 @@ async function cmdSetup(argv: string[]): Promise<number> {
   return result.badgeValid ? 0 : 1;
 }
 
-const DEFAULT_DEPOSIT_CONTRACT = "13255,0";
+const DEFAULT_DEPOSIT_CONTRACT = "13264,0";
 
 async function cmdMcp(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);

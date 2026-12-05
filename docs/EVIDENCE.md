@@ -6,7 +6,7 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 
 | What                   | Where                                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Deposit contract       | [`<13255,0>`](https://ccdexplorer.io/testnet/instance/13255/0)                                                                                   |
+| Deposit contract       | [`<13264,0>`](https://ccdexplorer.io/testnet/instance/13264/0)                                                                                   |
 | Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                              |
 | Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                                                    |
 | Live run               | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                   |
@@ -53,13 +53,17 @@ Each owner proved with Concordium ID that they are 18 or older and their ID docu
 
 ## The deposit contract
 
-An audit on 4 Dec found two problems in the first contract: anyone could block an owner's deposit by depositing dust under the same PR first, and a lost verdict key would lock deposits for good. The current contract keys deposits by PR and depositor, and lets a depositor reclaim a deposit nobody settled after 30 days.
+An audit on 4 Dec found two problems in the first contract: anyone could block an owner's deposit by depositing dust under the same PR first, and a lost verdict key would lock deposits for good. The second contract keyed deposits by PR and depositor, and let a depositor reclaim a deposit nobody settled after 30 days.
+
+The current contract (v3, 6 Dec) keeps both fixes and closes two more gaps. On every deposit it asks the CIS-8004 Agent Registry `<12802,0>`, contract to contract, that the agent token exists, is Active, and belongs to the account paying. It fixes the account a forfeit pays when the deposit is made, so a verdict carries no recipient and even a stolen verdict key cannot send a deposit anywhere else. That account can also hand a deposit back on its own (`waive`).
 
 | What     | Proof                                                                                                                   |
 | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Instance | [`<13255,0>`](https://ccdexplorer.io/testnet/instance/13255/0), module `b92d4a81`                                       |
-| Deploy   | [e8677ef6](https://ccdexplorer.io/testnet/transaction/e8677ef6f7064d683441a72918b205294c8685477a071ad20d2c5f6f592c69bc) |
-| Init     | [3eae235f](https://ccdexplorer.io/testnet/transaction/3eae235fe4eb687bcf1508afab1a35a6e77393745d06bb584d026987b93dfe81) |
+| Instance | [`<13264,0>`](https://ccdexplorer.io/testnet/instance/13264/0), module `e499b5dd`                                       |
+| Deploy   | [484832c0](https://ccdexplorer.io/testnet/transaction/484832c0aa5b274eebc4408e01ce18467c99e0e180c5469b346ad02ea674f599) |
+| Init     | [24ca4e94](https://ccdexplorer.io/testnet/transaction/24ca4e94da0f675afb48ba15499326184b4c507b53ef689e0174aff1a9e8559d) |
+
+The second contract, `<13255,0>` (module `b92d4a81`, deploy [e8677ef6](https://ccdexplorer.io/testnet/transaction/e8677ef6f7064d683441a72918b205294c8685477a071ad20d2c5f6f592c69bc), init [3eae235f](https://ccdexplorer.io/testnet/transaction/3eae235fe4eb687bcf1508afab1a35a6e77393745d06bb584d026987b93dfe81)), held every deposit up to 6 Dec and holds none now. The proof page still checks the deposits made there.
 
 ## Earlier runs
 
