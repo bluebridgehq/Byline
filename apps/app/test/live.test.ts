@@ -208,6 +208,7 @@ describe("LiveRunner", () => {
     runner.act(run.id, "merge", key);
     await until(run, ["done"]);
     await expect(runner.start("signed")).rejects.toThrow(/hourly limit/);
+    expect(await runner.status()).toMatchObject({ runsPerHour: 1, runsLeftThisHour: 0 });
 
     const poor = fake({ balance: 1n });
     const paused = new LiveRunner(poor.ports, () => poor.store, quick);

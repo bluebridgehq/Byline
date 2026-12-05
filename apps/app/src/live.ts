@@ -87,6 +87,7 @@ export type LiveStatus = {
   enabled: boolean;
   /** Why a new run cannot start right now. */
   blocked?: string;
+  runsPerHour: number;
   runsLeftThisHour: number;
   current?: LiveRun;
   repo: string;
@@ -161,6 +162,7 @@ export class LiveRunner {
     const runsLeftThisHour = this.runsLeft();
     const base = {
       enabled: true,
+      runsPerHour: this.o.runsPerHour,
       runsLeftThisHour,
       current: this.current,
       repo: this.ports.repo,
