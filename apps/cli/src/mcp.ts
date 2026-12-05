@@ -43,16 +43,68 @@ export type McpDeps = {
   ) => Promise<{ author: string; headSha: string; state: string; merged: boolean; url: string }>;
   checkRuns: (repo: string, sha: string) => Promise<CheckRun[]>;
   comment: (repo: string, pr: number, body: string) => Promise<string>;
-  deposit: (prKey: string, amountCcd: number, contract: string) => Promise<{ txHash: string }>;
+  /** The text of the repo's .github/byline.yml on its default branch, or null if it has none. */
+  policyFile: (repo: string) => Promise<string | null>;
+  deposit: (
+    prKey: string,
+    amountCcd: number,
+    contract: string,
+    terms: { agentToken: string; forfeitTo: string | null },
+  ) => Promise<{ txHash: string }>;
 };
 
-export type DepositAsk = { prKey: string; amountCcd: number; contract?: string };
+export type DepositAsk = {
+  prKey: string;
+  amountCcd: number;
+  agentToken: string;
+  forfeitTo: string | null;
+  contract?: string;
+};
+
+const ACCOUNT = "[1-9A-HJ-NP-Za-km-z]{50}";
 
 /** Reads the deposit Byline asks for from its check run, as printed by the app's report. */
 export function depositAsk(summary: string): DepositAsk | null {
-  const m = /byline deposit --pr (\S+) --amount ([0-9.]+)(?: --contract (\d+,\d+))?/.exec(summary);
-  if (!m?.[1] || !m[2]) return null;
-  return { prKey: m[1], amountCcd: Number(m[2]), ...(m[3] ? { contract: m[3] } : {}) };
+  const m = new RegExp(
+    `byline deposit --pr (\\S+) --amount ([0-9.]+) --agent (\\d+)(?: --forfeit-to (${ACCOUNT}))?(?: --contract (\\d+,\\d+))?`,
+  ).exec(summary);
+  if (!m?.[1] || !m[2] || !m[3]) return null;
+  return {
+    prKey: m[1],
+    amountCcd: Number(m[2]),
+    agentToken: m[3],
+    forfeitTo: m[4] ?? null,
+    ...(m[5] ? { contract: m[5] } : {}),
+  };
+}
+
+/**
+ * The top level maintainer_account in a byline.yml, read the way the app reads it: a value that
+ * is not a Concordium account counts as none.
+ */
+export function maintainerAccountIn(yaml: string | null): string | null {
+  const m = new RegExp(`^maintainer_account:\\s*(["']?)(${ACCOUNT})\\1\\s*(?:#.*)?$`, "m").exec(
+    yaml ?? "",
+  );
+  return m?.[2] ?? null;
+}
+
+/**
+ * Refuses a deposit whose forfeit recipient is not the maintainer account the repo itself names.
+ * The contract pays a forfeit to whatever account the deposit names, so this is what stops a
+ * forged or stale check from routing the money elsewhere.
+ */
+export async function checkForfeitTo(
+  repo: string,
+  forfeitTo: string | null,
+  policyFile: (repo: string) => Promise<string | null>,
+): Promise<void> {
+  const named = maintainerAccountIn(await policyFile(repo));
+  if (named !== forfeitTo) {
+    throw new ToolError(
+      `The deposit would forfeit to ${forfeitTo ?? "nobody"}, but ${repo}'s .github/byline.yml names ${named ?? "no maintainer_account"}. Not paying.`,
+    );
+  }
 }
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -182,6 +234,13 @@ export function bylineTools(cfg: McpConfig, deps: McpDeps) {
       if (!isPrKey(ask.prKey) || ask.prKey !== `${repo}#${pr}`) {
         throw new ToolError(`The check asks for a deposit on ${ask.prKey}, not on ${repo}#${pr}`);
       }
+      const { tokenId } = await me();
+      if (ask.agentToken !== tokenId) {
+        throw new ToolError(
+          `The check asks for a deposit as agent token ${ask.agentToken}, but this agent is token ${tokenId}`,
+        );
+      }
+      await checkForfeitTo(repo, ask.forfeitTo, deps.policyFile);
       const contract = ask.contract ?? cfg.contracts[0];
       if (!contract || !cfg.contracts.includes(contract)) {
         throw new ToolError(`Contract ${contract ?? "(none)"} is not one this agent may pay into`);
@@ -191,11 +250,16 @@ export function bylineTools(cfg: McpConfig, deps: McpDeps) {
           `Byline asks for ${ask.amountCcd} CCD, over this agent's limit of ${cfg.maxDepositCcd} CCD. Ask the owner.`,
         );
       }
-      const { txHash } = await deps.deposit(ask.prKey, ask.amountCcd, contract);
+      const { txHash } = await deps.deposit(ask.prKey, ask.amountCcd, contract, {
+        agentToken: ask.agentToken,
+        forfeitTo: ask.forfeitTo,
+      });
       return {
         paid: `${ask.amountCcd} CCD`,
         pr: ask.prKey,
         contract,
+        agentToken: ask.agentToken,
+        forfeitTo: ask.forfeitTo,
         txHash,
         explorer: explorer(txHash),
         next: "The deposit is final on chain. Call byline_recheck so Byline looks again.",

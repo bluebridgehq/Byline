@@ -7,6 +7,7 @@ import {
   depositAsk,
   type McpConfig,
   type McpDeps,
+  maintainerAccountIn,
 } from "../src/mcp.ts";
 import { createMcpServer } from "../src/mcp-server.ts";
 
@@ -14,13 +15,20 @@ const KEY = "8e".repeat(32);
 const BADGE = "JyP9YSCjpdgazGZyjhnnX";
 const REPO = "bluebridgehq/byline-demo";
 const OWNER = "4TptvmHb7wxdFDiyidcpPw8vPPaTqWyFqsyGxq2f3DBVFgamK8";
+const MAINTAINER = "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t";
+const POLICY = `deposit:\n  required_for: all\nmaintainer_account: ${MAINTAINER} # forfeits go here\n`;
 
-const askSummary = (pr = `${REPO}#7`, amount = "10", contract = " --contract 13255,0") =>
+const askSummary = (
+  pr = `${REPO}#7`,
+  amount = "10",
+  contract = " --contract 13300,0",
+  terms = ` --agent 1777 --forfeit-to ${MAINTAINER}`,
+) =>
   [
     "Signed by a verified agent.",
     "",
     "```bash",
-    `byline deposit --pr ${pr} --amount ${amount}${contract}`,
+    `byline deposit --pr ${pr} --amount ${amount}${terms}${contract}`,
     "```",
   ].join("\n");
 
@@ -40,6 +48,7 @@ function setup(
     state?: string;
     runs?: CheckRun[];
     registered?: boolean;
+    policy?: string | null;
   } = {},
 ) {
   const calls = { deposits: [] as unknown[], comments: [] as unknown[] };
@@ -47,7 +56,7 @@ function setup(
     pubKeyHex: KEY,
     bylineUrl: "https://byline.example",
     maxDepositCcd: 10,
-    contracts: ["13255,0"],
+    contracts: ["13300,0"],
     appSlug: "byline-by-bluebridgehq",
     canPay: true,
     ...opts.cfg,
@@ -78,8 +87,9 @@ function setup(
       calls.comments.push({ repo, pr, body });
       return `https://github.com/${repo}/pull/${pr}#issuecomment-1`;
     },
-    deposit: async (prKey, amountCcd, contract) => {
-      calls.deposits.push({ prKey, amountCcd, contract });
+    policyFile: async () => (opts.policy === undefined ? POLICY : opts.policy),
+    deposit: async (prKey, amountCcd, contract, terms) => {
+      calls.deposits.push({ prKey, amountCcd, contract, ...terms });
       return { txHash: "f".repeat(64) };
     },
   };
@@ -91,13 +101,29 @@ describe("depositAsk", () => {
     expect(depositAsk(askSummary())).toEqual({
       prKey: `${REPO}#7`,
       amountCcd: 10,
-      contract: "13255,0",
+      agentToken: "1777",
+      forfeitTo: MAINTAINER,
+      contract: "13300,0",
     });
-    expect(depositAsk(askSummary(`${REPO}#7`, "2.5", ""))).toEqual({
+    expect(depositAsk(askSummary(`${REPO}#7`, "2.5", "", " --agent 5"))).toEqual({
       prKey: `${REPO}#7`,
       amountCcd: 2.5,
+      agentToken: "5",
+      forfeitTo: null,
     });
     expect(depositAsk("A refundable deposit of 10 CCD is held.")).toBeNull();
+    // An ask from before v3 names no agent, and paying it would fail on chain.
+    expect(depositAsk(askSummary(`${REPO}#7`, "10", " --contract 13255,0", ""))).toBeNull();
+  });
+});
+
+describe("maintainerAccountIn", () => {
+  it("reads the top level account the way the app does", () => {
+    expect(maintainerAccountIn(POLICY)).toBe(MAINTAINER);
+    expect(maintainerAccountIn(`maintainer_account: "${MAINTAINER}"`)).toBe(MAINTAINER);
+    expect(maintainerAccountIn(`  maintainer_account: ${MAINTAINER}`)).toBeNull();
+    expect(maintainerAccountIn("maintainer_account: not-an-account")).toBeNull();
+    expect(maintainerAccountIn(null)).toBeNull();
   });
 });
 
@@ -124,7 +150,11 @@ describe("byline_status", () => {
 describe("byline_pr_check", () => {
   it("returns the deposit Byline asks for", async () => {
     const r = await setup().tools.prCheck(REPO, 7);
-    expect(r.depositNeeded).toEqual({ prKey: `${REPO}#7`, amountCcd: 10, contract: "13255,0" });
+    expect(r.depositNeeded).toMatchObject({
+      prKey: `${REPO}#7`,
+      amountCcd: 10,
+      contract: "13300,0",
+    });
   });
 
   it("believes only checks posted by Byline's own app", async () => {
@@ -146,8 +176,44 @@ describe("byline_pay_deposit", () => {
   it("pays exactly what the check asks, into the allowed contract", async () => {
     const { tools, calls } = setup();
     const r = await tools.payDeposit(REPO, 7);
-    expect(calls.deposits).toEqual([{ prKey: `${REPO}#7`, amountCcd: 10, contract: "13255,0" }]);
+    expect(calls.deposits).toEqual([
+      {
+        prKey: `${REPO}#7`,
+        amountCcd: 10,
+        contract: "13300,0",
+        agentToken: "1777",
+        forfeitTo: MAINTAINER,
+      },
+    ]);
     expect(r.explorer).toContain("ccdexplorer.io/testnet/transaction/");
+  });
+
+  it("refuses a deposit as another agent's token", async () => {
+    const run = bylineRun({ summary: askSummary(`${REPO}#7`, "10", "", " --agent 1646") });
+    const { tools, calls } = setup({ runs: [run] });
+    await expect(tools.payDeposit(REPO, 7)).rejects.toThrow(
+      /token 1646, but this agent is token 1777/,
+    );
+    expect(calls.deposits).toHaveLength(0);
+  });
+
+  it("refuses a forfeit recipient the repo's byline.yml does not name", async () => {
+    const OTHER = "3".repeat(50);
+    const run = bylineRun({
+      summary: askSummary(`${REPO}#7`, "10", "", ` --agent 1777 --forfeit-to ${OTHER}`),
+    });
+    const { tools, calls } = setup({ runs: [run] });
+    await expect(tools.payDeposit(REPO, 7)).rejects.toThrow(/names 4WAj.*Not paying/);
+    expect(calls.deposits).toHaveLength(0);
+
+    // A repo with no maintainer account gets a deposit that can never be forfeited.
+    const none = bylineRun({ summary: askSummary(`${REPO}#7`, "10", "", " --agent 1777") });
+    await expect(
+      setup({ runs: [none], policy: null }).tools.payDeposit(REPO, 7),
+    ).resolves.toMatchObject({ forfeitTo: null });
+    await expect(setup({ runs: [none] }).tools.payDeposit(REPO, 7)).rejects.toThrow(
+      /forfeit to nobody/,
+    );
   });
 
   it("refuses more than the owner's cap", async () => {

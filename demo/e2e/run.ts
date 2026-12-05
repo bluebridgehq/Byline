@@ -21,6 +21,8 @@ const env = process.env;
 const REPO = env.E2E_REPO ?? "bluebridgehq/byline-demo";
 const AGENT = env.E2E_AGENT ?? "byline-agent";
 const BADGE = env.E2E_BADGE ?? "JyP9VxpeoFM1HvSeQCfY9";
+/** The agent's Agent Registry token id; the deposit contract checks it on chain. */
+const AGENT_ID = env.E2E_AGENT_ID ?? "1646";
 const AGENT_DIR = env.E2E_AGENT_DIR ?? join(HOME, "Hackatons/byline-demo-agent");
 const AGENT_TOKEN = env.E2E_AGENT_TOKEN ?? join(HOME, "byline-wallets/byline-agent.token");
 const OWNER_WALLET = env.E2E_OWNER_WALLET ?? join(HOME, "byline-wallets/agent-owner.export");
@@ -214,6 +216,10 @@ function deposit(n: number): string {
     `${REPO}#${n}`,
     "--amount",
     String(DEPOSIT_CCD),
+    "--agent",
+    AGENT_ID,
+    "--forfeit-to",
+    MAINTAINER_ACCOUNT,
     "--contract",
     CONTRACT,
   ]);

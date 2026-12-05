@@ -90,4 +90,21 @@ describe("byline deposit", () => {
     expect(code).toBe(1);
     expect(errors.join("\n")).toMatch(/owner\/repo#number/);
   });
+  it("needs the agent token the contract checks against the registry", async () => {
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((m: string) => {
+      errors.push(m);
+    });
+    const code = await main([
+      "deposit",
+      "--wallet",
+      "/nonexistent/agent.export",
+      "--pr",
+      "bluebridgehq/byline-demo#7",
+      "--contract",
+      "13180,0",
+    ]);
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toMatch(/--agent/);
+  });
 });

@@ -8,6 +8,7 @@ export const COMMANDS = {
   "git-setup": "Configure git to sign commits with the agent key",
   deposit: "Pay the refundable deposit for a pull request",
   reclaim: "Take back a deposit nobody settled, once the contract's refund period has passed",
+  waive: "As the repo's maintainer account, hand a held deposit back to the agent",
   status: "Show the agent's key binding, registry entry and badge check",
   mcp: "Serve the agent's side of Byline as MCP tools for Claude Code, Cursor or any MCP client",
 } as const;

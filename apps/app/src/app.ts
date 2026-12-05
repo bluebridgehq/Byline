@@ -338,9 +338,7 @@ export function createApp(deps: AppDeps = {}) {
       const gh = { octokit: context.octokit, ...context.repo(), number: issue.number };
       const commenter = comment.user?.login ?? "";
       if (sub?.toLowerCase() === "spam") {
-        schedule(context, gh, async () =>
-          markSpam(gh, commenter, () => loadPolicy(context), getStore(), getDeposits()),
-        );
+        schedule(context, gh, async () => markSpam(gh, commenter, getStore(), getDeposits()));
       } else if (sub?.toLowerCase() === "bounty") {
         schedule(context, gh, async () =>
           payBounty(gh, commenter, arg ?? "", () => loadPolicy(context), {
@@ -439,12 +437,16 @@ async function depositState(
     const req = {
       ownerAccount: verdict.agent.ownerAccount,
       minMicroCcd: policy.deposit.minMicroCcd,
+      agentToken: verdict.agent.tokenId,
+      forfeitTo: policy.maintainerAccount ?? null,
     };
     if (depositSatisfies(info, req)) return { state: "held", amountMicroCcd: info.amountMicroCcd };
     return {
       state: "missing",
       prKey: key,
       minMicroCcd: policy.deposit.minMicroCcd,
+      agentToken: verdict.agent.tokenId,
+      forfeitTo: req.forfeitTo,
       contract: process.env.DEPOSIT_CONTRACT,
     };
   } catch {
@@ -544,6 +546,8 @@ async function judge(
       author: pr.author,
       closed: close,
       deposit: deposit.state,
+      // The proof page checks each deposit in the contract it was made on.
+      ...(deposit.state === "held" ? { depositContract: process.env.DEPOSIT_CONTRACT } : {}),
       conclusion,
       delivery,
       commits: signatures,
@@ -747,11 +751,11 @@ function liveRunnerFromEnv(
   const ports = livePorts(config, {
     octokit,
     depositMicroCcd: async (o) => (await policy(o)).deposit.minMicroCcd,
+    maintainerAccount: async (o) => (await policy(o)).maintainerAccount ?? null,
     markSpam: (o, number) =>
       markSpam(
         { octokit: o, owner, repo, number },
         "a judge, from the live run",
-        () => policy(o),
         getStore(),
         getDeposits(),
         true,
@@ -766,7 +770,6 @@ function liveRunnerFromEnv(
 async function markSpam(
   gh: Gh,
   commenter: string,
-  loadPolicyFile: () => Promise<Policy>,
   store: Store,
   deposits: DepositClient | null,
   /** Byline's own live run, where the judge plays the maintainer on a PR the run opened. */
@@ -775,7 +778,6 @@ async function markSpam(
   const { octokit, owner, repo, number } = gh;
   // Only people who can push may flag spam; anyone else's command is ignored.
   if (!trusted && !(await canWrite(gh, commenter))) return;
-  const policy = await loadPolicyFile();
 
   const repoFull = `${owner}/${repo}`;
   const { badge, headSha } = verifiedBadge(store, repoFull, number);
@@ -791,15 +793,15 @@ async function markSpam(
     const info = depositor ? await deposits.info(key, depositor) : undefined;
     if (!depositor || info?.status !== "held") {
       lines.push("There was no held deposit for this PR.");
-    } else if (!policy.maintainerAccount) {
+    } else if (!info.forfeitTo) {
       lines.push(
-        "A deposit is held, but `maintainer_account` is not set in `.github/byline.yml`, so it stays held.",
+        "A deposit is held, but it names no maintainer account to pay, so it stays held until it is refunded.",
       );
     } else {
-      txHash = (await deposits.forfeit(key, depositor, policy.maintainerAccount)).txHash;
+      txHash = (await deposits.forfeit(key, depositor)).txHash;
       amountMicroCcd = String(info.amountMicroCcd);
       lines.push(
-        `The ${ccd(info.amountMicroCcd)} deposit was paid to the maintainer account. [Transaction](${explorerTx(txHash)})`,
+        `The ${ccd(info.amountMicroCcd)} deposit was paid to \`${info.forfeitTo}\`, the maintainer account named when it was deposited. [Transaction](${explorerTx(txHash)})`,
       );
     }
   }

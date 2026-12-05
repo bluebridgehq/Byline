@@ -9,7 +9,15 @@ export type Conclusion = "success" | "neutral" | "failure" | "action_required";
 export type DepositState =
   | { state: "not_required" }
   | { state: "held"; amountMicroCcd: bigint }
-  | { state: "missing"; prKey: string; minMicroCcd: bigint; contract?: string }
+  | {
+      state: "missing";
+      prKey: string;
+      minMicroCcd: bigint;
+      agentToken: string;
+      /** The repo's maintainer account, which a forfeit would pay. */
+      forfeitTo: string | null;
+      contract?: string;
+    }
   | { state: "unconfigured" }
   | { state: "unreachable" };
 
@@ -81,14 +89,17 @@ function depositText(d: DepositState): string[] {
       return [];
     case "held":
       return [
-        `A refundable deposit of ${ccd(d.amountMicroCcd)} is held. It is refunded when this PR is closed, or paid to the maintainer after \`/byline spam\`.`,
+        `A refundable deposit of ${ccd(d.amountMicroCcd)} is held. It is refunded when this PR is closed, or paid to the maintainer account fixed in the deposit after \`/byline spam\`. That maintainer can also hand it back without Byline.`,
       ];
     case "missing":
       return [
         `This repo asks agents without a merged PR yet to lock a refundable deposit of at least ${ccd(d.minMicroCcd)}, paid from the agent owner's Concordium account.`,
+        d.forfeitTo
+          ? `After \`/byline spam\` it goes to \`${d.forfeitTo}\`, the \`maintainer_account\` in this repo's \`.github/byline.yml\`. The contract fixes that account when you deposit, so nobody can send the money elsewhere later.`
+          : "This repo names no `maintainer_account`, so the deposit can only ever be refunded.",
         "",
         "```bash",
-        `byline deposit --pr ${d.prKey} --amount ${Number(d.minMicroCcd) / 1_000_000}${d.contract ? ` --contract ${d.contract}` : ""}`,
+        `byline deposit --pr ${d.prKey} --amount ${Number(d.minMicroCcd) / 1_000_000} --agent ${d.agentToken}${d.forfeitTo ? ` --forfeit-to ${d.forfeitTo}` : ""}${d.contract ? ` --contract ${d.contract}` : ""}`,
         "```",
         "",
         "Then press **Re-check deposit** above, or comment `/byline recheck` on this PR.",
