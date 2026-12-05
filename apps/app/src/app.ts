@@ -39,7 +39,7 @@ import {
   RECHECK_ACTION,
 } from "./report.ts";
 import { standingHandler } from "./standing.ts";
-import { Store } from "./store.ts";
+import { openStore, type Store } from "./store.ts";
 import { addVouch, findEntry, isGithubLogin, VOUCH_FILES } from "./vouch.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
@@ -128,7 +128,10 @@ export function createApp(deps: AppDeps = {}) {
     const queue =
       deps.queue ?? new KeyedQueue((key, err) => app.log.error({ err, key }, "task failed"));
     const getStore = () => {
-      store ??= new Store(process.env.DATABASE_PATH ?? "./data/byline.sqlite");
+      store ??= openStore(
+        process.env.DATABASE_PATH ?? "./data/byline.sqlite",
+        process.env.SEED_LOG,
+      );
       return store;
     };
     const getRegistry = () => {

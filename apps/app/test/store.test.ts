@@ -1,9 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { Store } from "../src/store.ts";
+import { openStore, Store } from "../src/store.ts";
 
 const event = (pr: number) => ({
   kind: "verdict",
@@ -40,6 +40,24 @@ describe("Store", () => {
     const forged = new Store();
     forged.importLog(edited);
     expect(forged.verifyChain()).toBe(1);
+  });
+
+  it("starts an empty store from a seed log, and leaves a used one alone", () => {
+    const s = new Store();
+    s.appendEvent(event(1));
+    const dir = mkdtempSync(join(tmpdir(), "byline-seed-"));
+    const seed = join(dir, "log.json");
+    writeFileSync(seed, JSON.stringify(s.exportLog()));
+
+    const db = join(dir, "byline.sqlite");
+    const first = openStore(db, seed);
+    expect(first.exportLog()).toEqual(s.exportLog());
+    first.appendEvent(event(2));
+    first.close();
+
+    const again = openStore(db, seed);
+    expect(again.head()?.seq).toBe(2);
+    again.close();
   });
 
   it("chains each event to the one before it", () => {

@@ -13,6 +13,8 @@ How to run the live demo for the video, by hand, on `bluebridgehq/byline-demo`. 
 
 ## Before recording
 
+Byline normally runs on Railway (`docs/DEPLOY.md`). Record on a laptop instead, because the reset below needs a local app: in the GitHub App settings, set the **Webhook URL** to the smee channel from `apps/app/.env`. When recording is done, set it back to the Railway address (`<domain>/api/github/webhooks`) and stop the local app.
+
 1. Start the app and leave its terminal visible: `pnpm dev:app`. Wait for `Connected to https://smee.io/...`.
 2. Keep `ANCHOR_INTERVAL_SEC=60` in `apps/app/.env` so anchors land within a minute on camera.
 3. Rehearse once: `pnpm demo:e2e --reset --ai`. Every line must say PASS.
