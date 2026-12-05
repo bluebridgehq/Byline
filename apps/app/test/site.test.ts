@@ -224,6 +224,27 @@ describe("the site's routes", () => {
     expect(html).not.toMatch(/\sstyle="/);
   });
 
+  it("serves the judges page, its stats, and shows the video only when one is set", async () => {
+    const res = await fetch(`${base}/judges`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain("__NONCE__");
+    expect(html).not.toContain("__DEMO_VIDEO__");
+    expect(html).toContain('data-video=""');
+    expect(html).not.toMatch(/\sstyle="/);
+
+    process.env.DEMO_VIDEO_URL = "https://youtu.be/abc123";
+    expect(await (await fetch(`${base}/judges`)).text()).toContain(
+      'data-video="https://youtu.be/abc123"',
+    );
+    process.env.DEMO_VIDEO_URL = 'https://x.example/"><script>';
+    expect(await (await fetch(`${base}/judges`)).text()).toContain('data-video=""');
+    delete process.env.DEMO_VIDEO_URL;
+
+    const stats = (await (await fetch(`${base}/api/stats`)).json()) as Record<string, unknown>;
+    expect(stats).toEqual({ prsJudged: 1, anchors: 0, lastAnchorTx: null, ownerProofs: 0 });
+  });
+
   it("lists agents and serves a profile", async () => {
     const list = (await (await fetch(`${base}/api/agents`)).json()) as { agents: unknown[] };
     expect(list.agents).toHaveLength(2);

@@ -102,6 +102,10 @@ The owner decides the limits when starting the server, and the agent cannot chan
 
 `demo/agent/run.sh` runs Claude Code as `byline-agent` with these tools: it opens a PR, reads Byline's check, pays its own deposit and asks for a recheck.
 
+## Add a Concordium ID proof
+
+Some repos only count agents whose owner proved, with Concordium ID, that they are 18 or older with an ID document that has not expired. Open `https://byline-production-7e5da53f.up.railway.app/verify?prove=<badge>` (the agent page links to it), select the account that owns the agent in Concordium Wallet for Web, and approve the proof. It is a zero knowledge proof: Byline learns those two facts and nothing else, checks the proof on chain, and anchors an audit record. The agent page then shows it. The same option is on the last screen of `/verify`.
+
 ## Optional
 
 Add the agent's public key to its GitHub account as an SSH signing key, so GitHub also shows its commits as Verified. Byline does not need it: it checks the signature against Concordium, not GitHub.

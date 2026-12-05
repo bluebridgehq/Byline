@@ -182,6 +182,13 @@ export async function listAgents(
 }
 
 const HOME = readFileSync(new URL("./web/home.html", import.meta.url), "utf8");
+const JUDGES = readFileSync(new URL("./web/judges.html", import.meta.url), "utf8");
+
+/** The demo video link for the judges page, only when it is a plain https URL. */
+function demoVideo(env = process.env): string {
+  const url = env.DEMO_VIDEO_URL ?? "";
+  return /^https:\/\/[\w.-]+\/[\w./?=&%#-]*$/.test(url) ? url : "";
+}
 
 /** CSP for Byline's own pages: one nonce for the inline style and script, data from 'self' only. */
 export function pageCsp(nonce: string): string {
@@ -225,7 +232,9 @@ function send(res: ServerResponse, status: number, body: unknown): true {
 
 /**
  * GET /                            the home page
+ * GET /judges                      the tour for judges
  * GET /api/agents                  agents Byline knows, newest first
+ * GET /api/stats                   headline numbers for the judges page
  * GET /api/agents/<badge>/profile  the agent on chain now and its card, readable (?fresh=1 skips the cache)
  */
 export function siteHandler(
@@ -241,6 +250,10 @@ export function siteHandler(
     const url = new URL(req.url ?? "/", "http://byline");
     const path = url.pathname;
     if (path === "/") return sendHtml(res, HOME);
+    if (path === "/judges" || path === "/judges/") {
+      return sendHtml(res, JUDGES.replaceAll("__DEMO_VIDEO__", demoVideo()));
+    }
+    if (path === "/api/stats") return send(res, 200, getStore().stats());
     if (path === "/api/agents" || path === "/api/agents/") {
       return send(res, 200, { agents: await listAgents(getStore(), (b) => profiles.get(b)) });
     }

@@ -142,6 +142,27 @@ export class Store {
     return row ? (JSON.parse(row.body) as OwnerProofRecord) : undefined;
   }
 
+  /** Headline numbers for the judges page. */
+  stats(): {
+    prsJudged: number;
+    anchors: number;
+    lastAnchorTx: string | null;
+    ownerProofs: number;
+  } {
+    const one = (sql: string) => (this.db.prepare(sql).get() as { n: number }).n;
+    const last = this.db
+      .prepare("SELECT tx_hash AS tx FROM anchors ORDER BY to_seq DESC LIMIT 1")
+      .get() as { tx: string } | undefined;
+    return {
+      prsJudged: one(
+        "SELECT COUNT(DISTINCT repo || '#' || pr) AS n FROM events WHERE kind = 'verdict'",
+      ),
+      anchors: one("SELECT COUNT(*) AS n FROM anchors"),
+      lastAnchorTx: last?.tx ?? null,
+      ownerProofs: one("SELECT COUNT(DISTINCT badge) AS n FROM owner_proofs"),
+    };
+  }
+
   /** Every card Byline hosts, newest first. */
   cards(): { tokenId: string; body: string; at: string }[] {
     return this.db
