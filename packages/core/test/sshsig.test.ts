@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SshSigError, verifySshSig } from "../src/sshsig.ts";
+import { SshSigError, signSshSig, verifySshSig } from "../src/sshsig.ts";
+import signFixture from "./fixtures/ssh-sign.json" with { type: "json" };
 import fixture from "./fixtures/ssh-signed-commit.json" with { type: "json" };
 
 describe("verifySshSig", () => {
@@ -24,5 +25,20 @@ describe("verifySshSig", () => {
       verifySshSig("-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----", "x"),
     ).toThrow(SshSigError);
     expect(() => verifySshSig("", "x")).toThrow(SshSigError);
+  });
+});
+
+describe("signSshSig", () => {
+  const seed = Buffer.from(signFixture.seedHex, "hex");
+  const pub = Buffer.from(signFixture.publicKeyHex, "hex");
+
+  it("matches ssh-keygen -Y sign byte for byte", () => {
+    expect(signSshSig(signFixture.message, seed, pub)).toBe(signFixture.signature);
+  });
+
+  it("verifies with the same key", () => {
+    const res = verifySshSig(signSshSig("tree x\n\nmsg\n", seed, pub), "tree x\n\nmsg\n");
+    expect(res.ok).toBe(true);
+    expect(res.pubKeyHex).toBe(signFixture.publicKeyHex);
   });
 });
