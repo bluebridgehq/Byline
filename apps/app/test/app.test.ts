@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fixture from "../../../packages/core/test/fixtures/ssh-signed-commit.json" with {
   type: "json",
 };
-import { CHECK_NAME, createApp } from "../src/app.ts";
+import { bountyReposFromEnv, CHECK_NAME, createApp } from "../src/app.ts";
 import { KeyedQueue } from "../src/queue.ts";
 import { COMMENT_MARKER } from "../src/report.ts";
 import { Store } from "../src/store.ts";
@@ -930,7 +930,12 @@ describe("Byline app", () => {
       }),
     });
 
-    const runBounty = async (body: string, id: string, login?: string) => {
+    const runBounty = async (
+      body: string,
+      id: string,
+      login?: string,
+      bountyRepos: string[] | null = null,
+    ) => {
       const probot = new Probot({
         githubToken: "test",
         Octokit: ProbotOctokit.defaults({
@@ -953,6 +958,7 @@ describe("Byline app", () => {
               return { txHash: "cd".repeat(32) };
             },
           },
+          bountyRepos,
         }),
       );
       await probot.receive({
@@ -1074,6 +1080,34 @@ describe("Byline app", () => {
       expect(errors).toEqual([]);
       expect(sent.comment?.body).toMatch(/no bounty was paid\. The agent's wallet is not on/);
       expect(store.events().some((e) => e.kind === "bounty")).toBe(false);
+    });
+
+    it("refuses a repo outside BOUNTY_REPOS, so other installs cannot spend the account", async () => {
+      writer().post(`${REPO}/issues/1/comments`, capture("comment")).reply(201, {});
+      await runBounty("/byline bounty 5", "b7", undefined, ["someone/else"]);
+      expect(paid).toEqual([]);
+      expect(sent.comment?.body).toMatch(/only pays on the repos its operator chose/);
+    });
+
+    it("pays on a repo listed in BOUNTY_REPOS", async () => {
+      writer()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, { number: 1, merged: true })
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+      await runBounty("/byline bounty 5", "b8", undefined, [
+        "someone/else",
+        "bluebridgehq/byline-demo",
+      ]);
+      expect(paid).toHaveLength(1);
+    });
+
+    it("reads BOUNTY_REPOS as a comma separated list, any case", () => {
+      expect(bountyReposFromEnv({ BOUNTY_REPOS: " BlueBridgeHQ/Byline-Demo, a/b ," })).toEqual([
+        "bluebridgehq/byline-demo",
+        "a/b",
+      ]);
+      expect(bountyReposFromEnv({})).toBeNull();
     });
 
     it("ignores someone without write access", async () => {

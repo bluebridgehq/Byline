@@ -2,6 +2,7 @@
 //
 //   pnpm demo:e2e            run the story and check every step
 //   pnpm demo:e2e --reset    first close leftover demo PRs and start the app on a fresh log
+//                            (a hosted app keeps its log: E2E_APP_URL=<url> only closes the PRs)
 //   pnpm demo:e2e --reset-only   only the reset, before recording by hand
 //   pnpm demo:e2e --ai       the good PR is written and paid for by Claude Code as the agent
 //
@@ -288,7 +289,7 @@ async function preflight() {
   });
 }
 
-/** Closes leftover demo PRs, drops the old Vouch branch and points the app at a fresh log. */
+/** Closes leftover demo PRs, drops the old Vouch branch and points a local app at a fresh log. */
 async function reset() {
   await step("Reset", async (notes) => {
     const open = JSON.parse(
@@ -322,6 +323,8 @@ async function reset() {
     }
     // Let the app settle the closes against the old log before switching.
     if (open.length) await sleep(10_000);
+    // A hosted app keeps its log; the agent's spam flag still makes it pay a deposit.
+    if (!LOCAL_APP) return;
 
     const db = `./data/rehearsal-${RUN}.sqlite`;
     const text = readFileSync(APP_ENV, "utf8");
