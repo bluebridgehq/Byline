@@ -1,5 +1,6 @@
 // Agent owner onboarding, in the order an owner runs them. Each step is built in PLAN.md section 7.
 export const COMMANDS = {
+  setup: "Do every step below in one go, skipping what is already done (start here)",
   init: "Create an Ed25519 SSH signing key for the agent",
   bind: "Bind the key to your Concordium account in CIS-8 (namespace byline:git-ssh)",
   card: "Build the Agent Card (includes the agent's GitHub login) and print its sha256",
