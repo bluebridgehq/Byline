@@ -102,7 +102,7 @@ describe("LiveRunner", () => {
   it("runs a signed PR through deposit, a merge by the judge and the refund", async () => {
     const f = fake();
     const runner = new LiveRunner(f.ports, () => f.store, quick);
-    const run = await runner.start("signed");
+    const { run, key } = await runner.start("signed");
     await until(run, ["awaiting_judge"]);
     expect(run.steps.map((s) => s.state)).toEqual([
       "done",
@@ -112,7 +112,7 @@ describe("LiveRunner", () => {
       "active",
       "pending",
     ]);
-    runner.act(run.id, "merge");
+    runner.act(run.id, "merge", key);
     await until(run, ["done", "failed"]);
     expect(run.state).toBe("done");
     expect(run.action).toBe("merge");
@@ -131,9 +131,9 @@ describe("LiveRunner", () => {
   it("forfeits the deposit when the judge marks the PR as spam", async () => {
     const f = fake();
     const runner = new LiveRunner(f.ports, () => f.store, quick);
-    const run = await runner.start("signed");
+    const { run, key } = await runner.start("signed");
     await until(run, ["awaiting_judge"]);
-    runner.act(run.id, "spam");
+    runner.act(run.id, "spam", key);
     await until(run, ["done", "failed"]);
     expect(run.state).toBe("done");
     expect(f.calls).toContain("spam");
@@ -143,7 +143,7 @@ describe("LiveRunner", () => {
   it("skips the deposit when the check is green at once", async () => {
     const f = fake({ needsDeposit: false });
     const runner = new LiveRunner(f.ports, () => f.store, quick);
-    const run = await runner.start("signed");
+    const { run } = await runner.start("signed");
     await until(run, ["awaiting_judge"]);
     expect(run.steps.map((s) => s.state).slice(0, 4)).toEqual([
       "done",
@@ -157,7 +157,7 @@ describe("LiveRunner", () => {
   it("shows an unsigned PR failing the check and being closed", async () => {
     const f = fake();
     const runner = new LiveRunner(f.ports, () => f.store, quick);
-    const run = await runner.start("unsigned");
+    const { run } = await runner.start("unsigned");
     await until(run, ["done", "failed"]);
     expect(run.state).toBe("done");
     expect(run.steps.every((s) => s.state === "done")).toBe(true);
@@ -167,7 +167,7 @@ describe("LiveRunner", () => {
   it("closes the PR, which refunds it, when nobody decides in time", async () => {
     const f = fake();
     const runner = new LiveRunner(f.ports, () => f.store, { ...quick, judgeTimeoutMs: 5 });
-    const run = await runner.start("signed");
+    const { run } = await runner.start("signed");
     await until(run, ["done", "failed"]);
     expect(run.action).toBe("timeout");
     expect(f.calls).toContain("close");
@@ -177,7 +177,7 @@ describe("LiveRunner", () => {
   it("fails cleanly and closes the PR when Byline never answers", async () => {
     const f = fake({ silent: true });
     const runner = new LiveRunner(f.ports, () => f.store, quick);
-    const run = await runner.start("signed");
+    const { run } = await runner.start("signed");
     await until(run, ["done", "failed"]);
     expect(run.state).toBe("failed");
     expect(run.error).toBe("Byline did not answer in time.");
@@ -188,10 +188,10 @@ describe("LiveRunner", () => {
   it("runs one at a time, within the hourly limit, and pauses on a low balance", async () => {
     const f = fake();
     const runner = new LiveRunner(f.ports, () => f.store, { ...quick, runsPerHour: 1 });
-    const run = await runner.start("signed");
+    const { run, key } = await runner.start("signed");
     await expect(runner.start("signed")).rejects.toThrow(/in progress/);
     await until(run, ["awaiting_judge"]);
-    runner.act(run.id, "merge");
+    runner.act(run.id, "merge", key);
     await until(run, ["done"]);
     await expect(runner.start("signed")).rejects.toThrow(/hourly limit/);
 
@@ -204,9 +204,20 @@ describe("LiveRunner", () => {
   it("refuses a decision for a run that is not waiting for one", async () => {
     const f = fake();
     const runner = new LiveRunner(f.ports, () => f.store, quick);
-    const run = await runner.start("unsigned");
-    expect(() => runner.act(run.id, "merge")).toThrow(/not waiting/);
-    expect(() => runner.act("nope", "merge")).toThrow(/not waiting/);
+    const { run, key } = await runner.start("unsigned");
+    expect(() => runner.act(run.id, "merge", key)).toThrow(/not waiting/);
+    expect(() => runner.act("nope", "merge", key)).toThrow(/not waiting/);
+  });
+
+  it("lets only the person who started a run decide it", async () => {
+    const f = fake();
+    const runner = new LiveRunner(f.ports, () => f.store, quick);
+    const { run, key } = await runner.start("signed");
+    await until(run, ["awaiting_judge"]);
+    expect(() => runner.act(run.id, "spam", "someone else")).toThrow(/started this run/);
+    expect(run.state).toBe("awaiting_judge");
+    runner.act(run.id, "merge", key);
+    await until(run, ["done"]);
   });
 });
 
@@ -246,14 +257,21 @@ describe("liveHandler", () => {
     const start = call("POST", "/api/live/start", { scenario: "signed" });
     await handle(start.req, start.res);
     expect(start.out.status).toBe(202);
-    const id = (start.out.body as LiveRun).id;
+    const { id, key } = start.out.body as LiveRun & { key: string };
     await until(runner.get(id) as LiveRun, ["awaiting_judge"]);
 
     const get = call("GET", `/api/live/${id}`);
     await handle(get.req, get.res);
     expect(get.out.body).toMatchObject({ id, state: "awaiting_judge" });
 
-    const act = call("POST", `/api/live/${id}/act`, { action: "merge" });
+    const stranger = call("POST", `/api/live/${id}/act`, { action: "merge" });
+    await handle(stranger.req, stranger.res);
+    expect(stranger.out.status).toBe(403);
+    const status = call("GET", "/api/live");
+    await handle(status.req, status.res);
+    expect(JSON.stringify(status.out.body)).not.toContain(key);
+
+    const act = call("POST", `/api/live/${id}/act`, { action: "merge", key });
     await handle(act.req, act.res);
     expect(act.out.status).toBe(200);
     await until(runner.get(id) as LiveRun, ["done"]);

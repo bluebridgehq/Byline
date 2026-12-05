@@ -88,6 +88,7 @@ export type LiveStatus = {
   runsLeftThisHour: number;
   current?: LiveRun;
   repo: string;
+  badge: string;
 };
 
 const STEPS: Record<LiveScenario, [string, string][]> = {
@@ -113,6 +114,8 @@ export class LiveRunner {
   private started: number[] = [];
   private current?: LiveRun;
   private decisions = new Map<string, (a: JudgeAction) => void>();
+  /** Only the person who started a run can decide it; everyone else can watch. */
+  private keys = new Map<string, string>();
   private balance?: { micro: bigint; at: number };
   private readonly o: Required<LiveOptions>;
 
@@ -153,7 +156,13 @@ export class LiveRunner {
 
   async status(): Promise<LiveStatus> {
     const runsLeftThisHour = this.runsLeft();
-    const base = { enabled: true, runsLeftThisHour, current: this.current, repo: this.ports.repo };
+    const base = {
+      enabled: true,
+      runsLeftThisHour,
+      current: this.current,
+      repo: this.ports.repo,
+      badge: this.ports.badge,
+    };
     const blocked = await this.blockedReason(runsLeftThisHour);
     return blocked ? { ...base, blocked } : base;
   }
@@ -170,8 +179,8 @@ export class LiveRunner {
     return undefined;
   }
 
-  /** Starts a run, or says why it cannot. */
-  async start(scenario: LiveScenario): Promise<LiveRun> {
+  /** Starts a run, or says why it cannot. The key is what lets its starter decide it. */
+  async start(scenario: LiveScenario): Promise<{ run: LiveRun; key: string }> {
     const blocked = await this.blockedReason(this.runsLeft());
     if (blocked) throw new Refused(429, blocked);
     const now = this.o.now();
@@ -185,16 +194,24 @@ export class LiveRunner {
     this.current = run;
     this.started.push(now.getTime());
     this.runs.set(run.id, run);
-    for (const old of [...this.runs.keys()].slice(0, -20)) this.runs.delete(old);
+    const key = randomBytes(18).toString("base64url");
+    this.keys.set(run.id, key);
+    for (const old of [...this.runs.keys()].slice(0, -20)) {
+      this.runs.delete(old);
+      this.keys.delete(old);
+    }
     void this.execute(run);
-    return run;
+    return { run, key };
   }
 
   /** The judge's call on a run that is waiting for one. */
-  act(id: string, action: JudgeAction): LiveRun {
+  act(id: string, action: JudgeAction, key: string): LiveRun {
     const run = this.runs.get(id);
     const decide = this.decisions.get(id);
     if (!run || !decide) throw new Refused(409, "This run is not waiting for a decision.");
+    if (key !== this.keys.get(id)) {
+      throw new Refused(403, "Only the person who started this run can decide it.");
+    }
     decide(action);
     return run;
   }
@@ -418,9 +435,9 @@ const ACTIONS = new Set<JudgeAction>(["merge", "spam"]);
 
 /**
  * GET  /api/live              whether a run can start, and the one in progress
- * POST /api/live/start        { scenario: "signed" | "unsigned" }
+ * POST /api/live/start        { scenario: "signed" | "unsigned" }, answers the run and its key
  * GET  /api/live/<id>         one run, step by step
- * POST /api/live/<id>/act     { action: "merge" | "spam" }
+ * POST /api/live/<id>/act     { action: "merge" | "spam", key }
  */
 export function liveHandler(getRunner: () => LiveRunner | null) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
@@ -441,16 +458,17 @@ export function liveHandler(getRunner: () => LiveRunner | null) {
         const { scenario } = await readJson(req);
         if (!SCENARIOS.has(scenario as LiveScenario))
           throw new Refused(400, "scenario must be signed or unsigned");
-        return sendJson(res, 202, await runner.start(scenario as LiveScenario));
+        const { run, key } = await runner.start(scenario as LiveScenario);
+        return sendJson(res, 202, { ...run, key });
       }
       const m = /^\/api\/live\/([\w-]{12})(\/act)?$/.exec(path);
       if (!m) return false;
       const id = m[1] as string;
       if (m[2] && req.method === "POST") {
-        const { action } = await readJson(req);
+        const { action, key } = await readJson(req);
         if (!ACTIONS.has(action as JudgeAction))
           throw new Refused(400, "action must be merge or spam");
-        return sendJson(res, 200, runner.act(id, action as JudgeAction));
+        return sendJson(res, 200, runner.act(id, action as JudgeAction, String(key ?? "")));
       }
       if (!m[2] && req.method === "GET") {
         const run = runner.get(id);
