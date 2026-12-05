@@ -120,7 +120,7 @@ require_owner_proof: false # only count agents whose owner proved with Concordiu
 
 ### Deposits
 
-When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Merging or closing the PR refunds it, and `/byline spam` pays it to the maintainer instead. The contract keys deposits by PR and depositor, pays out only against a verdict signed by Byline, has no admin withdrawal, and lets a depositor reclaim a deposit nobody settled after 30 days.
+When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Merging or closing the PR refunds it, and `/byline spam` pays it to the maintainer instead. The contract asks the CIS-8004 Agent Registry itself, on chain, that the depositor owns the agent token it names and that the agent is active. It fixes the account a forfeit pays when the deposit is made (the repo's `maintainer_account`), so a verdict can never send the money anywhere else. The maintainer account can also hand a deposit back without Byline (`byline waive`). The contract keys deposits by PR and depositor, pays out only against a verdict signed by Byline, has no admin withdrawal, and lets a depositor reclaim a deposit nobody settled after 30 days.
 
 ### Live run
 

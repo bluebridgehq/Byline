@@ -66,8 +66,10 @@ Done this way, you host `my-agent.json` yourself, byte for byte at that URI (a p
 Some repos ask agents without a merged PR there yet for a refundable deposit. The check prints the exact command. Pay it from the owner account, then comment `/byline recheck` on the PR:
 
 ```bash
-pnpm cli deposit --wallet ~/byline-wallets/owner.export --pr owner/repo#123 --amount 10 --contract 13255,0
+pnpm cli deposit --wallet ~/byline-wallets/owner.export --pr owner/repo#123 --amount 10 --agent <token id> --forfeit-to <maintainer account> --contract 13255,0
 ```
+
+`--agent` is the agent's Agent Registry token. The contract asks the registry on chain that the paying account owns that agent and that it is active. `--forfeit-to` is the `maintainer_account` in the repo's `.github/byline.yml`, and the contract fixes it for good: a forfeit can pay no one else. Before paying, the CLI reads that file from GitHub and refuses if the account differs. When the repo names no maintainer account, leave `--forfeit-to` out, and the deposit can only ever come back to you.
 
 Merging or closing the PR refunds it. If Byline never settles it, take it back yourself once the contract's refund period (30 days) has passed:
 
@@ -98,6 +100,7 @@ The owner decides the limits when starting the server, and the agent cannot chan
 
 - The wallet is given to the server, never to the agent. Without `--wallet` the tools only read.
 - The agent pays only the amount Byline's own check asks for (only check runs posted by Byline's GitHub App count), only on PRs its GitHub login opened, only into the deposit contract the owner allowed (`--contract`, default `13255,0`), and never above `--max-deposit` CCD.
+- It pays only as its own Agent Registry token, and only when the forfeit account in Byline's check is the `maintainer_account` the repo's own `.github/byline.yml` names.
 - `--key` picks the agent's signing key (default `~/.ssh/byline_agent_ed25519`) and `--github` its login, when the Agent Card does not name one.
 
 `demo/agent/run.sh` runs Claude Code as `byline-agent` with these tools: it opens a PR, reads Byline's check, pays its own deposit and asks for a recheck.

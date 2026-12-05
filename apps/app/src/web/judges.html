@@ -373,7 +373,7 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
     <ul>
       <li>Testnet only. Mainnet is a configuration change; the plan is in <a href="https://github.com/bluebridgehq/Byline/blob/main/docs/PATH_TO_PRODUCTION.md">PATH_TO_PRODUCTION</a>.</li>
       <li>One person can verify several accounts. Concordium proves an accountable person, not a unique one, so the deposit and the anchored record carry the weight.</li>
-      <li>Byline signs the verdicts. The contract limits what that key can do (no withdrawal, a 30 day reclaim), but a production setup moves it into a key management service.</li>
+      <li>Byline signs the verdicts. The contract limits what that key can do (no withdrawal, no say over where a forfeit goes, a 30 day reclaim), but a production setup moves it into a key management service.</li>
       <li>Deposits are in CCD. They move to a stablecoin, and to protocol level locks once those ship.</li>
     </ul>
   </section>
