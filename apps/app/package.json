@@ -9,7 +9,8 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.web.json",
     "test": "vitest run",
     "verify:anchors": "tsx scripts/verify-anchors.ts",
-    "export:log": "tsx scripts/export-log.ts"
+    "export:log": "tsx scripts/export-log.ts",
+    "check:live": "tsx scripts/check-live.ts"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

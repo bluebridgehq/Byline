@@ -20,6 +20,7 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 ## Contents
 
 - [Live on testnet](#live-on-testnet)
+- [Proof](#proof)
 - [How it works](#how-it-works)
 - [Try it](#try-it)
 - [Repo policy](#repo-policy)
@@ -43,6 +44,18 @@ Everything here is public.
 | Every transaction | [`docs/EVIDENCE.md`](docs/EVIDENCE.md), step by step with explorer links                                                                                                                                                                                                                                                                                                 |
 
 More reading: how it fits together in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the mainnet plan in [`docs/PATH_TO_PRODUCTION.md`](docs/PATH_TO_PRODUCTION.md).
+
+## Proof
+
+Byline rechecks its own claims against Concordium testnet at boot and every six hours, and shows the result at [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof): every anchor matches the log, the log's hash chain is intact, no event waits long for an anchor, the deposit contract holds exactly what the log says, every listed agent is Active, every hosted Agent Card matches its pinned hash, every owner ID proof has a finalized audit record, and every bounty was paid on chain. Each claim shows PASS or FAIL with links to the transactions it read. The latest result is JSON at `/api/proof`, and the whole log at `/api/log`.
+
+Run the same checks yourself, with no keys:
+
+```bash
+pnpm check:live
+```
+
+It reads the hosted app by default (`--url` points it at any other Byline), writes `proof-result.json`, and exits with an error if any claim fails or could not be checked.
 
 ## How it works
 

@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Byline · Live proof</title>
+<meta name="description" content="Byline rechecks its own claims against Concordium testnet every six hours. Each claim names the transactions it read.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style nonce="__NONCE__">
+:root {
+  --ink: #1A1F3D;
+  --ink-2: #4A5070;
+  --ink-3: #5A6080;
+  --page: #F4F5FA;
+  --line: #E4E6F0;
+  --cobalt: #3D4BE0;
+  --cobalt-dark: #2832B0;
+  --night: #10142A;
+  --band-text: #D5D9F0;
+  --band-muted: #AEB4D6;
+  --band-line: #2E3563;
+  --emerald: #0E6A4C;
+  --mint: #3FBF8F;
+  --red: #E5485F;
+  --red-ink: #A1263A;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+  --text: Figtree, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --gutter: clamp(16px, 4vw, 40px);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 var(--text); overflow-x: hidden; }
+a { color: var(--cobalt); }
+footer a { color: var(--ink-2); }
+a:hover { color: var(--cobalt-dark); }
+button { font: inherit; }
+:focus-visible { outline: 3px solid #8C96FF; outline-offset: 2px; }
+.wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
+.mono { font-family: var(--mono); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 700; font-size: 15px; text-decoration: none; cursor: pointer; }
+.button.light { background: #fff; color: var(--ink); border: none; }
+.button.light:hover { background: #E7E9FC; color: var(--ink); }
+.button.ghost { background: transparent; border: 1px solid #4A5288; color: #fff; font-weight: 600; }
+.button.ghost:hover { border-color: #8C96FF; }
+.button.ghost:disabled { opacity: .6; cursor: default; }
+
+/* Hero */
+.hero { background: var(--ink); color: #fff; }
+.top { min-height: 80px; padding-top: 12px; padding-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; margin-right: auto; }
+.brand:hover { color: #fff; }
+.brand span { font: 800 22px/1 var(--display); letter-spacing: -.02em; }
+.nav-links { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 15px; font-weight: 500; }
+.nav-links a { color: var(--band-text); text-decoration: none; }
+.nav-links a:hover { color: #fff; text-decoration: underline; }
+.nav-links a[aria-current="page"] { color: #fff; text-decoration: underline; text-underline-offset: 6px; }
+.hero-body { padding-top: clamp(40px, 6vw, 64px); padding-bottom: clamp(40px, 6vw, 56px); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; align-items: end; }
+.hero-copy { display: flex; flex-direction: column; gap: 20px; }
+.eyebrow { font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #8C96FF; }
+h1 { margin: 0; font: 800 clamp(40px, 5.4vw, 64px)/.98 var(--display); letter-spacing: -.045em; text-wrap: balance; }
+.lede { margin: 0; max-width: 560px; font-size: 18px; line-height: 1.55; color: var(--band-text); }
+
+/* The tally */
+.tally { padding: 28px; border-radius: 24px; background: var(--night); border: 1px solid var(--band-line); display: flex; flex-direction: column; gap: 18px; }
+.tally-head { display: flex; align-items: center; gap: 16px; }
+.tally-mark { flex: none; display: inline-flex; width: 52px; height: 52px; border-radius: 16px; align-items: center; justify-content: center; background: #2E3563; color: #fff; transition: background .35s ease; }
+.tally-mark.pass { background: var(--mint); color: var(--night); }
+.tally-mark.fail { background: var(--red); }
+.tally-mark .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--band-muted); animation: pulse 1.2s ease-in-out infinite; }
+.tally-count { font: 800 34px/1.05 var(--display); letter-spacing: -.03em; }
+.tally-when { margin-top: 4px; font-size: 14px; color: var(--band-muted); }
+.tally-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.tally-note { margin: 0; min-height: 20px; font-size: 13px; color: var(--band-muted); }
+.tally-note .mono { color: var(--band-text); }
+
+/* Claims */
+.claims { padding-top: 56px; }
+.claim-list { display: flex; flex-direction: column; gap: 12px; }
+.claims-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; padding: 0 4px 20px; }
+h2 { margin: 0; font: 700 30px/1.1 var(--display); letter-spacing: -.02em; }
+.claims-hint { font-size: 14px; color: var(--ink-3); }
+.claim { background: #fff; border-radius: 18px; }
+.claim summary { list-style: none; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto 24px; align-items: center; gap: 20px; padding: 22px 26px; cursor: pointer; border-radius: 18px; }
+.claim summary::-webkit-details-marker { display: none; }
+.status { display: inline-flex; align-items: center; justify-content: center; min-width: 76px; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; line-height: 1; letter-spacing: .04em; }
+.status.pass { background: #E8F6F0; color: var(--emerald); }
+.status.fail { background: #FDECEE; color: var(--red-ink); }
+.status.unchecked { background: #ECEDF3; color: var(--ink-2); }
+.claim.fail { box-shadow: inset 0 0 0 2px var(--red); }
+.claim-title { display: block; font-weight: 700; font-size: 18px; line-height: 1.3; }
+.claim summary:hover .claim-title { color: var(--cobalt-dark); }
+.claim-how { display: block; margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 70ch; }
+.claim-problem { display: block; margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--red-ink); font-weight: 600; }
+.claim-summary { font: 500 14px/1.4 var(--mono); text-align: right; }
+.chev { color: var(--ink-3); transition: transform .2s ease; }
+.claim[open] .chev { transform: rotate(180deg); }
+.evidence { padding: 0 26px 18px 138px; }
+.ev { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 4px 20px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.ev-head { border-top: none; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.ev-label { color: var(--ink); overflow-wrap: anywhere; }
+.ev-tx { font-family: var(--mono); overflow-wrap: anywhere; }
+.ev-note { overflow-wrap: anywhere; }
+.ev-note.ok { color: var(--emerald); font-weight: 600; }
+.ev-note.bad { color: var(--red-ink); font-weight: 600; }
+.ev-empty { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+.loading { padding: 32px; border-radius: 18px; border: 2px dashed #C9CDE0; color: var(--ink-2); text-align: center; }
+
+/* Run it */
+.run { padding-top: 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.panel { padding: 32px; border-radius: 24px; display: flex; flex-direction: column; gap: 16px; }
+.panel.dark { background: var(--ink); color: #fff; }
+.panel.light { background: #fff; }
+.panel h2 { font-size: 26px; line-height: 1.15; }
+.panel p { margin: 0; font-size: 15px; line-height: 1.55; }
+.panel.dark p { color: var(--band-text); }
+.cmd { padding: 14px 16px; border-radius: 12px; background: var(--night); border: 1px solid var(--band-line); font: 14px/1.5 var(--mono); color: var(--band-text); overflow-wrap: anywhere; }
+.panel ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
+
+footer { margin-top: 72px; border-top: 1px solid var(--line); }
+footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: 14px; }
+
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  .tally-mark .dot { animation: none; }
+  .tally-mark, .chev { transition: none; }
+}
+@media (max-width: 900px) {
+  .hero-body { grid-template-columns: minmax(0, 1fr); }
+  .run { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .claim summary { grid-template-columns: auto minmax(0, 1fr) 24px; gap: 10px 14px; padding: 18px; }
+  .claim summary .claim-text { grid-column: 1 / -1; grid-row: 2; }
+  .claim-summary { text-align: right; }
+  .evidence { padding: 0 18px 14px; }
+  .ev { grid-template-columns: minmax(0, 1fr); }
+  .ev-head { display: none; }
+}
+@media (max-width: 600px) {
+  .top { gap: 12px 16px; }
+  .nav-links { order: 3; width: 100%; gap: 8px 20px; }
+  .tally { padding: 20px; }
+  .tally-count { font-size: 26px; }
+  .panel { padding: 24px; }
+}
+</style>
+</head>
+<body>
+<section class="hero" aria-label="Live proof">
+  <div class="wrap">
+    <nav class="top" aria-label="Main">
+      <a class="brand" href="/">
+        <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#3D4BE0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Byline</span>
+      </a>
+      <div class="nav-links">
+        <a href="/#agents">Agents</a>
+        <a href="/#how">How it works</a>
+        <a href="/proof" aria-current="page">Proof</a>
+        <a href="/judges">For judges</a>
+        <a href="https://github.com/bluebridgehq/Byline">GitHub</a>
+      </div>
+      <a class="button light" href="/verify">Verify your agent</a>
+    </nav>
+
+    <div class="hero-body">
+      <div class="hero-copy">
+        <div class="eyebrow">Live proof</div>
+        <h1>Every claim, rechecked against Concordium.</h1>
+        <p class="lede">Byline checks its own claims against Concordium testnet every six hours. Each row below names the transactions it read, so you can open them yourself.</p>
+      </div>
+
+      <div class="tally" aria-live="polite">
+        <div class="tally-head">
+          <span class="tally-mark" id="tally-mark"><span class="dot"></span></span>
+          <div>
+            <div class="tally-count" id="tally-count">Checking…</div>
+            <div class="tally-when" id="tally-when">The first check runs shortly after Byline starts.</div>
+          </div>
+        </div>
+        <div class="tally-actions">
+          <button class="button ghost" type="button" id="recheck">Recheck now</button>
+          <a class="button light" href="#run">Run it</a>
+        </div>
+        <p class="tally-note" id="tally-note">Anyone may recheck once every 5 minutes. The result is public at <a class="mono" href="/api/proof">/api/proof</a>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+  <section class="claims" aria-labelledby="claims-title">
+    <div class="claims-head">
+      <h2 id="claims-title">What Byline claims</h2>
+      <span class="claims-hint">Open a row to see every transaction it read</span>
+    </div>
+    <div class="claim-list" id="claims"><p class="loading">Reading the latest result…</p></div>
+  </section>
+
+  <section class="run" id="run" aria-label="Run it">
+    <div class="panel dark">
+      <h2>Run it.</h2>
+      <p>The same checks run from a clone of the repo, against any Byline URL and Concordium testnet. No keys needed. It exits with an error if any claim fails.</p>
+      <div class="cmd">pnpm check:live</div>
+      <div class="cmd">pnpm check:live --url <span id="origin">https://byline-production-7e5da53f.up.railway.app</span></div>
+    </div>
+    <div class="panel light">
+      <h2>What the checks cover</h2>
+      <ul>
+        <li>Every event in Byline's verdict log, from the first to the head, and every anchor posted for it.</li>
+        <li>Every deposit, refund, forfeit and bounty the log records, read from Concordium itself.</li>
+        <li>Each result is for the moment shown above. The checks run again every six hours, on Concordium testnet.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Byline on Concordium testnet</span>
+    <span><a href="/api/proof">Raw result</a> · <a href="/api/log">The whole log</a></span>
+  </div>
+</footer>
+
+<script nonce="__NONCE__">
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const LABEL = { pass: "PASS", fail: "FAIL", unchecked: "NOT CHECKED" };
+  const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
+  const short = (h) => (h.length > 16 ? `${h.slice(0, 8)}…${h.slice(-7)}` : h);
+  const open = new Set();
+  let shownAt = null;
+
+  $("origin").textContent = location.origin;
+
+  function ago(iso) {
+    const mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins} min ago`;
+    const hours = Math.round(mins / 60);
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
+  function stamp(iso) {
+    const at = new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+    return `${at} UTC`;
+  }
+
+  function chevron() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "chev");
+    svg.setAttribute("width", "20");
+    svg.setAttribute("height", "20");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", "M6 9l6 6 6-6");
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "2");
+    p.setAttribute("stroke-linecap", "round");
+    svg.append(p);
+    return svg;
+  }
+
+  function evidenceRow(e) {
+    const row = el("div", "ev");
+    row.append(el("span", "ev-label", e.label));
+    const url = safeUrl(e.url);
+    const where = e.tx ? short(e.tx) : url ? "Open" : "";
+    if (url && where) {
+      const a = el("a", "ev-tx", where);
+      a.href = url;
+      a.rel = "noopener";
+      row.append(a);
+    } else {
+      row.append(el("span", "ev-tx", where));
+    }
+    row.append(el("span", `ev-note ${e.ok ? "ok" : "bad"}`, e.note || (e.ok ? "matches" : "does not match")));
+    return row;
+  }
+
+  function claimRow(c) {
+    const d = el("details", `claim ${c.status}`);
+    d.open = open.has(c.id) || c.status === "fail";
+    d.addEventListener("toggle", () => (d.open ? open.add(c.id) : open.delete(c.id)));
+    const s = el("summary");
+    s.append(el("span", `status ${c.status}`, LABEL[c.status] || c.status));
+    const text = el("span", "claim-text");
+    text.append(el("span", "claim-title", c.title));
+    if (c.how) text.append(el("span", "claim-how", c.how));
+    if (c.problem) text.append(el("span", "claim-problem", c.problem));
+    s.append(text, el("span", "claim-summary", c.summary), chevron());
+    d.append(s);
+    const ev = el("div", "evidence");
+    if (c.evidence.length) {
+      const head = el("div", "ev ev-head");
+      head.append(el("span", null, "Checked"), el("span", null, "On chain"), el("span", null, "Result"));
+      ev.append(head, ...c.evidence.map(evidenceRow));
+    } else {
+      ev.append(el("p", "ev-empty", c.status === "unchecked" ? "Nothing was read this time." : "Nothing in the log to check yet."));
+    }
+    d.append(ev);
+    return d;
+  }
+
+  function render(r) {
+    const mark = $("tally-mark");
+    if (r.pending) {
+      mark.className = "tally-mark";
+      mark.replaceChildren(el("span", "dot"));
+      $("tally-count").textContent = "Checking…";
+      $("tally-when").textContent = "The first check is running now.";
+      return;
+    }
+    const allPass = r.passed === r.total;
+    mark.className = `tally-mark ${allPass ? "pass" : "fail"}`;
+    mark.replaceChildren();
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("width", "26");
+    svg.setAttribute("height", "26");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", allPass ? "M5 12.5l4.5 4.5L19 7.5" : "M7 7l10 10M17 7L7 17");
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "2.6");
+    p.setAttribute("stroke-linecap", "round");
+    p.setAttribute("stroke-linejoin", "round");
+    svg.append(p);
+    mark.append(svg);
+    $("tally-count").textContent = `${r.passed} of ${r.total} claims pass`;
+    const next = Date.parse(r.checkedAt) + 6 * 3600000 - Date.now();
+    const nextText = next > 3600000 ? ` Next check in about ${Math.round(next / 3600000)} hours.` : next > 0 ? " Next check within the hour." : "";
+    $("tally-when").textContent = `Checked ${stamp(r.checkedAt)}, ${ago(r.checkedAt)}.${nextText}`;
+    $("claims").replaceChildren(...r.claims.map(claimRow));
+    shownAt = r.checkedAt;
+  }
+
+  async function load() {
+    const res = await fetch("/api/proof", { cache: "no-store" });
+    const r = await res.json();
+    render(r);
+    return r;
+  }
+
+  function note(text) {
+    $("tally-note").textContent = text;
+  }
+
+  async function waitForNew(before) {
+    for (let i = 0; i < 40; i++) {
+      await new Promise((ok) => setTimeout(ok, 3000));
+      const r = await load();
+      if (!r.pending && r.checkedAt !== before && !r.running) return true;
+    }
+    return false;
+  }
+
+  $("recheck").addEventListener("click", async () => {
+    const btn = $("recheck");
+    btn.disabled = true;
+    btn.textContent = "Checking…";
+    try {
+      const res = await fetch("/api/proof/recheck", { method: "POST" });
+      const body = await res.json();
+      if (res.status === 429) {
+        const at = new Date(body.nextRecheckAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+        note(`A check ran in the last 5 minutes. You can recheck again at ${at} UTC.`);
+      } else {
+        note("Reading the chain again. This takes up to a minute.");
+        const done = await waitForNew(shownAt);
+        note(done ? "Rechecked just now." : "The check is still running. Reload the page in a minute.");
+      }
+    } catch {
+      note("Byline did not answer. Try again in a minute.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Recheck now";
+    }
+  });
+
+  load()
+    .then(async (r) => {
+      if (r.pending) await waitForNew(null);
+    })
+    .catch(() => {
+      $("claims").replaceChildren(el("p", "loading", "Byline did not answer. Reload the page in a minute."));
+    });
+})();
+</script>
+</body>
+</html>
