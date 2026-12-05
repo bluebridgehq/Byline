@@ -142,6 +142,16 @@ export class Store {
     return row ? (JSON.parse(row.body) as OwnerProofRecord) : undefined;
   }
 
+  /** The newest proof for each agent and owner account, oldest first. */
+  ownerProofs(): OwnerProofRecord[] {
+    const rows = this.db
+      .prepare(
+        "SELECT body FROM owner_proofs WHERE id IN (SELECT MAX(id) FROM owner_proofs GROUP BY badge, account) ORDER BY id",
+      )
+      .all() as { body: string }[];
+    return rows.map((r) => JSON.parse(r.body) as OwnerProofRecord);
+  }
+
   /** Headline numbers for the judges page. */
   stats(): {
     prsJudged: number;

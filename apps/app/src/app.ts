@@ -5,6 +5,7 @@ import {
   ConcordiumBountyClient,
   ConcordiumDepositClient,
   ConcordiumMcpClient,
+  ConcordiumReader,
   IdProofService,
   loadWalletFile,
   OWNER_PROOF_STATEMENTS,
@@ -34,6 +35,7 @@ import { evidencePack } from "./evidence.ts";
 import { onboardHandler } from "./onboard.ts";
 import { type IdProofs, ownerProofHandler } from "./ownerproof.ts";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
+import { ProofRunner, proofHandler, storeInputs } from "./proofserver.ts";
 import { KeyedQueue } from "./queue.ts";
 import {
   COMMENT_MARKER,
@@ -229,6 +231,19 @@ export function createApp(deps: AppDeps = {}) {
       const publicUrl = process.env.PUBLIC_URL;
       const fresh = () => new RegistryClient(registryConfigFromEnv());
       options?.addHandler(siteHandler(getStore, fresh, publicUrl));
+      if (options?.addHandler) {
+        const [index = 13255, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13255,0")
+          .split(",")
+          .map(Number);
+        const chain = new ConcordiumReader({ index, subindex });
+        const proof = new ProofRunner(
+          () => storeInputs(getStore(), publicUrl),
+          () => ({ chain, checkBadge: (b) => fresh().checkBadge(b) }),
+          app.log,
+        );
+        options.addHandler(proofHandler(getStore, proof));
+        proof.start();
+      }
       if (publicUrl) {
         options?.addHandler(cardsHandler(getStore, fresh, publicUrl));
         const mcp = new ConcordiumMcpClient({ network: "testnet" });
