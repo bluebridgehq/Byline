@@ -92,9 +92,12 @@ button { font: inherit; }
 
 /* Content */
 .content { flex: 999 1 560px; min-width: 0; padding: 28px 56px 64px; display: flex; flex-direction: column; gap: 40px; }
-.top-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 20px; font-size: 15px; font-weight: 500; }
+.top-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 20px; font-size: 15px; font-weight: 500; }
 .top-links a { color: var(--ink-2); text-decoration: none; }
 .top-links a:hover { color: var(--ink); text-decoration: underline; }
+.back-link { margin-right: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-weight: 600; }
+.top-links .back-link { color: var(--ink); text-decoration: none; }
+.top-links .back-link:hover { border-color: #C9CEF5; color: var(--cobalt); text-decoration: none; }
 .section-title { margin: 0; font: 700 28px/1.2 var(--display); letter-spacing: -.02em; }
 .record { display: flex; flex-direction: column; gap: 28px; }
 .figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px 32px; }
@@ -115,7 +118,7 @@ button { font: inherit; }
 .tab { margin-bottom: -2px; min-height: 48px; padding: 8px 0; border: none; border-bottom: 3px solid transparent; background: transparent; color: var(--ink-3); font: 700 22px/1.2 var(--display); letter-spacing: -.01em; cursor: pointer; }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--cobalt); }
 .tab .count { font: 600 14px var(--text); color: var(--ink-3); margin-left: 4px; }
-.panel { display: flex; flex-direction: column; gap: 8px; }
+.panel { display: flex; flex-direction: column; gap: 8px; padding-top: 24px; }
 .panel[hidden] { display: none; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .filter { min-height: 36px; padding: 6px 16px; border: none; border-radius: 999px; background: var(--line); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -133,7 +136,7 @@ button { font: inherit; }
 .tone-other { background: var(--grey-bg); color: var(--ink-2); }
 .empty-note { margin: 0; padding: 24px 0; color: var(--ink-2); }
 
-.log-intro { margin: 0 0 8px; max-width: 620px; color: var(--ink-2); font-size: 15px; }
+.log-intro { margin: 0 0 16px; max-width: 620px; color: var(--ink-2); font-size: 15px; }
 .log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .log li { display: flex; gap: 18px; }
 .log-rail { flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; }
@@ -151,7 +154,7 @@ button { font: inherit; }
 .band-github { margin: 6px 0 0; color: var(--band-text); font-size: 15px; }
 .empty-record { max-width: 720px; display: flex; flex-direction: column; gap: 14px; padding: 32px; border-radius: 18px; border: 2px dashed #C9CDE0; }
 .empty-record p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.55; }
-.card-panel { max-width: 760px; display: flex; flex-direction: column; gap: 32px; padding-top: 16px; }
+.card-panel { max-width: 760px; display: flex; flex-direction: column; gap: 32px; }
 .card-block { display: flex; flex-direction: column; gap: 12px; }
 .card-block h3 { margin: 0; font: 700 22px/1.2 var(--display); }
 .facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border-radius: 16px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
@@ -196,6 +199,7 @@ button { font: inherit; }
   <main class="content" id="content" aria-live="polite"></main>
 </div>
 
+<template id="icon-back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
 <template id="icon-check"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
 <template id="icon-commit"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M1.5 9h4.5M12 9h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
 <template id="icon-key"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="6" cy="9" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 9h7M13.5 9v2.6M16.2 9v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
@@ -532,7 +536,7 @@ button { font: inherit; }
 
     content.replaceChildren(
       h("nav", { class: "top-links", "aria-label": "Page" },
-        h("a", { href: "/", text: "All agents" }),
+        h("a", { class: "back-link", href: "/" }, icon("icon-back"), "All agents"),
         h("a", { href: "/verify", text: "Verify your agent" }),
         h("a", { href: "https://github.com/bluebridgehq/Byline", text: "How Byline works" })),
       prof?.card?.description ? h("p", { class: "lede", text: prof.card.description }) : null,
