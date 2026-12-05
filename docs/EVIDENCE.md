@@ -4,13 +4,14 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 
 ## At a glance
 
-| What                   | Where                                                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Deposit contract       | [`<13255,0>`](https://ccdexplorer.io/testnet/instance/13255/0)                                                      |
-| Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9) |
-| Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                       |
-| Latest full run        | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                   |
-| Check the log yourself | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                      |
+| What                   | Where                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Deposit contract       | [`<13255,0>`](https://ccdexplorer.io/testnet/instance/13255/0)                                                                                   |
+| Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                              |
+| Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                                                    |
+| Latest full run        | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                |
+| Check the log yourself | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                                                   |
+| Every claim, live      | [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof), rechecked every six hours; `pnpm check:live` runs the same checks (no keys) |
 
 ## Latest full run
 
