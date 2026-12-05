@@ -17,11 +17,19 @@ describe("isPrKey", () => {
 
 describe("depositSatisfies", () => {
   const OWNER = "4AyviNdwpaUvdaRNVenfK1kEFk1vm2oWcZSqyrE6LRbMBBdg9v";
-  const req = { ownerAccount: OWNER, minMicroCcd: 10_000_000n };
+  const MAINTAINER = "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST";
+  const req = {
+    ownerAccount: OWNER,
+    minMicroCcd: 10_000_000n,
+    agentToken: "1646",
+    forfeitTo: MAINTAINER,
+  };
   const held = (over: Partial<DepositInfo> = {}): DepositInfo => ({
     status: "held",
     depositor: OWNER,
     amountMicroCcd: 10_000_000n,
+    agentToken: "1646",
+    forfeitTo: MAINTAINER,
     ...over,
   });
 
@@ -38,8 +46,21 @@ describe("depositSatisfies", () => {
       ),
     ).toBe(false);
     expect(depositSatisfies(held({ status: "released" }), req)).toBe(false);
-    expect(depositSatisfies({ status: "none", depositor: null, amountMicroCcd: 0n }, req)).toBe(
-      false,
-    );
+    expect(
+      depositSatisfies(
+        { status: "none", depositor: null, amountMicroCcd: 0n, agentToken: null, forfeitTo: null },
+        req,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects a deposit for another agent or one a forfeit would pay to someone else", () => {
+    expect(depositSatisfies(held({ agentToken: "7" }), req)).toBe(false);
+    expect(depositSatisfies(held({ forfeitTo: OWNER }), req)).toBe(false);
+    expect(depositSatisfies(held({ forfeitTo: null }), req)).toBe(false);
+  });
+
+  it("takes any recipient when the repo names no maintainer account", () => {
+    expect(depositSatisfies(held({ forfeitTo: null }), { ...req, forfeitTo: null })).toBe(true);
   });
 });

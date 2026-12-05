@@ -39,9 +39,10 @@ export interface ChainReader {
   txState(txHash: string): Promise<TxState | null>;
   /** Token transfers in a finalized transaction, or null when it is not finalized. */
   tokenTransfers(txHash: string): Promise<TokenTransferEvent[] | null>;
-  depositInfo(prKey: string, depositor: string): Promise<DepositInfo>;
-  /** The deposit contract's CCD balance, in microCCD. */
-  contractBalance(): Promise<bigint>;
+  /** A deposit in `contract`, or in the reader's own deposit contract when none is given. */
+  depositInfo(prKey: string, depositor: string, contract?: ContractRef): Promise<DepositInfo>;
+  /** A deposit contract's CCD balance, in microCCD. */
+  contractBalance(contract?: ContractRef): Promise<bigint>;
 }
 
 /** Decodes a CBOR text string (major type 3), the shape Byline's bounty memos use. */
@@ -141,9 +142,13 @@ export class ConcordiumReader implements ChainReader {
     return out;
   }
 
-  async depositInfo(prKey: string, depositor: string): Promise<DepositInfo> {
+  async depositInfo(
+    prKey: string,
+    depositor: string,
+    contract: ContractRef = this.contract,
+  ): Promise<DepositInfo> {
     const res = await this.client.invokeContract({
-      contract: ContractAddress.create(this.contract.index, this.contract.subindex),
+      contract: ContractAddress.create(contract.index, contract.subindex),
       method: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.view_deposit`),
       parameter: Parameter.fromHexString(serializeDepositKey(prKey, depositor).toString("hex")),
     });
@@ -153,9 +158,9 @@ export class ConcordiumReader implements ChainReader {
     return deserializeDepositRecord(res.returnValue.buffer);
   }
 
-  async contractBalance(): Promise<bigint> {
+  async contractBalance(contract: ContractRef = this.contract): Promise<bigint> {
     const info = await this.client.getInstanceInfo(
-      ContractAddress.create(this.contract.index, this.contract.subindex),
+      ContractAddress.create(contract.index, contract.subindex),
     );
     return info.amount.microCcdAmount;
   }

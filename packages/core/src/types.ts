@@ -33,17 +33,31 @@ export type DepositInfo = {
   status: DepositStatus;
   depositor: string | null;
   amountMicroCcd: bigint;
+  /** CIS-8004 token id the deposit vouches for. null when nothing was deposited. */
+  agentToken: string | null;
+  /** Who a forfeit pays, fixed at deposit time. null when nobody can be paid. */
+  forfeitTo: string | null;
 };
 
-/** A deposit only counts when the agent's own owner paid at least the repo's minimum. */
+/**
+ * A deposit only counts when the agent's own owner paid at least the repo's minimum, for this
+ * agent, and (when the repo names a maintainer account) a forfeit would pay that account.
+ */
 export function depositSatisfies(
   info: DepositInfo,
-  req: { ownerAccount: string; minMicroCcd: bigint },
+  req: {
+    ownerAccount: string;
+    minMicroCcd: bigint;
+    agentToken: string;
+    forfeitTo: string | null;
+  },
 ): boolean {
   return (
     info.status === "held" &&
     info.depositor === req.ownerAccount &&
-    info.amountMicroCcd >= req.minMicroCcd
+    info.amountMicroCcd >= req.minMicroCcd &&
+    info.agentToken === req.agentToken &&
+    (req.forfeitTo === null || info.forfeitTo === req.forfeitTo)
   );
 }
 
@@ -57,7 +71,8 @@ export interface DepositClient {
   status(prKey: string, depositor: string): Promise<DepositStatus>;
   info(prKey: string, depositor: string): Promise<DepositInfo>;
   release(prKey: string, depositor: string): Promise<TxResult>;
-  forfeit(prKey: string, depositor: string, to: string): Promise<TxResult>;
+  /** Pays the `forfeit_to` account the depositor named when depositing. */
+  forfeit(prKey: string, depositor: string): Promise<TxResult>;
 }
 
 /** Posts a Byline anchor (see anchor.ts) on chain with RegisterData, and reads one back. */
