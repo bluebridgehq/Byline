@@ -75,6 +75,8 @@ export type LiveOptions = {
   judgeTimeoutMs?: number;
   /** How long to wait for Byline to act on the PR at each step. */
   stepTimeoutMs?: number;
+  /** When the agent asks Byline to look again, in case GitHub dropped the opened event. */
+  nudgeAfterMs?: number;
   pollMs?: number;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
@@ -129,6 +131,7 @@ export class LiveRunner {
       minBalanceMicroCcd: opts.minBalanceMicroCcd ?? 50_000_000n,
       judgeTimeoutMs: opts.judgeTimeoutMs ?? 10 * 60_000,
       stepTimeoutMs: opts.stepTimeoutMs ?? 120_000,
+      nudgeAfterMs: opts.nudgeAfterMs ?? 30_000,
       pollMs: opts.pollMs ?? 1500,
       now: opts.now ?? (() => new Date()),
       sleep: opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
@@ -240,8 +243,8 @@ export class LiveRunner {
     } finally {
       this.decisions.delete(run.id);
       run.finishedAt = this.o.now().toISOString();
-      if (branch) await this.ports.deleteBranch(branch).catch(() => {});
       if (this.current === run) this.current = undefined;
+      if (branch) await this.ports.deleteBranch(branch).catch(() => {});
     }
   }
 
@@ -261,7 +264,7 @@ export class LiveRunner {
 
   private async unsigned(run: LiveRun, pr: OpenedPr): Promise<void> {
     const verdict = await this.step(run, "check", async (s) => {
-      const v = await this.waitVerdict(pr, 0);
+      const v = await this.firstVerdict(pr);
       s.detail = checkTitle(v);
       if (v.body.conclusion !== "failure")
         throw new Abort(`The check came back ${v.body.conclusion}.`);
@@ -276,7 +279,7 @@ export class LiveRunner {
 
   private async signed(run: LiveRun, pr: OpenedPr): Promise<void> {
     const first = await this.step(run, "check", async (s) => {
-      const v = await this.waitVerdict(pr, 0);
+      const v = await this.firstVerdict(pr);
       s.detail = checkTitle(v);
       if (v.body.conclusion === "failure") throw new Abort(`The check failed: ${checkTitle(v)}`);
       return v;
@@ -384,11 +387,23 @@ export class LiveRunner {
     return this.getStore().eventsForPr(this.ports.repo, pr).at(-1)?.seq ?? 0;
   }
 
-  private waitVerdict(pr: OpenedPr, afterSeq: number): Promise<StoredEvent> {
+  /** Byline's first verdict. GitHub now and then drops a webhook, so the agent asks once more. */
+  private async firstVerdict(pr: OpenedPr): Promise<StoredEvent> {
+    try {
+      return await this.waitVerdict(pr, 0, this.o.nudgeAfterMs);
+    } catch (err) {
+      if (!(err instanceof Abort)) throw err;
+      await this.ports.agentComment(pr.number, "/byline recheck");
+      return this.waitVerdict(pr, 0);
+    }
+  }
+
+  private waitVerdict(pr: OpenedPr, afterSeq: number, timeoutMs?: number): Promise<StoredEvent> {
     return this.waitEvent(
       pr.number,
       afterSeq,
       (e) => e.kind === "verdict" && e.headSha === pr.sha,
+      timeoutMs,
     ) as Promise<StoredEvent>;
   }
 
@@ -396,8 +411,9 @@ export class LiveRunner {
     pr: number,
     afterSeq: number,
     match: (e: StoredEvent) => boolean,
+    timeoutMs = this.o.stepTimeoutMs,
   ): Promise<StoredEvent | undefined> {
-    const deadline = this.o.now().getTime() + this.o.stepTimeoutMs;
+    const deadline = this.o.now().getTime() + timeoutMs;
     while (this.o.now().getTime() < deadline) {
       const hit = this.getStore()
         .eventsForPr(this.ports.repo, pr)

@@ -20,7 +20,9 @@ type Fake = {
 };
 
 /** Ports that act like GitHub, the chain and Byline itself, writing to the log as Byline would. */
-function fake(opts: { needsDeposit?: boolean; silent?: boolean; balance?: bigint } = {}): Fake {
+function fake(
+  opts: { needsDeposit?: boolean; silent?: boolean; dropOpened?: boolean; balance?: bigint } = {},
+): Fake {
   const store = new Store();
   const calls: string[] = [];
   let sha = "";
@@ -38,7 +40,7 @@ function fake(opts: { needsDeposit?: boolean; silent?: boolean; balance?: bigint
     async openPr(o) {
       calls.push(`open ${o.sign ? "signed" : "unsigned"}`);
       sha = o.sign ? "signedsha" : "plainsha";
-      if (!opts.silent) {
+      if (!opts.silent && !opts.dropOpened) {
         if (!o.sign) verdict("failure", true);
         else verdict(opts.needsDeposit === false ? "success" : "action_required");
       }
@@ -46,7 +48,9 @@ function fake(opts: { needsDeposit?: boolean; silent?: boolean; balance?: bigint
     },
     async agentComment(_pr, body) {
       calls.push(`comment ${body}`);
-      verdict("success");
+      if (opts.silent) return;
+      if (sha === "plainsha") verdict("failure", true);
+      else verdict("success");
     },
     async deleteBranch(branch) {
       calls.push(`delete ${branch.split("/")[0]}`);
@@ -88,6 +92,7 @@ function fake(opts: { needsDeposit?: boolean; silent?: boolean; balance?: bigint
 const quick: LiveOptions = {
   pollMs: 1,
   stepTimeoutMs: 300,
+  nudgeAfterMs: 50,
   sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 1))),
 };
 
@@ -164,6 +169,15 @@ describe("LiveRunner", () => {
     expect(f.calls).toEqual(["open unsigned", "delete live"]);
   });
 
+  it("asks Byline to look again when GitHub drops the opened event", async () => {
+    const f = fake({ dropOpened: true });
+    const runner = new LiveRunner(f.ports, () => f.store, quick);
+    const { run } = await runner.start("unsigned");
+    await until(run, ["done", "failed"]);
+    expect(run.state).toBe("done");
+    expect(f.calls).toEqual(["open unsigned", "comment /byline recheck", "delete live"]);
+  });
+
   it("closes the PR, which refunds it, when nobody decides in time", async () => {
     const f = fake();
     const runner = new LiveRunner(f.ports, () => f.store, { ...quick, judgeTimeoutMs: 5 });
@@ -181,7 +195,7 @@ describe("LiveRunner", () => {
     await until(run, ["done", "failed"]);
     expect(run.state).toBe("failed");
     expect(run.error).toBe("Byline did not answer in time.");
-    expect(f.calls).toEqual(["open signed", "close", "delete live"]);
+    expect(f.calls).toEqual(["open signed", "comment /byline recheck", "close", "delete live"]);
     expect((await runner.status()).current).toBeUndefined();
   });
 

@@ -655,13 +655,13 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
       const phase = run.state + run.steps.map((x) => x.state).join();
       if (phase !== said) { said = phase; announce(); }
     } catch {}
+    if (!live()) {
+      busy = false;
+      try { status = await call("/api/live"); } catch {}
+    }
     const json = JSON.stringify(run) + acting + note;
     if (json !== shown) { shown = json; render(); }
-    if (live()) { timer = setTimeout(follow, 1500); return; }
-    busy = false;
-    try { status = await call("/api/live"); } catch {}
-    shown = "";
-    render();
+    if (live()) timer = setTimeout(follow, 1500);
   }
 
   async function start() {
