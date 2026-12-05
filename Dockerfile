@@ -22,4 +22,6 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     DATABASE_PATH=/data/byline.sqlite
 EXPOSE 3000
-CMD ["pnpm", "--filter", "@byline/app", "start"]
+# Node itself is the container's main process, so the stop signal reaches the app and not a wrapper.
+WORKDIR /app/apps/app
+CMD ["node", "--import", "tsx", "src/main.ts"]
