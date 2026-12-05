@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   agentWalletFromCard,
+  cardDetails,
   githubLoginFromCard,
   normalizeGithubLogin,
   RegistryClient,
@@ -75,6 +76,14 @@ describe("RegistryClient.checkBadge", () => {
     expect(res.badgeValid).toBe(true);
     expect(res.issues).toEqual([]);
     expect(res.checks.owner_matches).toBe(true);
+    expect(res.agent).toEqual({
+      tokenId: "1372",
+      ownerAccount: "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST",
+      status: "Active",
+      agentUri:
+        "https://www.bothire.io/agents/571bb4a9-e32a-423a-961e-2b61e209e111/agent-card.json",
+      metadataHashHex: "6ff7200c4b7f9299ef426830533bde714da03086141327744424c066c5e7155d",
+    });
     expect(f.calls[0]?.url).toBe(
       "https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9Vd7jebVDAPNaAPM7W?network=testnet",
     );
@@ -90,14 +99,18 @@ describe("RegistryClient.checkBadge", () => {
 });
 
 describe("RegistryClient.fetchCard", () => {
-  it("hashes the exact bytes served and reads the GitHub login and agent wallet", async () => {
+  it("hashes the exact bytes served and reads what a person needs from the card", async () => {
     const meta = fixtureJson<{ metadata_hash_hex: string }>("agent-card.meta.json");
     const f = fakeFetch(() => new Response(fixture("agent-card.json")));
     const card = await client(f.fn).fetchCard("https://example.com/card.json");
     expect(card).toEqual({
       sha256Hex: meta.metadata_hash_hex,
+      name: "byline-good-agent",
+      description: "Byline demo agent",
+      version: "1.0.0",
       githubLogin: "byline-good-agent",
       agentWallet: expect.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{50}$/),
+      badge: "JyP9X5PpNatg3zfjCcn3S",
     });
   });
 
@@ -106,6 +119,36 @@ describe("RegistryClient.fetchCard", () => {
     const card = await client(f.fn).fetchCard("https://example.com/card.json");
     expect(card.sha256Hex).toMatch(/^[0-9a-f]{64}$/);
     expect(card.githubLogin).toBeUndefined();
+  });
+});
+
+describe("cardDetails", () => {
+  it("keeps well formed fields and drops the rest", () => {
+    const key = "ab".repeat(32);
+    expect(
+      cardDetails({
+        name: "  Docs helper ",
+        description: 42,
+        capabilities: {
+          extensions: [
+            {
+              uri: "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+              params: {
+                tokenAddress: "ccd:x/cis-2:JyP9YSCjpdgazGZyjhnnX",
+                externalReference: { identifier: key.toUpperCase() },
+                services: { github: "https://github.com/docs-bot" },
+              },
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      name: "Docs helper",
+      githubLogin: "docs-bot",
+      pubKeyHex: key,
+      badge: "JyP9YSCjpdgazGZyjhnnX",
+    });
+    expect(cardDetails("not a card")).toEqual({});
   });
 });
 

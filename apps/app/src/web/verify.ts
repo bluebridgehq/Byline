@@ -1,0 +1,405 @@
+// The Verify your agent page. Concordium's MCP server builds each transaction on Byline's server;
+// the owner's Concordium browser wallet signs it. The agent's key is made and kept in this tab.
+import {
+  AccountTransactionType,
+  CcdAmount,
+  ContractAddress,
+  Energy,
+  ReceiveName,
+} from "@concordium/web-sdk";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { parsePrivateKeyPem, privateKeyPem, publicKeyLine, toHex } from "./openssh.ts";
+
+type WalletTx = {
+  contract: { index: number; subindex: number };
+  receiveName: string;
+  parameterHex: string;
+  energy: number;
+};
+
+type Status = {
+  boundTo: string | null;
+  agent: {
+    tokenId: string;
+    badge: string;
+    ownerAccount: string;
+    agentUri: string | null;
+    metadataHashHex: string | null;
+  } | null;
+  cardUri: string | null;
+  cardHosted: boolean;
+  badge: { valid: boolean; issues: string[] } | null;
+};
+
+type Wallet = {
+  requestAccounts(): Promise<string[]>;
+  getSelectedChain?(): Promise<string | undefined>;
+  sendTransaction(
+    account: string,
+    type: AccountTransactionType,
+    payload: unknown,
+    parameters?: unknown,
+    schema?: unknown,
+  ): Promise<string>;
+};
+
+declare global {
+  interface Window {
+    concordium?: Wallet;
+  }
+}
+
+const KEY_FILE = "byline_agent_ed25519";
+const EXPLORER = "https://ccdexplorer.io/testnet/transaction/";
+
+const state = {
+  account: "",
+  name: "",
+  description: "",
+  githubLogin: "",
+  seed: null as Uint8Array | null,
+  pub: null as Uint8Array | null,
+  wallet: null as Wallet | null,
+  busy: false,
+};
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const pubHex = () => (state.pub ? toHex(state.pub) : "");
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-6)}`;
+
+function showError(message: string | null) {
+  const el = $("error");
+  el.textContent = message ?? "";
+  el.hidden = !message;
+}
+
+const STEPS = ["connect", "describe", "key", "sign", "done"] as const;
+type Step = (typeof STEPS)[number];
+
+function go(step: Step) {
+  for (const s of STEPS) $(`s-${s}`).hidden = s !== step;
+  const at = STEPS.indexOf(step);
+  for (const li of document.querySelectorAll<HTMLLIElement>("#steps li")) {
+    const i = STEPS.indexOf(li.dataset.step as Step);
+    li.classList.toggle("done", i < at || step === "done");
+    li.classList.toggle("current", i === at && step !== "done");
+  }
+  showError(null);
+  $(`s-${step}`).querySelector<HTMLElement>("h2")?.focus?.();
+}
+
+async function api<T>(path: string, body?: Record<string, unknown>): Promise<T> {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: body ? { "content-type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error ?? `Byline answered ${res.status}`);
+  return data;
+}
+
+const status = () =>
+  api<Status>(
+    `/api/onboard/status?account=${encodeURIComponent(state.account)}&pubKeyHex=${pubHex()}`,
+  );
+
+// Step 1: the wallet.
+
+async function findWallet(): Promise<Wallet | null> {
+  if (window.concordium) return window.concordium;
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(window.concordium ?? null), 2500);
+    window.addEventListener(
+      "concordium#initialized",
+      () => {
+        clearTimeout(t);
+        resolve(window.concordium ?? null);
+      },
+      { once: true },
+    );
+  });
+}
+
+async function connect() {
+  showError(null);
+  const wallet = await findWallet();
+  if (!wallet) {
+    $("no-wallet").hidden = false;
+    return;
+  }
+  try {
+    const [account] = await wallet.requestAccounts();
+    if (!account) throw new Error("the wallet connected no account");
+    state.wallet = wallet;
+    state.account = account;
+    $("owner").textContent = account;
+    $("note-connect").textContent = short(account);
+    go("describe");
+    $<HTMLInputElement>("name").focus();
+  } catch (err) {
+    showError(`The wallet did not connect: ${(err as Error).message ?? "request declined"}`);
+  }
+}
+
+// Step 2: the card's details.
+
+function describe(event: SubmitEvent) {
+  event.preventDefault();
+  const name = $<HTMLInputElement>("name").value.trim();
+  const description = $<HTMLTextAreaElement>("description").value.trim();
+  const github = $<HTMLInputElement>("github")
+    .value.trim()
+    .replace(/^@/, "")
+    .replace(/^https?:\/\/github\.com\//i, "");
+  if (!name || !description || !github) return showError("Fill in all three fields.");
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(github)) {
+    return showError(`"${github}" is not a GitHub login.`);
+  }
+  Object.assign(state, { name, description, githubLogin: github });
+  $("band-title").textContent = name;
+  $("band-intro").textContent = `Being verified for github.com/${github}`;
+  $("note-describe").textContent = `${name}, ${github}`;
+  go("key");
+}
+
+// Step 3: the agent's key, made and kept in this tab.
+
+function setKey(seed: Uint8Array, pub: Uint8Array, saved: boolean) {
+  state.seed = seed;
+  state.pub = pub;
+  $("key-public").textContent = publicKeyLine(pub, "byline-agent");
+  $("key-box").hidden = false;
+  $("key-make-row").hidden = true;
+  if (saved) keySaved("Using the key file you chose.");
+}
+
+function keySaved(note: string) {
+  $("key-saved-note").textContent = note;
+  $<HTMLButtonElement>("key-continue").disabled = false;
+  $("key-continue-hint").textContent = "The key is saved.";
+  $("note-key").textContent = `${KEY_FILE} saved`;
+  $("key-or").hidden = true;
+  $("key-load-row").hidden = true;
+}
+
+function makeKey() {
+  const seed = ed25519.utils.randomSecretKey();
+  setKey(seed, ed25519.getPublicKey(seed), false);
+}
+
+function saveKey() {
+  if (!state.seed || !state.pub) return;
+  const check = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+  const pem = privateKeyPem(state.seed, state.pub, "byline-agent", check);
+  const url = URL.createObjectURL(new Blob([pem], { type: "application/octet-stream" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = KEY_FILE;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  keySaved(`Saved ${KEY_FILE} to your downloads. Keep it private.`);
+}
+
+async function loadKey(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    const { seed, pub } = parsePrivateKeyPem(await file.text());
+    if (toHex(ed25519.getPublicKey(seed)) !== toHex(pub))
+      throw new Error("the key file is damaged");
+    setKey(seed, pub, true);
+    showError(null);
+  } catch (err) {
+    showError(`That file is not a usable key: ${(err as Error).message}`);
+  }
+}
+
+// Step 4: three transactions, each skipped when the chain already has it.
+
+type Row = "bind" | "register" | "pin";
+
+function row(id: Row, mode: "idle" | "active" | "done", text: string, tx?: string) {
+  const li = $(`tx-${id}`);
+  li.classList.toggle("active", mode === "active");
+  li.classList.toggle("done", mode === "done");
+  li.querySelector(".tx-link")?.remove();
+  const statusEl = li.querySelector<HTMLElement>(".tx-status");
+  if (statusEl) {
+    statusEl.textContent = text;
+    statusEl.hidden = !!tx;
+  }
+  if (tx) {
+    const a = document.createElement("a");
+    a.className = "tx-link";
+    a.href = `${EXPLORER}${tx}`;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = `Finalized · ${tx.slice(0, 8)}`;
+    li.append(a);
+  }
+}
+
+/** The bytes go to the wallet as a fixed size byte array, so it signs exactly what was built. */
+function byteArraySchema(length: number): string {
+  const b = [30, length & 255, (length >>> 8) & 255, (length >>> 16) & 255, (length >>> 24) & 255];
+  return btoa(String.fromCharCode(...b));
+}
+
+async function send(tx: WalletTx): Promise<string> {
+  if (!state.wallet) throw new Error("the wallet is not connected");
+  // The wallet only signs for a site it lists as connected to this account. Asking again is silent
+  // when it does, and brings back the connect prompt when it has dropped the site.
+  const accounts = await state.wallet.requestAccounts();
+  if (!accounts.includes(state.account)) {
+    throw new Error(
+      `the wallet has not connected ${short(state.account)} to this site. Connect it in the wallet`,
+    );
+  }
+  return state.wallet.sendTransaction(
+    state.account,
+    AccountTransactionType.Update,
+    {
+      amount: CcdAmount.zero(),
+      address: ContractAddress.create(tx.contract.index, tx.contract.subindex),
+      receiveName: ReceiveName.fromString(tx.receiveName),
+      maxContractExecutionEnergy: Energy.create(tx.energy),
+    },
+    tx.parameterHex,
+    { type: "parameter", value: byteArraySchema(tx.parameterHex.length / 2) },
+  );
+}
+
+/** Waits until the registry's indexer shows what a finalized transaction did. */
+async function until(what: string, ok: (s: Status) => boolean): Promise<Status> {
+  for (let i = 0; i < 60; i++) {
+    const s = await status();
+    if (ok(s)) return s;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  throw new Error(`${what} did not show up on chain after three minutes. Check it on CCDExplorer`);
+}
+
+const hexBytes = (hex: string) =>
+  Uint8Array.from(hex.match(/../g) ?? [], (h) => Number.parseInt(h, 16));
+
+async function sign() {
+  if (state.busy || !state.seed) return;
+  state.busy = true;
+  const button = $<HTMLButtonElement>("sign");
+  button.disabled = true;
+  showError(null);
+  const me = { account: state.account, pubKeyHex: pubHex() };
+  let current: Row = "bind";
+  try {
+    let s = await status();
+    if (s.boundTo && s.boundTo !== state.account) {
+      throw new Error(`this key is bound to another account (${short(s.boundTo)}). Make a new key`);
+    }
+    if (s.boundTo) {
+      row("bind", "done", "Already on chain");
+    } else {
+      row("bind", "active", "Approve in your wallet");
+      const { bytesHex } = await api<{ bytesHex: string }>("/api/onboard/canonical", me);
+      const signatureHex = toHex(ed25519.sign(hexBytes(bytesHex), state.seed));
+      const tx = await send(await api<WalletTx>("/api/onboard/bind", { ...me, signatureHex }));
+      row("bind", "active", "Finalizing on chain");
+      s = await until("The key binding", (x) => x.boundTo === state.account);
+      row("bind", "done", "", tx);
+    }
+
+    current = "register";
+    if (s.agent) {
+      row("register", "done", `Already token ${s.agent.tokenId}`);
+    } else {
+      row("register", "active", "Approve in your wallet");
+      const tx = await send(await api<WalletTx>("/api/onboard/register", me));
+      row("register", "active", "Finalizing on chain");
+      s = await until("The registration", (x) => !!x.agent);
+      row("register", "done", "", tx);
+    }
+
+    current = "pin";
+    if (s.cardHosted) {
+      row("pin", "done", "Already in place");
+    } else {
+      row("pin", "active", "Approve in your wallet");
+      const card = await api<{ cardJson: string; sha256: string; tx: WalletTx }>(
+        "/api/onboard/card",
+        { ...me, name: state.name, description: state.description, githubLogin: state.githubLogin },
+      );
+      const tx = await send(card.tx);
+      row("pin", "active", "Finalizing on chain");
+      await until(
+        "The pinned card",
+        (x) => x.agent?.agentUri === x.cardUri && x.agent?.metadataHashHex === card.sha256,
+      );
+      await api("/api/cards", { pubKeyHex: pubHex(), cardJson: card.cardJson });
+      s = await until("The hosted card", (x) => x.cardHosted);
+      row("pin", "done", "", tx);
+    }
+    finish(s);
+  } catch (err) {
+    row(current, "idle", "Not done");
+    const message = (err as Error)?.message ?? String(err);
+    showError(`Stopped at this step: ${message}. Press Try again to carry on from here.`);
+    button.textContent = "Try again";
+  } finally {
+    state.busy = false;
+    button.disabled = false;
+  }
+}
+
+// Step 5: done.
+
+function finish(s: Status) {
+  if (!s.agent) return;
+  const origin = window.location.origin;
+  $<HTMLAnchorElement>("standing-link").href = `${origin}/a/${s.agent.badge}`;
+  $<HTMLAnchorElement>("card-link").href = `${origin}/a/${s.agent.badge}#card`;
+  $("note-sign").textContent = `Token ${s.agent.tokenId}`;
+  $("band-intro").textContent = `Token ${s.agent.tokenId}, badge ${s.agent.badge}`;
+  $("commands").textContent = [
+    `mv ~/Downloads/${KEY_FILE} ~/.ssh/ && chmod 600 ~/.ssh/${KEY_FILE}`,
+    `ssh-keygen -y -f ~/.ssh/${KEY_FILE} > ~/.ssh/${KEY_FILE}.pub`,
+    "git config gpg.format ssh",
+    `git config user.signingkey ~/.ssh/${KEY_FILE}.pub`,
+    "git config commit.gpgsign true",
+  ].join("\n");
+  const checks = $("badge-checks");
+  checks.replaceChildren();
+  const lines = s.badge?.valid
+    ? [
+        "Key bound to a verified identity",
+        "Agent registered and active",
+        "Agent Card matches the hash on chain",
+      ]
+    : [`Badge not valid yet: ${s.badge?.issues.join("; ") || "no reason given"}`];
+  for (const text of lines) {
+    const li = document.createElement("li");
+    const mark = document.createElement("span");
+    mark.className = "check";
+    mark.textContent = s.badge?.valid ? "✓" : "!";
+    li.append(mark, document.createTextNode(text));
+    checks.append(li);
+  }
+  go("done");
+}
+
+async function copyCommands() {
+  await navigator.clipboard.writeText($("commands").textContent ?? "");
+  $("copy").textContent = "Copied";
+}
+
+$("connect").addEventListener("click", connect);
+$<HTMLFormElement>("describe").addEventListener("submit", describe);
+$("make-key").addEventListener("click", makeKey);
+$("save-key").addEventListener("click", saveKey);
+$("key-file").addEventListener("change", loadKey);
+$("key-continue").addEventListener("click", () => {
+  go("sign");
+  void sign();
+});
+$("sign").addEventListener("click", () => void sign());
+$("copy").addEventListener("click", () => void copyCommands());
+go("connect");

@@ -4,6 +4,7 @@ import {
   ConcordiumAnchorer,
   ConcordiumBountyClient,
   ConcordiumDepositClient,
+  ConcordiumMcpClient,
   loadWalletFile,
   SponsorService,
 } from "@byline/chain";
@@ -25,7 +26,9 @@ import {
 } from "@byline/core";
 import type { ApplicationFunctionOptions, Context, Probot } from "probot";
 import { anchorOf, startAnchoring } from "./anchoring.ts";
+import { cardsHandler } from "./cards.ts";
 import { evidencePack } from "./evidence.ts";
+import { onboardHandler } from "./onboard.ts";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
 import {
@@ -38,6 +41,7 @@ import {
   outcomeOf,
   RECHECK_ACTION,
 } from "./report.ts";
+import { siteHandler } from "./site.ts";
 import { standingHandler } from "./standing.ts";
 import { openStore, type Store } from "./store.ts";
 import { addVouch, findEntry, isGithubLogin, VOUCH_FILES } from "./vouch.ts";
@@ -182,6 +186,17 @@ export function createApp(deps: AppDeps = {}) {
     // Public standing API. Only a real server has addHandler; tests call the handler directly.
     try {
       options?.addHandler(standingHandler(getStore, getRegistry, getAnchorer));
+      // Card hosting reads the chain fresh: a cached entry could still hold the old hash.
+      const publicUrl = process.env.PUBLIC_URL;
+      const fresh = () => new RegistryClient(registryConfigFromEnv());
+      options?.addHandler(siteHandler(getStore, fresh, publicUrl));
+      if (publicUrl) {
+        options?.addHandler(cardsHandler(getStore, fresh, publicUrl));
+        const mcp = new ConcordiumMcpClient({ network: "testnet" });
+        options?.addHandler(
+          onboardHandler(() => ({ mcp, registry: fresh(), store: getStore(), publicUrl })),
+        );
+      }
     } catch {
       app.log.debug("no HTTP server, standing API not mounted");
     }

@@ -32,10 +32,19 @@ importers:
       '@byline/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@concordium/web-sdk':
+        specifier: 12.1.0
+        version: 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
       probot:
         specifier: ^14.3.7
         version: 14.3.7
     devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       nock:
         specifier: ^15.0.6
         version: 15.0.6

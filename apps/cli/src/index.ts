@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { createInterface } from "node:readline";
 import {
   bindKeyOnChain,
   buildAgentCardJson,
@@ -24,6 +26,7 @@ import {
   resolvePath,
 } from "./args.ts";
 import { helpText, isCommand } from "./commands.ts";
+import { DEFAULT_BYLINE_URL, runSetup } from "./setup.ts";
 
 const DEFAULT_KEY_PATH = "~/.ssh/byline_agent_ed25519";
 
@@ -41,6 +44,25 @@ function resolvePubKeyHex(flags: Record<string, string | boolean>): string {
     return parseOpenSshEd25519PublicKey(readFileSync(pubPath, "utf8")).publicKeyHex;
   }
   return parseOpenSshEd25519PrivateKey(readFileSync(keyPath, "utf8")).publicKeyHex;
+}
+
+function createKey(keyPath: string, comment: string): void {
+  mkdirSync(dirname(keyPath), { recursive: true });
+  execFileSync("ssh-keygen", ["-t", "ed25519", "-C", comment, "-f", keyPath, "-N", "", "-q"], {
+    stdio: "inherit",
+  });
+}
+
+function configureGitSigning(pubPath: string, repo: string | null): void {
+  const git = (...args: string[]) =>
+    execFileSync("git", repo ? ["-C", repo, "config", ...args] : ["config", "--global", ...args], {
+      stdio: "inherit",
+    });
+  if (repo)
+    execFileSync("git", ["-C", repo, "rev-parse", "--is-inside-work-tree"], { stdio: "ignore" });
+  git("gpg.format", "ssh");
+  git("user.signingkey", pubPath);
+  git("commit.gpgsign", "true");
 }
 
 function cmdInit(argv: string[]): number {
@@ -63,10 +85,7 @@ function cmdInit(argv: string[]): number {
     rmSync(keyPath, { force: true });
     rmSync(`${keyPath}.pub`, { force: true });
   }
-  mkdirSync(dirname(keyPath), { recursive: true });
-  execFileSync("ssh-keygen", ["-t", "ed25519", "-C", comment, "-f", keyPath, "-N", ""], {
-    stdio: "inherit",
-  });
+  createKey(keyPath, comment);
   const parsed = parseOpenSshEd25519PrivateKey(readFileSync(keyPath, "utf8"));
   console.log(`Created Ed25519 signing key at ${keyPath}`);
   console.log(`pubKeyHex:   ${parsed.publicKeyHex}`);
@@ -184,20 +203,7 @@ function cmdGitSetup(argv: string[]): number {
   if (!existsSync(pubPath)) throw new Error(`Public key not found at ${pubPath}`);
   const global = getBoolFlag(flags, "global");
   const repo = resolvePath(getStringFlag(flags, "repo") ?? invocationDir());
-  const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      global ? ["config", "--global", ...args] : ["-C", repo, "config", ...args],
-      {
-        stdio: "inherit",
-      },
-    );
-  if (!global) {
-    execFileSync("git", ["-C", repo, "rev-parse", "--is-inside-work-tree"], { stdio: "ignore" });
-  }
-  git("gpg.format", "ssh");
-  git("user.signingkey", pubPath);
-  git("commit.gpgsign", "true");
+  configureGitSigning(pubPath, global ? null : repo);
   console.log(`Configured git SSH signing (${global ? "global" : repo}) with ${pubPath}`);
   return 0;
 }
@@ -282,6 +288,96 @@ async function cmdDeposit(argv: string[]): Promise<number> {
   return 0;
 }
 
+async function ask(question: string): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await new Promise<string>((resolve) => rl.question(question, resolve));
+  rl.close();
+  return answer.trim();
+}
+
+async function cmdSetup(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv);
+  const walletFlag = getStringFlag(flags, "wallet") ?? (await ask("Owner wallet export file: "));
+  const walletPath = resolvePath(walletFlag);
+  if (!existsSync(walletPath)) {
+    throw new Error(
+      `no wallet file at ${walletPath}. Make one with: pnpm wallet:import <account address> ${walletFlag}`,
+    );
+  }
+  const wallet = loadWalletFile(walletPath);
+  const keyPath = resolvePath(getStringFlag(flags, "key") ?? DEFAULT_KEY_PATH);
+  const namespace = getStringFlag(flags, "namespace") ?? DEFAULT_CIS8_NAMESPACE;
+  const bylineUrl = getStringFlag(flags, "byline") ?? process.env.BYLINE_URL ?? DEFAULT_BYLINE_URL;
+  const registry = new RegistryClient({ ...TESTNET, namespace });
+  const repoFlag = getStringFlag(flags, "repo");
+  const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
+  const pubKey = () => parseOpenSshEd25519PrivateKey(readFileSync(keyPath, "utf8")).publicKeyHex;
+
+  console.log(`Setting up an agent owned by ${wallet.address}, hosted by ${bylineUrl}`);
+  const result = await runSetup(
+    {
+      account: wallet.address,
+      bylineUrl,
+      repo: repoFlag === undefined ? undefined : resolvePath(repoFlag),
+      details: {
+        name: getStringFlag(flags, "name"),
+        description: getStringFlag(flags, "description"),
+        githubLogin: getStringFlag(flags, "github"),
+      },
+    },
+    {
+      log: (line) => console.log(line),
+      ask,
+      ensureKey: () => {
+        const created = !existsSync(keyPath);
+        if (created) createKey(keyPath, "byline-agent");
+        return { pubKeyHex: pubKey(), created };
+      },
+      ownerOfKey: (k) => registry.ownerOfKey(k),
+      agentByKey: (k) => registry.agentByKey(k),
+      bind: async () => ({
+        txHash: (await bindKeyOnChain({ keyPath, wallet, namespace })).tx.txHash,
+      }),
+      register: async () => ({
+        txHash: (await registerAgentOnChain({ wallet, pubKeyHex: pubKey(), namespace, registry }))
+          .tx.txHash,
+      }),
+      buildCard: async (d) => {
+        const card = await buildAgentCardJson({
+          ...d,
+          ownerAccount: wallet.address,
+          agentWallet: wallet.address,
+          namespace,
+          pubKeyHex: pubKey(),
+        });
+        return { json: card.card_json, sha256: sha256(card.card_json) };
+      },
+      pin: (tokenId, agentUri, metadataHashHex) =>
+        repinAgentUriOnChain({ wallet, tokenId, agentUri, metadataHashHex }),
+      servedCardSha: async (uri) => {
+        const res = await fetch(uri).catch(() => null);
+        return res?.ok ? sha256(Buffer.from(await res.arrayBuffer())) : null;
+      },
+      uploadCard: async (pubKeyHex, cardJson) => {
+        const res = await fetch(`${bylineUrl.replace(/\/$/, "")}/api/cards`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ pubKeyHex, cardJson }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(`Byline did not take the card: ${body.error ?? res.status}`);
+        }
+      },
+      gitSetup: (repo) => configureGitSigning(`${keyPath}.pub`, resolvePath(repo)),
+      checkBadge: (badge) => registry.checkBadge(badge),
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    },
+  );
+  console.log(`\nDone. Agent token ${result.tokenId}, badge ${result.badge}.`);
+  return result.badgeValid ? 0 : 1;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
@@ -294,6 +390,8 @@ export async function main(argv: string[]): Promise<number> {
   }
   try {
     switch (cmd) {
+      case "setup":
+        return await cmdSetup(rest);
       case "init":
         return cmdInit(rest);
       case "bind":

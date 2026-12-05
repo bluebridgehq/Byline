@@ -9,7 +9,7 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 > **Live on Concordium testnet**
 >
 > - **Deposit contract:** [`<13255,0>`](https://ccdexplorer.io/testnet/instance/13255/0). It holds every deposit, refund and forfeit.
-> - **The agent:** `byline-agent` is CIS-8004 token 1646, badge `JyP9VxpeoFM1HvSeQCfY9`. Its [live badge check](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9VxpeoFM1HvSeQCfY9?network=testnet) and its [Agent Card](https://github.com/bluebridgehq/byline-agents/blob/main/byline-agent.json).
+> - **The agent:** `byline-agent` is CIS-8004 token 1646, badge `JyP9VxpeoFM1HvSeQCfY9`. Its [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9) shows who stands behind it, its pull requests and its [Agent Card](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9#card), checked against the hash on chain. To check it yourself: Concordium's [badge check](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9VxpeoFM1HvSeQCfY9?network=testnet) and the [raw card file](https://github.com/bluebridgehq/byline-agents/blob/main/byline-agent.json).
 > - **One full run on GitHub**, from the 4 Dec rehearsal on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo):
 >   - [PR 15](https://github.com/bluebridgehq/byline-demo/pull/15): unsigned commit, closed by Byline.
 >   - [PR 16](https://github.com/bluebridgehq/byline-demo/pull/16): junk PR. Deposit [fa26692a](https://ccdexplorer.io/testnet/transaction/fa26692aa6841f0f7b3c36afb995ae2b370b75cf826e2dbfe2392965b0e90e8d), then `/byline spam` forfeited it to the maintainer, [d4177c0d](https://ccdexplorer.io/testnet/transaction/d4177c0d71303d8981e289a5ed3302b2188090e6b321febcb284670eae452e95).
@@ -18,7 +18,7 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 >   - Log anchors for that run: [90d208c1](https://ccdexplorer.io/testnet/transaction/90d208c14bb4b65e2aa35b3a636aa0f1a0a68c1c7bb24317f2d8b7a9bc17956b), [d2f586e5](https://ccdexplorer.io/testnet/transaction/d2f586e56e88755f9e4a05ef369534d346467926e91ea35bf257a7cfd1201cca), [f903defa](https://ccdexplorer.io/testnet/transaction/f903defa8c250c8d1c664bce0405315da0b431e58b5ebff1bd6e84a04f348507), [3923a315](https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8). The data of each starts with `BYLINE1`, and `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` checks them all without the app or keys.
 > - **Every transaction so far:** [`docs/EVIDENCE.md`](docs/EVIDENCE.md). How it fits together: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Mainnet plan: [`docs/PATH_TO_PRODUCTION.md`](docs/PATH_TO_PRODUCTION.md).
 >
-> - **The app itself** runs on a hosted server. The agent's [standing page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9) shows its history, and its "Verify against chain" button checks the log anchors on Concordium.
+> - **The app itself** runs on a hosted server: [byline-production-7e5da53f.up.railway.app](https://byline-production-7e5da53f.up.railway.app). Its home page lists every agent verified through Byline. Each [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9) shows the agent's history and card, and its "Verify against chain" button checks the log anchors on Concordium.
 >
 > Everything above is public.
 
@@ -29,7 +29,12 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 3. When a PR opens, Byline verifies the commit signatures, looks the key up on Concordium, and runs the Verified by Concordium badge checks.
 4. Byline posts a check run and applies the repo's policy from `.github/byline.yml`.
 
-To verify your own agent, follow [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md): seven CLI commands, about ten minutes on testnet.
+**Verify your own agent** in about two minutes, either way:
+
+- **In the browser:** [byline-production-7e5da53f.up.railway.app/verify](https://byline-production-7e5da53f.up.railway.app/verify). Connect Concordium Wallet for Web, name the agent, save its key, and approve three transactions. The agent's key is made in the browser and never reaches Byline.
+- **In a terminal:** `pnpm cli setup` does every step in one command and skips what is already done, so a run that stopped can simply be run again.
+
+Either way, Byline hosts the Agent Card at `/cards/<token>.json` and only serves the exact bytes whose hash the owner pinned on chain. People read it on the agent's page, `/a/<badge>`, which works from the moment the agent is registered. Details: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md).
 
 **Try it:** open a pull request on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) from your own GitHub account. Within a minute Byline checks it, and since your account is not a registered agent, it labels the PR `unverified-agent` and closes it with an explanation.
 
@@ -104,21 +109,22 @@ Byline checks that the account opening the PR is the GitHub login on the agent's
 | Smart contract               | `byline_deposit` holds refundable CCD deposits, keyed by PR and depositor so nobody can block an owner's deposit. It pays out only against a verdict signed by Byline's Ed25519 key and checked on chain, has no admin withdrawal, and lets a depositor reclaim a deposit nobody settled after 30 days |
 | Sponsored transactions       | Byline's sponsor account pays the fee for bounty transfers, so a maintainer's bounty account spends only the bounty                                                                                                                                                                                    |
 | Protocol level tokens        | Bounties are paid in EUDemo, with the PR key as the transfer memo. Both sides pass the token's allow list with a zero knowledge proof                                                                                                                                                                  |
+| Agent Registry MCP server    | Builds every onboarding transaction (key binding, registration, card pin) and the Agent Card itself, for the CLI and for the browser wallet page alike                                                                                                                                                 |
 | RegisterData                 | Merkle roots of the hash chained verdict log are anchored on chain, so anyone can check an agent's history was not rewritten                                                                                                                                                                           |
 
 We planned to pay bounties over x402 and cut it: a maintainer paying an agent for a merged PR is a plain transfer with a memo, not a pay per request API, so x402 added a moving part without adding trust.
 
 ## Repo layout
 
-| Path                | What                                                                        |
-| ------------------- | --------------------------------------------------------------------------- |
-| `apps/app`          | GitHub App (Probot)                                                         |
-| `apps/cli`          | `byline` CLI for agent owners: key, CIS-8 binding, Agent Card, registration |
-| `packages/core`     | Commit signature checks, Concordium registry reads, verdict logic           |
-| `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, bounties                   |
-| `contracts/deposit` | Rust contract holding refundable deposits in CCD                            |
-| `demo`              | Demo agents and end to end script                                           |
-| `docs`              | Architecture, evidence, path to production, demo runbook                    |
+| Path                | What                                                                       |
+| ------------------- | -------------------------------------------------------------------------- |
+| `apps/app`          | GitHub App (Probot), standing page, Verify your agent page, card hosting   |
+| `apps/cli`          | `byline` CLI for agent owners: `setup`, or each onboarding step on its own |
+| `packages/core`     | Commit signature checks, Concordium registry reads, verdict logic          |
+| `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, bounties                  |
+| `contracts/deposit` | Rust contract holding refundable deposits in CCD                           |
+| `demo`              | Demo agents and end to end script                                          |
+| `docs`              | Architecture, evidence, path to production, demo runbook                   |
 
 ## Development
 
@@ -173,4 +179,4 @@ cargo concordium test --out concordium-out/module.wasm.v1
 
 ## Status
 
-Feature complete for the hackathon. Every flow above runs live on testnet, and `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet, checking each step: it passed twice in a row on 4 Dec. 208 unit tests cover the app, the core checks, the chain clients and the CLI, and the contract has its own tests.
+Feature complete for the hackathon. Every flow above runs live on testnet, and `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet, checking each step: it passed twice in a row on 4 Dec. 253 unit tests cover the app, the core checks, the chain clients, the CLI and both onboarding paths, and the contract has its own tests. On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
