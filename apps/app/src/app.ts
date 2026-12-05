@@ -25,6 +25,7 @@ import {
 } from "@byline/core";
 import type { ApplicationFunctionOptions, Context, Probot } from "probot";
 import { anchorOf, startAnchoring } from "./anchoring.ts";
+import { cardsHandler } from "./cards.ts";
 import { evidencePack } from "./evidence.ts";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
 import { KeyedQueue } from "./queue.ts";
@@ -182,6 +183,12 @@ export function createApp(deps: AppDeps = {}) {
     // Public standing API. Only a real server has addHandler; tests call the handler directly.
     try {
       options?.addHandler(standingHandler(getStore, getRegistry, getAnchorer));
+      // Card hosting reads the chain fresh: a cached entry could still hold the old hash.
+      const publicUrl = process.env.PUBLIC_URL;
+      if (publicUrl) {
+        const fresh = () => new RegistryClient(registryConfigFromEnv());
+        options?.addHandler(cardsHandler(getStore, fresh, publicUrl));
+      }
     } catch {
       app.log.debug("no HTTP server, standing API not mounted");
     }

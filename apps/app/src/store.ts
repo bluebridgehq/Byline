@@ -78,7 +78,29 @@ export class Store {
         tx_hash TEXT NOT NULL,
         at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS cards (
+        token_id TEXT PRIMARY KEY,
+        pub_key_hex TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        body TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
     `);
+  }
+
+  /** Keeps an Agent Card Byline serves at /cards/<token>.json. A newer card for a token replaces it. */
+  saveCard(card: { tokenId: string; pubKeyHex: string; sha256: string; body: string }): void {
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO cards (token_id, pub_key_hex, sha256, body, at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(card.tokenId, card.pubKeyHex, card.sha256, card.body, new Date().toISOString());
+  }
+
+  card(tokenId: string): { body: string; sha256: string } | undefined {
+    return this.db.prepare("SELECT body, sha256 FROM cards WHERE token_id = ?").get(tokenId) as
+      | { body: string; sha256: string }
+      | undefined;
   }
 
   /** True the first time a delivery id is seen, false for a duplicate. */
