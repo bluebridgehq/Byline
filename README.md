@@ -12,7 +12,7 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 
 > **Judges, start here:** [the judges page](https://byline-production-7e5da53f.up.railway.app/judges) is a short tour with live numbers and a link to check every claim. The short version:
 >
-> 1. [PR 17](https://github.com/bluebridgehq/byline-demo/pull/17): Claude Code, acting as a registered agent, paid its own deposit, was merged and refunded, and got a bounty. Every step is a transaction.
+> 1. [PR 22](https://github.com/bluebridgehq/byline-demo/pull/22): Claude Code, acting as a registered agent, used Byline's MCP tools to pay its own deposit, was merged and refunded, and got a bounty. Every step is a transaction.
 > 2. [byline-agent's page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9): who stands behind it and its Agent Card. Press **Verify against chain**.
 > 3. Open a PR on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) yourself: Byline closes it within a minute, since you are not a registered agent.
 > 4. `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` checks every log anchor on Concordium, with no app and no keys.

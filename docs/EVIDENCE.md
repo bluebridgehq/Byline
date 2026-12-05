@@ -52,7 +52,7 @@ An audit on 4 Dec found two problems in the first contract: anyone could block a
 These ran on older setups and stay on chain as history.
 
 <details>
-<summary><b>4 Dec: first run with Claude Code as the agent</b>, before the MCP tools. This is the run the judges page shows.</summary>
+<summary><b>4 Dec: first run with Claude Code as the agent</b>, before the MCP tools</summary>
 
 `pnpm demo:e2e --reset --ai` on the current contract. Every step passed in 4.5 minutes.
 

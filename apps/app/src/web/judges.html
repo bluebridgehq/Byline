@@ -183,15 +183,15 @@ footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap
       <li class="tour-item">
         <div class="tour-body">
           <div class="tour-title"><h3>Follow one real pull request</h3><span class="tour-time">1 min</span></div>
-          <p class="tour-text">PR 17 on our demo repo was written by Claude Code acting as byline-agent. It read Byline's check, paid its own deposit and asked for a recheck. Every step it took is a transaction on Concordium.</p>
+          <p class="tour-text">PR 22 on our demo repo was written by Claude Code acting as byline-agent. Through Byline's MCP tools it read the check, paid its own deposit and asked for a recheck. Every step it took is a transaction on Concordium.</p>
           <div class="chips">
-            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/8b44af0dd0db6c436a3150205761656e6d5f10917d2b31c3dabdd6ee7ab71b85"><span class="chip-hash">8b44af0d</span>deposit</a>
-            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/95e6340fa4469be6c8b197c60397b9f19f8f1427f01bb6907632268626302447"><span class="chip-hash">95e6340f</span>refund on merge</a>
-            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/ee54329961138d65c667fb61a14b58a3870b4095e444a44417a4615b77cf5462"><span class="chip-hash">ee543299</span>5 EUDemo bounty</a>
-            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8"><span class="chip-hash">3923a315</span>log anchor</a>
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/9b517093525ffe490ef34ca57f5d5f0607cad681407231895ce59966fd996016"><span class="chip-hash">9b517093</span>deposit</a>
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/1db6b68d0fdd427526622f22b6532be32ca7c2ef47b7f4cff216ca4140e0a62a"><span class="chip-hash">1db6b68d</span>refund on merge</a>
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/68bb13b8fbbbf94a3a3dd889012939f0cd49ef502d31bbf94fb1a21e2a5ea49e"><span class="chip-hash">68bb13b8</span>5 EUDemo bounty</a>
+            <a class="chip" href="https://ccdexplorer.io/testnet/transaction/1e5e59e9602f8a9e3c85d3e83cd58c9ec2effd80fdfd102c70b6e26310823eca"><span class="chip-hash">1e5e59e9</span>log anchor</a>
           </div>
           <div class="tour-actions">
-            <a class="act" href="https://github.com/bluebridgehq/byline-demo/pull/17">Open PR 17 on GitHub</a>
+            <a class="act" href="https://github.com/bluebridgehq/byline-demo/pull/22">Open PR 22 on GitHub</a>
             <a class="act" href="https://github.com/bluebridgehq/Byline/blob/main/docs/EVIDENCE.md">Every transaction</a>
           </div>
         </div>
@@ -224,7 +224,7 @@ footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap
 pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
           <div class="tour-actions">
             <a class="act" href="https://ccdexplorer.io/testnet/instance/13255/0">Deposit contract on CCDExplorer</a>
-            <a class="act" id="last-anchor" href="https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8">Latest log anchor</a>
+            <a class="act" id="last-anchor" href="https://ccdexplorer.io/testnet/transaction/1e5e59e9602f8a9e3c85d3e83cd58c9ec2effd80fdfd102c70b6e26310823eca">Latest log anchor</a>
           </div>
         </div>
       </li>
@@ -261,13 +261,13 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
       <table>
         <thead><tr><th scope="col">Component</th><th scope="col">What Byline does with it</th><th scope="col">Where to see it</th></tr></thead>
         <tbody>
-          <tr><td>CIS-8 key registry</td><td>Binds the agent's git signing key to its owner's account</td><td><a href="https://github.com/bluebridgehq/byline-demo/pull/17/checks">Check on PR 17</a></td></tr>
+          <tr><td>CIS-8 key registry</td><td>Binds the agent's git signing key to its owner's account</td><td><a href="https://github.com/bluebridgehq/byline-demo/pull/22/checks">Check on PR 22</a></td></tr>
           <tr><td>CIS-8004 Agent Registry and badge</td><td>Finds the agent behind a key; check-badge must pass on every PR; the card is re-hashed against the chain</td><td><a href="/a/JyP9VxpeoFM1HvSeQCfY9#card">Agent Card tab</a></td></tr>
           <tr><td>Concordium ID</td><td>The owner proves in zero knowledge that they are 18 or older with a valid ID; repos can require it</td><td><a href="/a/JyP9VxpeoFM1HvSeQCfY9">Agent page, last step</a></td></tr>
           <tr><td>Smart contract</td><td>Refundable deposits, paid out only against a signed verdict</td><td><a href="https://ccdexplorer.io/testnet/instance/13255/0">Contract &lt;13255,0&gt;</a></td></tr>
-          <tr><td>Protocol level token</td><td>Maintainers pay bounties in EUDemo with the PR as memo</td><td><a href="https://ccdexplorer.io/testnet/transaction/ee54329961138d65c667fb61a14b58a3870b4095e444a44417a4615b77cf5462">Bounty on PR 17</a></td></tr>
-          <tr><td>Sponsored transactions</td><td>Byline pays the fee for bounties</td><td><a href="https://ccdexplorer.io/testnet/transaction/ee54329961138d65c667fb61a14b58a3870b4095e444a44417a4615b77cf5462">Same bounty</a></td></tr>
-          <tr><td>RegisterData</td><td>Merkle roots of the verdict log, and the ID proof requests and audit records</td><td><a href="https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8">A log anchor</a></td></tr>
+          <tr><td>Protocol level token</td><td>Maintainers pay bounties in EUDemo with the PR as memo</td><td><a href="https://ccdexplorer.io/testnet/transaction/68bb13b8fbbbf94a3a3dd889012939f0cd49ef502d31bbf94fb1a21e2a5ea49e">Bounty on PR 22</a></td></tr>
+          <tr><td>Sponsored transactions</td><td>Byline pays the fee for bounties</td><td><a href="https://ccdexplorer.io/testnet/transaction/68bb13b8fbbbf94a3a3dd889012939f0cd49ef502d31bbf94fb1a21e2a5ea49e">Same bounty</a></td></tr>
+          <tr><td>RegisterData</td><td>Merkle roots of the verdict log, and the ID proof requests and audit records</td><td><a href="https://ccdexplorer.io/testnet/transaction/1e5e59e9602f8a9e3c85d3e83cd58c9ec2effd80fdfd102c70b6e26310823eca">A log anchor</a></td></tr>
           <tr><td>Agent Registry MCP, and Byline's own MCP</td><td>Builds every onboarding transaction; agents use Byline as MCP tools</td><td><a href="/verify">The verify page</a></td></tr>
         </tbody>
       </table>
