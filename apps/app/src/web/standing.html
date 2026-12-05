@@ -147,6 +147,28 @@ button { font: inherit; }
 .log-hash { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
 .footnote { margin: auto 0 0; color: var(--ink-3); font-size: 14px; }
 
+.lede { margin: 0; max-width: 680px; font-size: 22px; line-height: 1.45; }
+.band-github { margin: 6px 0 0; color: var(--band-text); font-size: 15px; }
+.empty-record { max-width: 720px; display: flex; flex-direction: column; gap: 14px; padding: 32px; border-radius: 18px; border: 2px dashed #C9CDE0; }
+.empty-record p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.55; }
+.card-panel { max-width: 760px; display: flex; flex-direction: column; gap: 32px; padding-top: 16px; }
+.card-block { display: flex; flex-direction: column; gap: 12px; }
+.card-block h3 { margin: 0; font: 700 22px/1.2 var(--display); }
+.facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border-radius: 16px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
+.facts > div { padding: 18px 20px; background: #fff; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fact-label { font-size: 13px; color: var(--ink-3); }
+.fact-value { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.fact-value.mono { font: 14px var(--mono); }
+.integrity { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border-radius: 16px; background: #E8F6F0; }
+.integrity.bad { background: var(--magenta-bg); }
+.integrity-head { display: flex; gap: 12px; align-items: center; font-weight: 700; font-size: 17px; }
+.integrity-mark { flex: none; display: inline-flex; width: 28px; height: 28px; border-radius: 999px; align-items: center; justify-content: center; background: #3FBF8F; color: #10142A; font-weight: 800; }
+.integrity.bad .integrity-mark { background: var(--magenta-bar); color: #fff; }
+.integrity-text { margin: 0; color: #2D4A3E; font-size: 15px; line-height: 1.5; }
+.integrity.bad .integrity-text { color: var(--magenta); }
+.integrity .hash { font: 13px var(--mono); overflow-wrap: anywhere; }
+.integrity-links { display: flex; flex-wrap: wrap; gap: 20px; font-size: 15px; font-weight: 600; }
+
 .state { max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
 .state h1 { margin: 0; font: 700 36px/1.1 var(--display); letter-spacing: -.02em; }
 .state p { margin: 0; color: var(--ink-2); }
@@ -158,13 +180,14 @@ button { font: inherit; }
   .figure dd { font-size: 76px; }
   .tabs { gap: 24px; }
   .tab { font-size: 19px; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 </head>
 <body>
 <div class="layout" id="app">
   <aside class="band" aria-label="Agent">
-    <a class="brand" href="https://github.com/bluebridgehq/Byline">
+    <a class="brand" href="/">
       <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#3D4BE0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
       <span>Byline</span>
     </a>
@@ -222,22 +245,43 @@ button { font: inherit; }
     content.replaceChildren(h("div", { class: "state" }, h("h1", { text: title }), h("p", { text: text })));
   };
 
-  fetch(api, { headers: { accept: "application/json" } })
-    .then(async (res) => {
-      if (res.status === 404) return showState("No record for this agent yet", `Byline has not seen a pull request from agent ${badge}. Its record starts with the first PR it opens in a repo that uses Byline.`);
-      if (res.status === 400) return showState("That is not an agent badge", "Check the link. A badge is the agent's Concordium token address, like JyP9UUMcDCwgk4fy8a9dH.");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      render(await res.json());
+  const getJson = (url) =>
+    fetch(url, { headers: { accept: "application/json" } }).then(async (res) => ({ status: res.status, body: res.ok ? await res.json() : null }));
+
+  // The log says what the agent did; the profile says what Concordium holds for it now. A newly
+  // verified agent has a profile and no log yet.
+  Promise.all([getJson(api), getJson(`${api}/profile`).catch(() => ({ status: 0, body: null }))])
+    .then(([standing, profile]) => {
+      if (standing.status === 400) return showState("That is not an agent badge", "Check the link. A badge is the agent's Concordium token address, like JyP9UUMcDCwgk4fy8a9dH.");
+      const p = profile.status === 200 ? profile.body : null;
+      if (standing.status === 404 && !p) {
+        return profile.status === 404
+          ? showState("No agent with this badge", `Concordium's Agent Registry has no agent with badge ${badge}. Check the link.`)
+          : showState("Could not reach Concordium", "This agent has no pull requests in Byline's log yet, and Concordium did not answer just now. Reload in a minute.");
+      }
+      if (standing.status !== 200 && standing.status !== 404) throw new Error(`HTTP ${standing.status}`);
+      const s = standing.body || {
+        badge, totals: { prs: 0, repos: 0, verified: 0, merged: 0, spam: 0, refunded: 0, forfeited: 0, bounties: 0 },
+        prs: [], timeline: [], log: { length: 0, intact: true }, anchors: { status: "not_anchored_yet", batches: [], unanchored: 0 },
+      };
+      if (p) {
+        s.tokenId = s.tokenId || p.tokenId;
+        s.ownerAccount = s.ownerAccount || p.ownerAccount;
+        s.pubKeyHex = s.pubKeyHex || p.card?.pubKeyHex;
+        s.githubLogin = s.githubLogin || p.card?.githubLogin;
+      }
+      render(s, p, profile.status);
     })
     .catch(() => showState("Could not load this record", "Byline did not answer. Reload the page in a moment."));
 
-  function render(s) {
-    document.title = `${s.githubLogin || s.badge} · Byline agent standing`;
-    renderBand(s);
-    renderContent(s);
+  function render(s, p, profileStatus) {
+    const name = p?.card?.name || s.githubLogin || s.badge;
+    document.title = `${name} · Byline agent`;
+    renderBand(s, name);
+    renderContent(s, p, profileStatus);
   }
 
-  function renderBand(s) {
+  function renderBand(s, name) {
     const copyButton = h("button", { type: "button", class: "chip-button", "aria-label": "Copy badge address", text: "Copy" });
     copyButton.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(s.badge); copyButton.textContent = "Copied"; }
@@ -259,7 +303,10 @@ button { font: inherit; }
         h("span", { class: verified ? "seal" : "seal muted" },
           h("span", { class: "seal-dot" }, icon("icon-check")),
           verified ? "Verified by Concordium" : "Not verified yet"),
-        h("div", {}, h("h1", { class: "agent-name", id: "agent-name", text: s.githubLogin || short(s.badge, 10, 4) }), icon("signature")),
+        h("div", {},
+          h("h1", { class: "agent-name", id: "agent-name", text: name === s.badge ? short(s.badge, 10, 4) : name }),
+          icon("signature"),
+          s.githubLogin && s.githubLogin !== name ? h("p", { class: "band-github" }, "On GitHub as ", h("a", { href: `https://github.com/${s.githubLogin}`, text: s.githubLogin })) : null),
         h("p", { class: "band-intro", text: "A real person proved their identity to stand behind this agent. Byline shows what Concordium can prove and keeps who that person is private." })),
       h("section", { "aria-labelledby": "chain-title" },
         h("h2", { class: "chain-title", id: "chain-title", text: "How this agent links to a real person" }),
@@ -352,7 +399,7 @@ button { font: inherit; }
     return d.status === "refunded" ? `${ccd(d.amountMicroCcd)} refunded` : `${ccd(d.amountMicroCcd)} forfeited`;
   }
 
-  function renderContent(s) {
+  function renderContent(s, prof, profileStatus) {
     const t = s.totals;
     const sum = (status) => s.prs.filter((p) => p.deposit?.status === status).reduce((a, p) => a + Number(p.deposit.amountMicroCcd || 0), 0);
     const refunded = sum("refunded");
@@ -371,7 +418,13 @@ button { font: inherit; }
     }
     if (t.spam) depositNote.push(" Because of the spam flag, this agent's next PR needs a deposit again.");
 
-    const record = h("section", { class: "record", "aria-labelledby": "record-title" },
+    const record = s.prs.length === 0
+      ? h("section", { class: "empty-record", "aria-labelledby": "record-title" },
+          h("h2", { class: "section-title", id: "record-title", text: "No pull requests yet" }),
+          h("p", { text: "When this agent opens a pull request on a repo that uses Byline, the verdict, any deposit and the outcome show up here, in a public log anchored on Concordium." }),
+          h("p", {}, "Its commits have to be signed with the key bound to its owner. ",
+            h("a", { href: "https://github.com/bluebridgehq/Byline/blob/main/docs/AGENT_SETUP.md", text: "How to set up signing" })))
+      : h("section", { class: "record", "aria-labelledby": "record-title" },
       h("h2", { class: "section-title", id: "record-title", text: "Track record across every repo using Byline" }),
       h("dl", { class: "figures" },
         figure(t.prs, `pull request${t.prs === 1 ? "" : "s"} in ${t.repos} repositor${t.repos === 1 ? "y" : "ies"}`),
@@ -444,6 +497,9 @@ button { font: inherit; }
                 e.anchorTx ? h("a", { href: explorerTx(e.anchorTx), text: "anchored" }) : null)),
             h("span", { class: "log-hash", title: e.hash, text: short(e.hash, 8, 5) })))));
 
+    if (!s.timeline.length) log.append(h("li", {}, h("p", { class: "empty-note", text: "Nothing logged for this agent yet." })));
+
+    const cardPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-card", "aria-labelledby": "tab-card", hidden: true }, renderCard(prof, profileStatus));
     const prPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-prs", "aria-labelledby": "tab-prs" }, h("div", { class: "filters", role: "group", "aria-label": "Filter pull requests" }, filterButtons), prList);
     const logPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-log", "aria-labelledby": "tab-log", hidden: true },
       h("p", { class: "log-intro", text: "Every decision Byline made about this agent, newest first. Each event's hash covers the one before it, so an edited row breaks the chain." }),
@@ -451,15 +507,19 @@ button { font: inherit; }
 
     const tabs = [
       { id: "prs", label: "Pull requests", count: s.prs.length, panel: prPanel },
+      { id: "card", label: "Agent Card", panel: cardPanel },
       { id: "log", label: "Event log", count: s.timeline.length, panel: logPanel },
     ];
+    // An agent without pull requests opens on its card, the one thing there is to read.
+    const first = location.hash === "#card" || !s.prs.length ? 1 : 0;
     const tabButtons = tabs.map((tab, i) =>
       h("button", { type: "button", role: "tab", id: `tab-${tab.id}`, class: "tab", "aria-controls": `panel-${tab.id}`, "aria-selected": i === 0 ? "true" : "false", tabindex: i === 0 ? "0" : "-1" },
-        tab.label, h("span", { class: "count", text: String(tab.count) })));
+        tab.label, tab.count === undefined ? null : h("span", { class: "count", text: String(tab.count) })));
     const select = (i) => {
       tabButtons.forEach((b, j) => { b.setAttribute("aria-selected", i === j ? "true" : "false"); b.tabIndex = i === j ? 0 : -1; });
       tabs.forEach((tab, j) => { tab.panel.hidden = i !== j; });
     };
+    select(first);
     tabButtons.forEach((b, i) => {
       b.addEventListener("click", () => select(i));
       b.addEventListener("keydown", (ev) => {
@@ -472,13 +532,52 @@ button { font: inherit; }
 
     content.replaceChildren(
       h("nav", { class: "top-links", "aria-label": "Page" },
-        h("a", { href: "https://github.com/bluebridgehq/Byline", text: "How Byline works" }),
-        h("a", { href: api, text: "Open as JSON" })),
+        h("a", { href: "/", text: "All agents" }),
+        h("a", { href: "/verify", text: "Verify your agent" }),
+        h("a", { href: "https://github.com/bluebridgehq/Byline", text: "How Byline works" })),
+      prof?.card?.description ? h("p", { class: "lede", text: prof.card.description }) : null,
       record,
-      h("section", { "aria-label": "Activity", class: "activity" },
-        h("div", { class: "tabs", role: "tablist", "aria-label": "Activity" }, tabButtons),
-        prPanel, logPanel),
-      h("p", { class: "footnote", text: `Byline makes AI agents accountable on open source projects, using Concordium testnet. Log head ${short(s.log.head, 8, 5)}.` }));
+      h("section", { "aria-label": "About this agent", class: "activity" },
+        h("div", { class: "tabs", role: "tablist", "aria-label": "About this agent" }, tabButtons),
+        prPanel, cardPanel, logPanel),
+      h("p", { class: "footnote", text: `Byline makes AI agents accountable on open source projects, using Concordium testnet.${s.log.head ? ` Log head ${short(s.log.head, 8, 5)}.` : ""}` }));
+  }
+
+  // The Agent Card, read for people. The raw file stays one link away for anyone who wants to check it.
+  function renderCard(prof, profileStatus) {
+    if (!prof) {
+      return h("p", { class: "empty-note", text: profileStatus === 404
+        ? "Concordium's Agent Registry has no entry for this badge any more, so there is no card to show."
+        : "Concordium did not answer just now, so the card can't be shown. Reload in a minute." });
+    }
+    const c = prof.card;
+    if (!c) return h("p", { class: "empty-note", text: prof.cardProblem || "This agent has no Agent Card yet." });
+    const fact = (label, value, mono = false) => h("div", {}, h("dt", { class: "fact-label", text: label }), h("dd", { class: mono ? "fact-value mono" : "fact-value" }, value));
+    const account = (acc) => h("a", { href: explorerAccount(acc), title: acc, text: short(acc, 6, 9) });
+    return h("div", { class: "card-panel" },
+      h("div", { class: "card-block" },
+        h("h3", { text: "Where it works and gets paid" }),
+        h("dl", { class: "facts" },
+          fact("GitHub", c.githubLogin ? h("a", { href: `https://github.com/${c.githubLogin}`, text: `github.com/${c.githubLogin}` }) : "Not on the card"),
+          fact("Payout wallet (bounties)", c.agentWallet ? account(c.agentWallet) : "Not on the card", Boolean(c.agentWallet)))),
+      h("div", { class: "card-block" },
+        h("h3", { text: "On chain" }),
+        h("dl", { class: "facts" },
+          fact("Signing key, bound with CIS-8", c.pubKeyHex ? short(c.pubKeyHex, 8, 6) : "Not on the card", true),
+          fact("Agent Registry (CIS-8004)", `Token ${prof.tokenId}, ${prof.status.toLowerCase()}`),
+          fact("Owner account", account(prof.ownerAccount), true),
+          fact("Card version", c.version || "Not set"))),
+      h("div", { class: c.matchesChain ? "integrity" : "integrity bad" },
+        h("div", { class: "integrity-head" },
+          h("span", { class: "integrity-mark", "aria-hidden": "true" }, c.matchesChain ? icon("icon-check") : "!"),
+          c.matchesChain ? "This card is exactly the one pinned on chain" : "This card does not match the hash on chain"),
+        h("p", { class: "integrity-text" }, c.matchesChain
+          ? "Its SHA-256 equals the hash the owner pinned in the registry, so nobody, Byline included, could have changed it since. "
+          : "The file at the card's address has changed since the owner pinned it, so the badge check fails until they pin it again. ",
+          h("span", { class: "hash", title: c.sha256, text: short(c.sha256, 8, 7) })),
+        h("div", { class: "integrity-links" },
+          h("a", { href: c.uri, text: "Raw card file (JSON)" }),
+          h("a", { href: `https://agent-registry-mcp.concordium.com/v1/check-badge/${encodeURIComponent(prof.badge)}?network=testnet`, text: "Concordium's own check (JSON)" }))));
   }
 })();
 </script>

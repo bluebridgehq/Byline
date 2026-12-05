@@ -356,7 +356,7 @@ function finish(s: Status) {
   if (!s.agent) return;
   const origin = window.location.origin;
   $<HTMLAnchorElement>("standing-link").href = `${origin}/a/${s.agent.badge}`;
-  $<HTMLAnchorElement>("card-link").href = s.cardUri ?? "#";
+  $<HTMLAnchorElement>("card-link").href = `${origin}/a/${s.agent.badge}#card`;
   $("note-sign").textContent = `Token ${s.agent.tokenId}`;
   $("band-intro").textContent = `Token ${s.agent.tokenId}, badge ${s.agent.badge}`;
   $("commands").textContent = [

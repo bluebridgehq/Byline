@@ -103,6 +103,25 @@ export class Store {
       | undefined;
   }
 
+  /** Every card Byline hosts, newest first. */
+  cards(): { tokenId: string; body: string; at: string }[] {
+    return this.db
+      .prepare("SELECT token_id AS tokenId, body, at FROM cards ORDER BY at DESC")
+      .all() as { tokenId: string; body: string; at: string }[];
+  }
+
+  /** Every agent the log mentions, with when Byline first and last saw it. */
+  agentBadges(): { badge: string; firstAt: string; lastAt: string }[] {
+    return this.db
+      .prepare(
+        `SELECT badge, MIN(at) AS firstAt, MAX(at) AS lastAt FROM (
+           SELECT COALESCE(json_extract(body, '$.badge'), json_extract(body, '$.verdict.agent.badge')) AS badge, at
+           FROM events
+         ) WHERE badge IS NOT NULL GROUP BY badge`,
+      )
+      .all() as { badge: string; firstAt: string; lastAt: string }[];
+  }
+
   /** True the first time a delivery id is seen, false for a duplicate. */
   claimDelivery(id: string, event: string): boolean {
     const res = this.db

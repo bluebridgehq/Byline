@@ -69,14 +69,25 @@ export type BadgeCheck = {
   badgeValid: boolean;
   checks: Record<string, boolean | string>;
   issues: string[];
+  /** The registry entry the badge resolves to, when the check found one. */
+  agent?: Omit<AgentRecord, "tokenAddress">;
 };
 
-export type AgentCard = {
-  sha256Hex: string;
+/** What a person reads on an Agent Card. Every field is optional: cards are written by owners. */
+export type CardDetails = {
+  name?: string;
+  description?: string;
+  version?: string;
   githubLogin?: string;
   /** Concordium account the agent is paid at, from the badge extension's agentWallet. */
   agentWallet?: string;
+  /** The CIS-8 key the card names as the agent's external reference. */
+  pubKeyHex?: string;
+  /** The badge (token address) the card claims. */
+  badge?: string;
 };
+
+export type AgentCard = CardDetails & { sha256Hex: string };
 
 export interface Registry {
   ownerOfKey(pubKeyHex: string): Promise<KeyRegistration | null>;
@@ -146,11 +157,30 @@ export class RegistryClient implements Registry {
       badge_valid?: boolean;
       checks?: Record<string, boolean | string>;
       issues?: { message?: string }[];
+      token_id?: number | string;
+      on_chain?: {
+        owner_account?: string;
+        status?: string;
+        agent_uri?: string | null;
+        metadata_hash_hex?: string | null;
+      } | null;
     };
+    const chain = body.on_chain;
     return {
       badgeValid: body.badge_valid === true,
       checks: body.checks ?? {},
       issues: (body.issues ?? []).map((i) => i.message ?? "unknown issue"),
+      ...(chain?.owner_account && body.token_id !== undefined
+        ? {
+            agent: {
+              tokenId: String(body.token_id),
+              ownerAccount: chain.owner_account,
+              status: chain.status ?? "unknown",
+              agentUri: chain.agent_uri ?? null,
+              metadataHashHex: chain.metadata_hash_hex?.toLowerCase() ?? null,
+            },
+          }
+        : {}),
     };
   }
 
@@ -165,11 +195,7 @@ export class RegistryClient implements Registry {
     } catch {
       return { sha256Hex };
     }
-    return {
-      sha256Hex,
-      githubLogin: githubLoginFromCard(card),
-      agentWallet: agentWalletFromCard(card),
-    };
+    return { sha256Hex, ...cardDetails(card) };
   }
 
   private tool<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
@@ -305,6 +331,44 @@ export function githubLoginFromCard(card: unknown): string | undefined {
 }
 
 const ACCOUNT_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
+
+const text = (v: unknown, max: number) =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+
+/** The parts of an Agent Card worth showing a person. Anything malformed is left out. */
+export function cardDetails(card: unknown): CardDetails {
+  const c = card as {
+    name?: unknown;
+    description?: unknown;
+    version?: unknown;
+    capabilities?: {
+      extensions?: {
+        uri?: string;
+        params?: { tokenAddress?: unknown; externalReference?: { identifier?: unknown } };
+      }[];
+    };
+  };
+  const params = c?.capabilities?.extensions?.find((e) =>
+    e?.uri?.endsWith(BADGE_EXTENSION),
+  )?.params;
+  const key = params?.externalReference?.identifier;
+  const badge =
+    typeof params?.tokenAddress === "string" ? params.tokenAddress.split(":").at(-1) : "";
+  const details: CardDetails = {
+    name: text(c?.name, 120),
+    description: text(c?.description, 600),
+    version: text(c?.version, 40),
+    githubLogin: githubLoginFromCard(card),
+    agentWallet: agentWalletFromCard(card),
+    pubKeyHex:
+      typeof key === "string" && /^[0-9a-f]{64}$/i.test(key) ? key.toLowerCase() : undefined,
+    badge: badge && /^[1-9A-HJ-NP-Za-km-z]{10,40}$/.test(badge) ? badge : undefined,
+  };
+  for (const k of Object.keys(details) as (keyof CardDetails)[]) {
+    if (details[k] === undefined) delete details[k];
+  }
+  return details;
+}
 
 /** The agent's payout account. The card writes it as `ccd:<network>:<address>`. */
 export function agentWalletFromCard(card: unknown): string | undefined {
