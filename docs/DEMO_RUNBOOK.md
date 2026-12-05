@@ -13,23 +13,26 @@ How to run the live demo for the video, by hand, on `bluebridgehq/byline-demo`. 
 
 ## Before recording
 
-Byline normally runs on Railway (`docs/DEPLOY.md`). Record on a laptop instead, because the reset below needs a local app: in the GitHub App settings, set the **Webhook URL** to the smee channel from `apps/app/.env`. When recording is done, set it back to the Railway address (`<domain>/api/github/webhooks`) and stop the local app.
+Record against the hosted app on Railway, so the agent page in the video is the one judges open. The whole story passed there on 5 Dec. The agent keeps its record, and since it was flagged as spam before, the repo still asks it for a deposit.
 
-1. Start the app and leave its terminal visible: `pnpm dev:app`. Wait for `Connected to https://smee.io/...`.
-2. Keep `ANCHOR_INTERVAL_SEC=60` in `apps/app/.env` so anchors land within a minute on camera.
-3. Rehearse once: `pnpm demo:e2e --reset --ai`. Every line must say PASS.
-4. Reset for the take: `pnpm demo:e2e --reset-only`. This closes leftover demo PRs, deletes the old `byline/vouch-byline-agent` branch and restarts the app on a fresh log, so `byline-agent` is a new agent again. Old logs stay in `apps/app/data/`.
-5. Open these tabs:
+1. Rehearse once: `E2E_APP_URL=https://byline-production-7e5da53f.up.railway.app pnpm demo:e2e --ai`. Every line must say PASS.
+2. Clear up for the take: `E2E_APP_URL=https://byline-production-7e5da53f.up.railway.app pnpm demo:e2e --reset-only`. This closes leftover `byline-agent` PRs and the open Vouch PR, and deletes the `byline/vouch-byline-agent` branch, so Byline can open a new Vouch PR on camera.
+3. Anchors land every 5 minutes on the hosted app. Cut the wait in the edit.
+4. Open these tabs:
    - the demo repo's pull requests: https://github.com/bluebridgehq/byline-demo/pulls
-   - the standing page: http://localhost:3000/a/JyP9VxpeoFM1HvSeQCfY9 (it says "no record" until the first PR)
-   - the agent on CCDExplorer and the deposit contract: https://ccdexplorer.io/testnet/instance/13255/0
-6. In a second terminal, go to the agent's clone and set the agent's token for `gh`:
+   - the agent page: https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9
+   - the deposit contract on CCDExplorer: https://ccdexplorer.io/testnet/instance/13255/0
+5. In a second terminal, go to the agent's clone and set the agent's token for `gh`:
 
 ```bash
 cd ~/Hackatons/byline-demo-agent && export GH_TOKEN=$(cat ~/byline-wallets/byline-agent.token) && gh api user --jq .login
 ```
 
 It must print `byline-agent`. Comments from the maintainer go through the browser, where you are logged in as yourself.
+
+### Recording on a laptop instead
+
+For a fresh log where `byline-agent` is a new agent again: in the GitHub App settings, set the **Webhook URL** to the smee channel from `apps/app/.env`, start `pnpm dev:app` and wait for `Connected to https://smee.io/...`, set `ANCHOR_INTERVAL_SEC=60` in `apps/app/.env`, then run `pnpm demo:e2e --reset --ai` and `pnpm demo:e2e --reset-only`. Use http://localhost:3000/a/JyP9VxpeoFM1HvSeQCfY9 for the agent page. When done, set the Webhook URL back to `https://byline-production-7e5da53f.up.railway.app/api/github/webhooks`, set `ANCHOR_INTERVAL_SEC` back to 300 and stop the local app. The hosted log will not have the laptop's events.
 
 ## The takes
 
@@ -85,7 +88,7 @@ Comment `/byline bounty 5` on the merged PR. Show: 5 EUDemo paid to the agent's 
 
 ### 5. Evidence and standing
 
-Comment `/byline report` on the merged PR. Show the evidence pack: every log entry with its hash, transaction and anchor. Then open the standing page and press **Verify against chain**. Wait for the anchor batch (up to a minute) so it says verified.
+Comment `/byline report` on the merged PR. Show the evidence pack: every log entry with its hash, transaction and anchor. Then open the agent page and press **Verify against chain**. Wait for the next anchor batch so it says verified, and cut the wait.
 
 ### 6. Explorer
 
@@ -93,16 +96,15 @@ On CCDExplorer show, in this order: the agent token, the deposit contract with t
 
 ## After recording
 
-- Set `ANCHOR_INTERVAL_SEC` back to 300 in `apps/app/.env`.
 - Merge the Vouch PR on camera if a take needs it, otherwise leave it open.
 - Copy the new transaction links into `docs/EVIDENCE.md`.
 
 ## If something goes wrong
 
-| Symptom                                         | Fix                                                                                     |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
-| No check appears on a new PR                    | smee dropped. Check the app terminal says `Connected`, restart `pnpm dev:app` if not.   |
-| Still **deposit needed** after paying           | The deposit was not finalized yet. Wait 10 seconds and comment `/byline recheck` again. |
-| No Vouch PR after the merge                     | `byline-agent` is already in `VOUCHED.td`, or the old branch exists. Run the reset.     |
-| A good PR goes green with no deposit asked for  | The log still has an earlier merge for this agent. Run the reset.                       |
-| Standing page says anchors **not anchored yet** | Wait for the next batch (`ANCHOR_INTERVAL_SEC`).                                        |
+| Symptom                                         | Fix                                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| No check appears on a new PR                    | Check the Railway logs (`railway logs`). On a laptop, smee dropped: restart `pnpm dev:app`. |
+| Still **deposit needed** after paying           | The deposit was not finalized yet. Wait 10 seconds and comment `/byline recheck` again.     |
+| No Vouch PR after the merge                     | `byline-agent` is already in `VOUCHED.td`, or the old branch exists. Run `--reset-only`.    |
+| A good PR goes green with no deposit asked for  | On a laptop, the log still has an earlier merge for this agent. Run the reset.              |
+| Standing page says anchors **not anchored yet** | Wait for the next batch (`ANCHOR_INTERVAL_SEC`).                                            |
