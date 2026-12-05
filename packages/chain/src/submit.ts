@@ -26,8 +26,12 @@ export type LoadedWallet = {
   exportData: WalletExportFormat;
 };
 
-export function loadWalletFile(walletPath: string): LoadedWallet {
-  const exportData = parseWallet(readFileSync(walletPath, "utf8"));
+/** Takes a path to a wallet export, or the export's JSON itself (for hosts that hold secrets as values). */
+export function loadWalletFile(pathOrJson: string): LoadedWallet {
+  const raw = pathOrJson.trimStart().startsWith("{")
+    ? pathOrJson
+    : readFileSync(pathOrJson, "utf8");
+  const exportData = parseWallet(raw);
   return { address: exportData.value.address, exportData };
 }
 

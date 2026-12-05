@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -281,4 +281,11 @@ export class Store {
   close(): void {
     this.db.close();
   }
+}
+
+/** Opens the store and, when it is empty and a seed log is given, starts it from that log. */
+export function openStore(path: string, seedLog?: string): Store {
+  const store = new Store(path);
+  if (seedLog && !store.head()) store.importLog(JSON.parse(readFileSync(seedLog, "utf8")));
+  return store;
 }

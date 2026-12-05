@@ -9,6 +9,7 @@
 contracts
 spikes
 demo
+!demo/evidence/rehearsal-log.json
 docs
 *.md
 *.pdf
