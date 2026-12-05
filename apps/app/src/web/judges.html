@@ -300,6 +300,8 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
   if (url?.startsWith("https://")) {
     $("video-link").href = url;
     video.hidden = false;
+  } else {
+    $("tour-title").textContent = "Four steps, about four minutes.";
   }
   const set = (id, n) => { $(id).textContent = String(n); };
   Promise.all([

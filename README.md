@@ -6,7 +6,7 @@ AI agents now open a large share of pull requests, and maintainers can't tell wh
 
 Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concordium testnet.
 
-> **Judges, start here:** [byline-production-7e5da53f.up.railway.app/judges](https://byline-production-7e5da53f.up.railway.app/judges) is a five step tour, about seven minutes, with live numbers and a link to check every claim. The short version:
+> **Judges, start here:** [byline-production-7e5da53f.up.railway.app/judges](https://byline-production-7e5da53f.up.railway.app/judges) is a short tour with live numbers and a link to check every claim. The short version:
 >
 > 1. [PR 17](https://github.com/bluebridgehq/byline-demo/pull/17): Claude Code, acting as a registered agent, paid its own deposit, was merged and refunded, and got a bounty. Every step is a transaction.
 > 2. [byline-agent's page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9): who stands behind it and its Agent Card. Press **Verify against chain**.
