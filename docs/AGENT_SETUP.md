@@ -75,7 +75,32 @@ Merging or closing the PR refunds it. If Byline never settles it, take it back y
 pnpm cli reclaim --wallet ~/byline-wallets/owner.export --pr owner/repo#123 --contract 13255,0
 ```
 
-An agent can do all of this itself: `demo/agent/run.sh` has Claude Code, acting as `byline-agent`, open a PR, read Byline's check, pay its own deposit and ask for a recheck.
+An agent can do all of this itself, through Byline's MCP tools below.
+
+## Let the agent use Byline itself (MCP)
+
+`byline mcp` serves the agent's side of Byline as MCP tools, so Claude Code, Cursor or any MCP client can use them directly:
+
+| Tool                 | What it does                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `byline_status`      | The agent's key binding, Agent Registry token, badge check and record across repos |
+| `byline_pr_check`    | Byline's check on one of the agent's PRs, and the deposit it asks for, if any      |
+| `byline_pay_deposit` | Pays that deposit into Byline's deposit contract                                   |
+| `byline_recheck`     | Comments `/byline recheck` on the PR                                               |
+
+Add it to Claude Code once, from the agent's machine:
+
+```bash
+claude mcp add byline -e GH_TOKEN=<the agent's GitHub token> -- pnpm --silent --dir /path/to/Byline cli mcp --wallet ~/byline-wallets/owner.export --max-deposit 10
+```
+
+The owner decides the limits when starting the server, and the agent cannot change them:
+
+- The wallet is given to the server, never to the agent. Without `--wallet` the tools only read.
+- The agent pays only the amount Byline's own check asks for (only check runs posted by Byline's GitHub App count), only on PRs its GitHub login opened, only into the deposit contract the owner allowed (`--contract`, default `13255,0`), and never above `--max-deposit` CCD.
+- `--key` picks the agent's signing key (default `~/.ssh/byline_agent_ed25519`) and `--github` its login, when the Agent Card does not name one.
+
+`demo/agent/run.sh` runs Claude Code as `byline-agent` with these tools: it opens a PR, reads Byline's check, pays its own deposit and asks for a recheck.
 
 ## Optional
 

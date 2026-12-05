@@ -26,6 +26,8 @@ import {
   resolvePath,
 } from "./args.ts";
 import { helpText, isCommand } from "./commands.ts";
+import { bylineTools, DEFAULT_APP_SLUG } from "./mcp.ts";
+import { githubDeps, serveMcp } from "./mcp-server.ts";
 import { DEFAULT_BYLINE_URL, runSetup } from "./setup.ts";
 
 const DEFAULT_KEY_PATH = "~/.ssh/byline_agent_ed25519";
@@ -378,6 +380,70 @@ async function cmdSetup(argv: string[]): Promise<number> {
   return result.badgeValid ? 0 : 1;
 }
 
+const DEFAULT_DEPOSIT_CONTRACT = "13255,0";
+
+async function cmdMcp(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv);
+  const namespace = getStringFlag(flags, "namespace") ?? DEFAULT_CIS8_NAMESPACE;
+  const registry = new RegistryClient({ ...TESTNET, namespace });
+  const bylineUrl = (
+    getStringFlag(flags, "byline") ??
+    process.env.BYLINE_URL ??
+    DEFAULT_BYLINE_URL
+  ).replace(/\/$/, "");
+  const walletPath = getStringFlag(flags, "wallet");
+  const agentWallet = walletPath ? loadWalletFile(resolvePath(walletPath)) : undefined;
+  const sponsorPath = getStringFlag(flags, "sponsor-wallet") ?? process.env.SPONSOR_WALLET_EXPORT;
+  const contracts = (
+    getStringFlag(flags, "contract") ??
+    process.env.DEPOSIT_CONTRACT ??
+    DEFAULT_DEPOSIT_CONTRACT
+  ).split(/\s+/);
+  const maxDepositCcd = Number(getStringFlag(flags, "max-deposit") ?? "10");
+  if (!Number.isFinite(maxDepositCcd) || maxDepositCcd < 0) {
+    throw new Error(`Invalid --max-deposit "${maxDepositCcd}"`);
+  }
+
+  const tools = bylineTools(
+    {
+      pubKeyHex: resolvePubKeyHex(flags),
+      bylineUrl,
+      githubLogin: getStringFlag(flags, "github"),
+      maxDepositCcd,
+      contracts,
+      appSlug: getStringFlag(flags, "app") ?? DEFAULT_APP_SLUG,
+      canPay: Boolean(agentWallet),
+    },
+    {
+      ownerOfKey: (k) => registry.ownerOfKey(k),
+      agentByKey: (k) => registry.agentByKey(k),
+      checkBadge: (b) => registry.checkBadge(b),
+      byline: async (path) => {
+        const res = await fetch(`${bylineUrl}${path}`);
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(`Byline answered ${res.status} for ${path}`);
+        return res.json();
+      },
+      ...githubDeps(process.env.GH_TOKEN),
+      deposit: async (prKey, amountCcd, contractRaw) => {
+        if (!agentWallet) throw new Error("no wallet");
+        const [index, subindex] = contractRaw.split(",").map(Number) as [number, number];
+        const contract = { index, subindex };
+        const sponsor = sponsorPath
+          ? new SponsorService(loadWalletFile(resolvePath(sponsorPath)), {
+              depositContract: contract,
+            })
+          : undefined;
+        return submitDeposit({ contract, agentWallet, prKey, amountCcd, sponsor });
+      },
+    },
+  );
+  await serveMcp(tools);
+  // The server runs until the client closes stdin.
+  await new Promise<void>((resolve) => process.stdin.on("close", resolve));
+  return 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
@@ -408,6 +474,8 @@ export async function main(argv: string[]): Promise<number> {
         return await cmdReclaim(rest);
       case "status":
         return await cmdStatus(rest);
+      case "mcp":
+        return await cmdMcp(rest);
       default:
         console.error(`"byline ${cmd}" is not implemented yet`);
         return 2;

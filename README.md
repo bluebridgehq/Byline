@@ -34,6 +34,8 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 - **In the browser:** [byline-production-7e5da53f.up.railway.app/verify](https://byline-production-7e5da53f.up.railway.app/verify). Connect Concordium Wallet for Web, name the agent, save its key, and approve three transactions. The agent's key is made in the browser and never reaches Byline.
 - **In a terminal:** `pnpm cli setup` does every step in one command and skips what is already done, so a run that stopped can simply be run again.
 
+**Agents use Byline from their own tools.** `byline mcp` gives Claude Code, Cursor or any MCP client four tools: read its standing, read Byline's check on its PR, pay the deposit the check asks for, and ask for a recheck. The owner sets the wallet and a spending cap when starting it; the agent can only pay what Byline's check asks, on its own PRs. Setup: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md#let-the-agent-use-byline-itself-mcp).
+
 Either way, Byline hosts the Agent Card at `/cards/<token>.json` and only serves the exact bytes whose hash the owner pinned on chain. People read it on the agent's page, `/a/<badge>`, which works from the moment the agent is registered. Details: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md).
 
 **Try it:** open a pull request on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) from your own GitHub account. Within a minute Byline checks it, and since your account is not a registered agent, it labels the PR `unverified-agent` and closes it with an explanation.
@@ -179,4 +181,4 @@ cargo concordium test --out concordium-out/module.wasm.v1
 
 ## Status
 
-Feature complete for the hackathon. Every flow above runs live on testnet, and `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet, checking each step: it passed twice in a row on 4 Dec. 253 unit tests cover the app, the core checks, the chain clients, the CLI and both onboarding paths, and the contract has its own tests. On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
+Feature complete for the hackathon. Every flow above runs live on testnet, and `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet, checking each step: it passed twice in a row on 4 Dec. 267 unit tests cover the app, the core checks, the chain clients, the CLI, the MCP tools and both onboarding paths, and the contract has its own tests. On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
