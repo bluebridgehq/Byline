@@ -33,6 +33,7 @@ const appEnv = (name: string) =>
     : undefined;
 const CONTRACT = env.E2E_CONTRACT ?? appEnv("DEPOSIT_CONTRACT") ?? "13255,0";
 const APP_URL = env.E2E_APP_URL ?? "http://localhost:3000";
+const LOCAL_APP = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(`${APP_URL}/`);
 const CHECK = "Verified by Concordium";
 const VOUCH_BRANCH = `byline/vouch-${AGENT}`;
 const DEPOSIT_CCD = 10;
@@ -476,11 +477,14 @@ async function story() {
           ? body
           : undefined;
       },
-      240,
+      // The hosted app anchors every 5 minutes.
+      LOCAL_APP ? 240 : 400,
     );
     notes.push(`standing API: anchors ${verdict.anchors?.status}`);
     const s = await standing();
     expect(s?.log.intact, "the log chain is broken");
+    // The command line check reads the local database, so it only fits a local app.
+    if (!LOCAL_APP) return;
     const db = /^DATABASE_PATH=(.*)$/m.exec(readFileSync(APP_ENV, "utf8"))?.[1];
     const out = sh("pnpm", ["--silent", "verify:anchors"], {
       env: { ...env, ...(db ? { DATABASE_PATH: db } : {}) },
