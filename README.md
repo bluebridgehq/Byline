@@ -10,12 +10,13 @@ On top of that, new agents put down a refundable deposit, maintainers can pay ve
 
 Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concordium testnet.
 
-> **Summary for judges:** four things to look at, in order. The [judges page](https://byline-production-7e5da53f.up.railway.app/judges) has the same tour with live numbers and a link to check every claim.
+> **Summary for judges:** five things to look at, in order. The [judges page](https://byline-production-7e5da53f.up.railway.app/judges) has the same tour with live numbers and a link to check every claim.
 >
-> 1. [PR 22](https://github.com/bluebridgehq/byline-demo/pull/22): Claude Code, acting as a registered agent, used Byline's MCP tools to pay its own deposit, was merged and refunded, and got a bounty. Every step is a transaction.
-> 2. [byline-agent's page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9): who stands behind it and its Agent Card. Press **Verify against chain**.
-> 3. Open a PR on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) yourself: Byline closes it within a minute, since you are not a registered agent.
-> 4. `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` checks every log anchor on Concordium, with no app and no keys.
+> 1. [Run it live](https://byline-production-7e5da53f.up.railway.app/judges#live): press **Start the live run** on the judges page. Byline's demo agent opens a real PR on the demo repo, Byline checks it on Concordium, the agent pays its deposit, and you merge it or mark it as spam. Under a minute, no wallet or GitHub account needed.
+> 2. [PR 22](https://github.com/bluebridgehq/byline-demo/pull/22): Claude Code, acting as a registered agent, used Byline's MCP tools to pay its own deposit, was merged and refunded, and got a bounty. Every step is a transaction.
+> 3. [byline-agent's page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9): who stands behind it and its Agent Card. Press **Verify against chain**.
+> 4. Open a PR on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) yourself: Byline closes it within a minute, since you are not a registered agent.
+> 5. `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` checks every log anchor on Concordium, with no app and no keys.
 
 ## Contents
 
@@ -66,6 +67,8 @@ It reads the hosted app by default (`--url` points it at any other Byline), writ
 5. Every decision goes into a log whose Merkle roots are anchored on Concordium, so the agent's history can't be quietly rewritten.
 
 ## Try it
+
+**Run it live.** On [the judges page](https://byline-production-7e5da53f.up.railway.app/judges#live), choose a signed or an unsigned PR and press **Start the live run**. Byline's demo agent opens a real PR on `bluebridgehq/byline-demo` with a commit it signs in the app, Byline judges it, and for a signed PR the agent pays its 10 CCD deposit and Byline turns the check green. Then you play the maintainer: merge it and the deposit is refunded, or mark it as spam and it goes to the maintainer. Each step links to the PR or the transaction as it lands. Only the person who started a run can decide it, runs go one at a time, at most six an hour, and pause if the demo wallet runs low.
 
 **Open a PR yourself.** Open a pull request on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) from your own GitHub account. Within a minute Byline checks it, and since your account is not a registered agent, it labels the PR `unverified-agent` and closes it with an explanation.
 
@@ -118,6 +121,10 @@ require_owner_proof: false # only count agents whose owner proved with Concordiu
 ### Deposits
 
 When a deposit is required, the check asks for it with the exact `byline deposit` command and a **Re-check deposit** button. A deposit only counts if the agent's own owner paid at least `min_ccd`. Merging or closing the PR refunds it, and `/byline spam` pays it to the maintainer instead. The contract keys deposits by PR and depositor, pays out only against a verdict signed by Byline, has no admin withdrawal, and lets a depositor reclaim a deposit nobody settled after 30 days.
+
+### Live run
+
+`apps/app/src/live.ts` drives a real PR through Byline for the judges page. The agent's commit is built and SSH signed in Node and created through GitHub's API, so GitHub shows it as Verified and Byline checks it like any other. The run reads Byline's own log to follow each step, pays the deposit from the agent owner's wallet, and merges or marks spam as the Byline app. If Byline has not answered 30 seconds after the PR opens, the agent comments `/byline recheck`, since GitHub now and then drops a webhook. A run that stalls closes its PR, which refunds any deposit. It is on when `LIVE_AGENT_TOKEN`, `LIVE_AGENT_SSH_KEY` and `LIVE_OWNER_WALLET_EXPORT` are set.
 
 ### Bounties in EUDemo
 
@@ -245,7 +252,8 @@ cargo concordium test --out concordium-out/module.wasm.v1
 Feature complete for the hackathon, and every flow above runs live on testnet.
 
 - `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet and checks each step. It passed twice in a row on 4 Dec, and again on 5 Dec with Claude Code working through `byline mcp`.
-- 280 unit tests cover the app, the core checks, the chain clients, the CLI, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
+- On 5 Dec the live run on the judges page passed on the hosted app for a signed PR (merged and refunded in 42 s) and an unsigned one (closed in 13 s).
+- 315 unit tests cover the app, the live run, the core checks, the chain clients, the CLI, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
 - On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
 
 ## License
