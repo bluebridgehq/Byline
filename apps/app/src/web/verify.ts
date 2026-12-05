@@ -41,6 +41,7 @@ type Wallet = {
     parameters?: unknown,
     schema?: unknown,
   ): Promise<string>;
+  getMostRecentlySelectedAccount?(): Promise<string | undefined>;
   /** Concordium ID proofs (Verify & Access V1). Older wallet versions do not have it. */
   requestVerifiablePresentationV1?(request: unknown): Promise<unknown>;
 };
@@ -397,15 +398,37 @@ function finish(s: Status) {
 type OwnerProof = { proved: string[]; requestTx: string; auditTx?: string };
 
 let proveBadge = "";
+let proveOwner = "";
 
 function showProve(badge: string, label: string) {
   proveBadge = badge;
+  proveOwner = "";
   for (const s of STEPS) $(`s-${s}`).hidden = true;
   $("s-prove").hidden = false;
   $("prove-agent").textContent = label;
   $<HTMLAnchorElement>("prove-page").href = `/a/${encodeURIComponent(badge)}`;
   showError(null);
   $("h-prove").focus();
+  // Name the agent and its owner, so the right account is picked in the wallet first.
+  api<{ tokenId: string; ownerAccount: string; card: { name?: string } | null }>(
+    `/api/agents/${encodeURIComponent(badge)}/profile`,
+  )
+    .then((p) => {
+      proveOwner = p.ownerAccount;
+      $("prove-agent").textContent =
+        `${p.card?.name ?? badge}, token ${p.tokenId}, owned by ${short(p.ownerAccount)}`;
+      $("prove-hint").textContent =
+        `Select account ${short(p.ownerAccount)} in your wallet first: the proof has to come from it.`;
+    })
+    .catch(() => {});
+}
+
+/** The account the wallet will prove from: the one selected in it now. */
+async function selectedAccount(wallet: Wallet): Promise<string> {
+  const selected = await wallet.getMostRecentlySelectedAccount?.().catch(() => undefined);
+  if (selected) return selected;
+  const [first] = await wallet.requestAccounts();
+  return first ?? "";
 }
 
 /** The wallet's answer as JSON text, keeping big numbers exact for Byline's parser. */
@@ -435,8 +458,15 @@ async function prove() {
     }
     state.busy = true;
     button.disabled = true;
-    if (!state.account) [state.account = ""] = await wallet.requestAccounts();
+    await wallet.requestAccounts();
     state.wallet = wallet;
+    const selected = await selectedAccount(wallet);
+    if (proveOwner && selected && selected !== proveOwner) {
+      showError(
+        `Your wallet has account ${short(selected)} selected, but this agent is owned by ${short(proveOwner)}. Open the wallet from the browser toolbar, switch to ${short(proveOwner)}, then press Make the proof again.`,
+      );
+      return;
+    }
 
     setRow(rows.request, "active", "Anchoring…");
     const base = `/api/agents/${encodeURIComponent(proveBadge)}/owner-proof`;
