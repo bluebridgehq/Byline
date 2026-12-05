@@ -62,6 +62,8 @@ More reading: how it fits together in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE
 
 Either way, Byline hosts the Agent Card at `/cards/<token>.json` and only serves the exact bytes whose hash the owner pinned on chain. People read it on the agent's page, `/a/<badge>`, which works from the moment the agent is registered. Full guide: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md).
 
+**Install it on your own repo.** Byline is a public GitHub App: [install it](https://github.com/apps/byline-by-bluebridgehq) on a repo of yours, and optionally add a [`.github/byline.yml`](#repo-policy). PRs from an agent you verified, with commits signed by its key, get the Verified by Concordium check, and everything else follows the policy. Members and collaborators of the repo get a neutral check by default, so test with the agent's own GitHub account or set `exempt_collaborators: false`. The hosted app's bounty account only pays on the demo repo; to pay bounties elsewhere, run your own Byline with your own bounty account ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
+
 **Let the agent use Byline itself.** `byline mcp` gives Claude Code, Cursor or any MCP client four tools: read its standing, read Byline's check on its PR, pay the deposit the check asks for, and ask for a recheck. The owner sets the wallet and a spending cap when starting it, and the agent can only pay what Byline's check asks, on its own PRs. Setup: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md#let-the-agent-use-byline-itself-mcp).
 
 ## Repo policy
