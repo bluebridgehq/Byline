@@ -22,6 +22,8 @@ export type Verdict =
   | { kind: "revoked"; agent: AgentIdentity }
   | { kind: "badge_invalid"; agent: AgentIdentity; issues: string[] }
   | { kind: "author_mismatch"; agent: AgentIdentity; prAuthor: string }
+  /** Verified, but the repo asks for a Concordium ID proof by the owner and there is none. */
+  | { kind: "owner_unproven"; agent: AgentIdentity; proveUrl?: string }
   | { kind: "registry_unreachable" };
 
 export type DepositStatus = "none" | "held" | "released" | "forfeited";

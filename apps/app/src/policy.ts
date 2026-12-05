@@ -20,6 +20,8 @@ export type Policy = {
   vouch: { enabled: boolean; file?: string };
   /** `/byline bounty <amount>` pays a verified agent for a merged PR, up to maxAmount. */
   bounty: { enabled: boolean; maxAmount: number };
+  /** Only count agents whose owner proved with Concordium ID: 18 or older, ID not expired. */
+  requireOwnerProof: boolean;
 };
 
 export const DEFAULT_POLICY: Policy = {
@@ -30,6 +32,7 @@ export const DEFAULT_POLICY: Policy = {
   deposit: { requiredFor: "none", minMicroCcd: 10_000_000n },
   vouch: { enabled: false },
   bounty: { enabled: false, maxAmount: 10 },
+  requireOwnerProof: false,
 };
 
 export const POLICY_FILE = "byline.yml";
@@ -88,6 +91,7 @@ export function parsePolicy(raw: unknown): Policy {
       maxAmount:
         Number.isFinite(maxAmount) && maxAmount > 0 ? maxAmount : DEFAULT_POLICY.bounty.maxAmount,
     },
+    requireOwnerProof: r.require_owner_proof === true,
     onUnverified:
       r.on_unverified === "close" || r.on_unverified === "label"
         ? r.on_unverified

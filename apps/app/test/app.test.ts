@@ -227,6 +227,55 @@ describe("Byline app", () => {
     expect(sent.comment?.body).not.toMatch(/@\w/);
   });
 
+  it("asks for the owner's Concordium ID proof when the repo requires it", async () => {
+    process.env.PUBLIC_URL = "https://byline.example";
+    const firstRun = policy(
+      nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(200, [signed]),
+      "require_owner_proof: true\n",
+    )
+      .post(`${REPO}/check-runs`, capture("check"))
+      .reply(201, {})
+      .post(`${REPO}/issues/1/labels`)
+      .reply(200, [])
+      .get(`${REPO}/issues/1/comments`)
+      .query(true)
+      .reply(200, [])
+      .post(`${REPO}/issues/1/comments`, capture("comment"))
+      .reply(201, {});
+    await run(healthyRegistry(), prEvent({ action: "opened" }), "proof-1");
+    delete process.env.PUBLIC_URL;
+
+    expect(firstRun.isDone()).toBe(true);
+    expect(sent.check?.conclusion).toBe("failure");
+    expect(output().summary).toContain("prove with Concordium ID");
+    expect(output().summary).toContain("https://byline.example/verify?prove=JyP9UUMcDCwgk4fy8a9dH");
+
+    store.saveOwnerProof({
+      badge: "JyP9UUMcDCwgk4fy8a9dH",
+      account: "4Ayv",
+      proved: ["18 or older", "ID document not expired"],
+      issuer: "did:ccd:testnet:idp:0",
+      credId: "c".repeat(96),
+      requestTx: "a".repeat(64),
+      at: new Date().toISOString(),
+    });
+    const secondRun = policy(
+      nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(200, [signed]),
+      "require_owner_proof: true\n",
+    )
+      .post(`${REPO}/check-runs`, capture("check"))
+      .reply(201, {})
+      .post(`${REPO}/issues/1/labels`)
+      .reply(200, [])
+      .get(`${REPO}/issues/1/comments`)
+      .query(true)
+      .reply(200, []);
+    await run(healthyRegistry(), prEvent({ action: "synchronize" }), "proof-2");
+
+    expect(secondRun.isDone()).toBe(true);
+    expect(sent.check?.conclusion).toBe("success");
+  });
+
   it("does not enforce on a collaborator's unsigned PR", async () => {
     const github = policy(
       nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(200, [unsigned]),

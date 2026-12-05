@@ -23,6 +23,21 @@ export type AnchorRecord = {
   at: string;
 };
 
+/** A Concordium ID proof by an agent's owner, checked against the chain. */
+export type OwnerProofRecord = {
+  badge: string;
+  /** The account whose credential made the proof: the agent's owner when it was made. */
+  account: string;
+  /** What was proven, in plain words. Nothing else about the person is known. */
+  proved: string[];
+  issuer: string;
+  credId: string;
+  requestTx: string;
+  /** The audit record's anchor, when it landed. */
+  auditTx?: string;
+  at: string;
+};
+
 export type LogExport = { events: StoredEvent[]; anchors: AnchorRecord[] };
 
 const GENESIS = "0".repeat(64);
@@ -78,6 +93,13 @@ export class Store {
         tx_hash TEXT NOT NULL,
         at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS owner_proofs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        badge TEXT NOT NULL,
+        account TEXT NOT NULL,
+        body TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS cards (
         token_id TEXT PRIMARY KEY,
         pub_key_hex TEXT NOT NULL,
@@ -101,6 +123,23 @@ export class Store {
     return this.db.prepare("SELECT body, sha256 FROM cards WHERE token_id = ?").get(tokenId) as
       | { body: string; sha256: string }
       | undefined;
+  }
+
+  /** Keeps a checked Concordium ID proof made by an agent's owner. */
+  saveOwnerProof(proof: OwnerProofRecord): void {
+    this.db
+      .prepare("INSERT INTO owner_proofs (badge, account, body, at) VALUES (?, ?, ?, ?)")
+      .run(proof.badge, proof.account, JSON.stringify(proof), proof.at);
+  }
+
+  /** The newest proof for this agent made from this account, if any. */
+  ownerProof(badge: string, account: string): OwnerProofRecord | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT body FROM owner_proofs WHERE badge = ? AND account = ? ORDER BY id DESC LIMIT 1",
+      )
+      .get(badge, account) as { body: string } | undefined;
+    return row ? (JSON.parse(row.body) as OwnerProofRecord) : undefined;
   }
 
   /** Every card Byline hosts, newest first. */

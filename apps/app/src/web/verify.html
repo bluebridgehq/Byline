@@ -129,6 +129,9 @@ form { display: flex; flex-direction: column; gap: 22px; }
 .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .link-card { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-radius: 16px; background: #fff; border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .link-card strong { font-size: 17px; }
+.prove-box { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding: 18px 20px; border-radius: 16px; border: 1px dashed #C9CDE0; background: #fff; }
+.prove-text { flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px; }
+.prove-text span { font-size: 14px; color: var(--ink-2); }
 .link-card span { font-size: 14px; color: var(--ink-3); }
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .checks li { display: flex; gap: 10px; align-items: center; }
@@ -268,9 +271,38 @@ form { display: flex; flex-direction: column; gap: 22px; }
         <div class="terminal-bar"><span>In the agent's repo</span><button type="button" id="copy">Copy commands</button></div>
         <pre id="commands"></pre>
       </div>
+      <div class="prove-box">
+        <div class="prove-text">
+          <strong>Optional: prove you are an adult with a valid ID</strong>
+          <span>One zero knowledge proof from your Concordium identity: 18 or older, ID document not expired. Nothing else is revealed. Some repos ask for it, and it shows on the agent's page.</span>
+        </div>
+        <button class="secondary" id="prove-from-done" type="button">Add an ID proof</button>
+      </div>
       <div class="links">
         <a class="link-card" id="standing-link" href="/verify"><strong>Agent page</strong><span>The agent's public page: who stands behind it, and every PR Byline judges.</span></a>
         <a class="link-card" id="card-link" href="/verify"><strong>Agent Card</strong><span>What the card says, and proof it is byte for byte the one pinned on chain.</span></a>
+      </div>
+    </section>
+
+    <section class="panel" id="s-prove" aria-labelledby="h-prove" hidden>
+      <div class="head">
+        <span class="kicker">Concordium ID proof</span>
+        <h2 id="h-prove" tabindex="-1">Prove you stand behind this agent</h2>
+        <p>Your wallet makes a zero knowledge proof from the identity behind your account: you are 18 or older and your ID document has not expired. Byline checks it against the chain and records only that. Your name, birth date and documents stay private.</p>
+      </div>
+      <div class="who">
+        <span class="who-icon"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <div class="who-text"><span class="who-label">Agent</span><span class="who-value" id="prove-agent"></span></div>
+      </div>
+      <ol class="txs">
+        <li class="tx" id="pr-request"><span class="tx-icon"><span class="num">1</span><svg class="spin" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 106.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="tick" width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="tx-text"><span class="tx-title">Byline anchors the request</span><span class="tx-desc">What is asked goes on chain first, so your wallet can check it. About 20 seconds.</span></div><span class="tx-status">Waiting</span></li>
+        <li class="tx" id="pr-wallet"><span class="tx-icon"><span class="num">2</span><svg class="spin" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 106.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="tick" width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="tx-text"><span class="tx-title">Your wallet makes the proof</span><span class="tx-desc">Pick the account that owns the agent and approve. No fee.</span></div><span class="tx-status">Waiting</span></li>
+        <li class="tx" id="pr-check"><span class="tx-icon"><span class="num">3</span><svg class="spin" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 106.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="tick" width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="tx-text"><span class="tx-title">Byline checks it on chain</span><span class="tx-desc">The proof, that it came from the agent's owner, and an audit record on chain.</span></div><span class="tx-status">Waiting</span></li>
+      </ol>
+      <div class="actions"><button class="primary" id="prove" type="button">Make the proof</button><span class="hint" id="prove-hint">Needs Concordium Wallet for Web with a testnet identity.</span></div>
+      <div class="links" id="prove-done" hidden>
+        <a class="link-card" id="prove-page" href="/"><strong>Agent page</strong><span>The proof now shows on the agent's public page.</span></a>
+        <a class="link-card" id="prove-audit" href="/"><strong>Audit record on chain</strong><span>Byline's check of your proof, anchored on Concordium.</span></a>
       </div>
     </section>
   </main>

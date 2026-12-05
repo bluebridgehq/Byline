@@ -58,12 +58,15 @@ export async function acceptCard(
   return { tokenId: agent.tokenId, uri, sha256 };
 }
 
-export async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readJson(
+  req: IncomingMessage,
+  maxBytes = MAX_BODY,
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY) throw new Refused(413, "request body is too large");
+    if (size > maxBytes) throw new Refused(413, "request body is too large");
     chunks.push(chunk as Buffer);
   }
   try {

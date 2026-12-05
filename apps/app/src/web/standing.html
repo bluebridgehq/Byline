@@ -298,11 +298,30 @@ button { font: inherit; }
   function render(s, p, profileStatus) {
     const name = p?.card?.name || s.githubLogin || s.badge;
     document.title = `${name} · Byline agent`;
-    renderBand(s, name);
+    renderBand(s, name, p);
     renderContent(s, p, profileStatus);
   }
 
-  function renderBand(s, name) {
+  // The last link in the chain: what the owner proved with Concordium ID, or how to add it.
+  function personStep(s, p) {
+    const proof = p?.ownerProof;
+    if (proof) {
+      return [
+        "A verified person, proved with Concordium ID",
+        h("span", { class: "chain-note" },
+          `${proof.proved.join(", ")}. Nothing else is revealed. `,
+          h("a", { href: explorerTx(proof.auditTx || proof.requestTx), text: proof.auditTx ? "Audit record on chain" : "Request on chain" })),
+      ];
+    }
+    return [
+      "A verified person, kept private",
+      h("span", { class: "chain-note" },
+        "Checked by a Concordium identity provider. ",
+        p ? h("a", { href: `/verify?prove=${encodeURIComponent(s.badge)}`, text: "Owner? Add a Concordium ID proof" }) : null),
+    ];
+  }
+
+  function renderBand(s, name, p) {
     const copyButton = h("button", { type: "button", class: "chip-button", "aria-label": "Copy badge address", text: "Copy" });
     copyButton.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(s.badge); copyButton.textContent = "Copied"; }
@@ -337,8 +356,7 @@ button { font: inherit; }
             s.ownerAccount ? h("a", { class: "chain-value", href: explorerAccount(s.ownerAccount), text: short(s.ownerAccount, 8, 5) }) : h("span", { class: "chain-value", text: "Unknown" })),
           step("icon-card", `Agent #${s.tokenId || "?"} in the registry (CIS-8004)`,
             h("span", { class: "chain-row" }, h("span", { class: "chain-value", text: s.badge }), copyButton)),
-          step("icon-person", "A verified person, kept private",
-            h("span", { class: "chain-note", text: "Checked by a Concordium identity provider" }), { last: true, person: true }))),
+          step("icon-person", ...personStep(s, p), { last: true, person: true }))),
       renderVerify(s));
   }
 
@@ -587,6 +605,9 @@ button { font: inherit; }
           fact("Signing key, bound with CIS-8", c.pubKeyHex ? short(c.pubKeyHex, 8, 6) : "Not on the card", true),
           fact("Agent Registry (CIS-8004)", `Token ${prof.tokenId}, ${prof.status.toLowerCase()}`),
           fact("Owner account", account(prof.ownerAccount), true),
+          fact("Owner's Concordium ID proof", prof.ownerProof
+            ? h("a", { href: explorerTx(prof.ownerProof.auditTx || prof.ownerProof.requestTx), text: `${prof.ownerProof.proved.join(", ")}, ${prof.ownerProof.at.slice(0, 10)}` })
+            : h("a", { href: `/verify?prove=${encodeURIComponent(prof.badge)}`, text: "None yet. Owner? Add one" })),
           fact("Card version", c.version || "Not set"))),
       h("div", { class: c.matchesChain ? "integrity" : "integrity bad" },
         h("div", { class: "integrity-head" },

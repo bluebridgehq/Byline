@@ -13,6 +13,10 @@
   "dependencies": {
     "@byline/core": "workspace:*",
     "@concordium/web-sdk": "12.1.0",
-    "@noble/curves": "2.4.0"
+    "@noble/curves": "2.4.0",
+    "json-bigint": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/json-bigint": "1.0.4"
   }
 }

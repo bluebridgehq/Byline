@@ -78,6 +78,13 @@ importers:
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
+      json-bigint:
+        specifier: 1.0.0
+        version: 1.0.0
+    devDependencies:
+      '@types/json-bigint':
+        specifier: 1.0.4
+        version: 1.0.4
 
   packages/core: {}
 
@@ -667,6 +674,9 @@ packages:
 
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
+
+  '@types/json-bigint@1.0.4':
+    resolution: {integrity: sha512-ydHooXLbOmxBbubnA7Eh+RpBzuaIiQjh8WGJYQB50JFGFrdxW7JzVlyEV7fAXw0T2sqJ1ysTneJbiyNLqZRAag==}
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
@@ -2202,6 +2212,8 @@ snapshots:
   '@types/deep-eql@4.0.2': {}
 
   '@types/estree@1.0.11': {}
+
+  '@types/json-bigint@1.0.4': {}
 
   '@types/ms@2.1.0': {}
 

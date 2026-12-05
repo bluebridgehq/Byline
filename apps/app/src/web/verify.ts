@@ -41,6 +41,8 @@ type Wallet = {
     parameters?: unknown,
     schema?: unknown,
   ): Promise<string>;
+  /** Concordium ID proofs (Verify & Access V1). Older wallet versions do not have it. */
+  requestVerifiablePresentationV1?(request: unknown): Promise<unknown>;
 };
 
 declare global {
@@ -220,7 +222,10 @@ async function loadKey(event: Event) {
 type Row = "bind" | "register" | "pin";
 
 function row(id: Row, mode: "idle" | "active" | "done", text: string, tx?: string) {
-  const li = $(`tx-${id}`);
+  setRow($(`tx-${id}`), mode, text, tx);
+}
+
+function setRow(li: HTMLElement, mode: "idle" | "active" | "done", text: string, tx?: string) {
   li.classList.toggle("active", mode === "active");
   li.classList.toggle("done", mode === "done");
   li.querySelector(".tx-link")?.remove();
@@ -358,6 +363,7 @@ function finish(s: Status) {
   $<HTMLAnchorElement>("standing-link").href = `${origin}/a/${s.agent.badge}`;
   $<HTMLAnchorElement>("card-link").href = `${origin}/a/${s.agent.badge}#card`;
   $("note-sign").textContent = `Token ${s.agent.tokenId}`;
+  $("prove-from-done").dataset.badge = s.agent.badge;
   $("band-intro").textContent = `Token ${s.agent.tokenId}, badge ${s.agent.badge}`;
   $("commands").textContent = [
     `mv ~/Downloads/${KEY_FILE} ~/.ssh/ && chmod 600 ~/.ssh/${KEY_FILE}`,
@@ -386,6 +392,89 @@ function finish(s: Status) {
   go("done");
 }
 
+// Optional: the owner proves with Concordium ID that they are 18 or older with a valid ID.
+
+type OwnerProof = { proved: string[]; requestTx: string; auditTx?: string };
+
+let proveBadge = "";
+
+function showProve(badge: string, label: string) {
+  proveBadge = badge;
+  for (const s of STEPS) $(`s-${s}`).hidden = true;
+  $("s-prove").hidden = false;
+  $("prove-agent").textContent = label;
+  $<HTMLAnchorElement>("prove-page").href = `/a/${encodeURIComponent(badge)}`;
+  showError(null);
+  $("h-prove").focus();
+}
+
+/** The wallet's answer as JSON text, keeping big numbers exact for Byline's parser. */
+function presentationText(presentation: unknown): string {
+  const raw = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;
+  return JSON.stringify(presentation, (_, v) =>
+    typeof v === "bigint" ? (raw ? raw(v.toString()) : v.toString()) : v,
+  );
+}
+
+async function prove() {
+  if (state.busy || !proveBadge) return;
+  showError(null);
+  const button = $<HTMLButtonElement>("prove");
+  const rows = { request: $("pr-request"), wallet: $("pr-wallet"), check: $("pr-check") };
+  try {
+    const wallet = state.wallet ?? (await findWallet());
+    if (!wallet) {
+      showError("No Concordium wallet found in this browser. Install Concordium Wallet for Web.");
+      return;
+    }
+    if (!wallet.requestVerifiablePresentationV1) {
+      showError(
+        "This wallet version cannot make Concordium ID proofs yet. Update Concordium Wallet for Web.",
+      );
+      return;
+    }
+    state.busy = true;
+    button.disabled = true;
+    if (!state.account) [state.account = ""] = await wallet.requestAccounts();
+    state.wallet = wallet;
+
+    setRow(rows.request, "active", "Anchoring…");
+    const base = `/api/agents/${encodeURIComponent(proveBadge)}/owner-proof`;
+    const req = await api<{ id: string; owner: string; request: unknown; requestTx: string }>(
+      `${base}/request`,
+      {},
+    );
+    setRow(rows.request, "done", "", req.requestTx);
+
+    setRow(rows.wallet, "active", "Approve in wallet");
+    $("prove-hint").textContent =
+      `Pick account ${short(req.owner)} in the wallet: it owns this agent.`;
+    const presentation = await wallet.requestVerifiablePresentationV1(req.request);
+    setRow(rows.wallet, "done", "Proof made");
+
+    setRow(rows.check, "active", "Checking…");
+    const proof = await api<OwnerProof>(base, {
+      id: req.id,
+      presentation: presentationText(presentation),
+    });
+    setRow(rows.check, "done", "", proof.auditTx ?? proof.requestTx);
+    $("prove-hint").textContent = `Proved: ${proof.proved.join(", ")}.`;
+    $<HTMLAnchorElement>("prove-audit").href = `${EXPLORER}${proof.auditTx ?? proof.requestTx}`;
+    $("prove-done").hidden = false;
+    button.hidden = true;
+  } catch (err) {
+    for (const li of Object.values(rows)) {
+      if (li.classList.contains("active")) setRow(li, "idle", "Not done");
+    }
+    showError(
+      `The proof did not go through: ${(err as Error).message ?? "declined in the wallet"}`,
+    );
+  } finally {
+    state.busy = false;
+    button.disabled = false;
+  }
+}
+
 async function copyCommands() {
   await navigator.clipboard.writeText($("commands").textContent ?? "");
   $("copy").textContent = "Copied";
@@ -402,4 +491,18 @@ $("key-continue").addEventListener("click", () => {
 });
 $("sign").addEventListener("click", () => void sign());
 $("copy").addEventListener("click", () => void copyCommands());
-go("connect");
+$("prove").addEventListener("click", () => void prove());
+$("prove-from-done").addEventListener("click", () => {
+  const badge = $("prove-from-done").dataset.badge ?? "";
+  if (badge) showProve(badge, $("band-intro").textContent ?? badge);
+});
+
+const startBadge = new URLSearchParams(window.location.search).get("prove");
+if (startBadge && /^[1-9A-HJ-NP-Za-km-z]{10,40}$/.test(startBadge)) {
+  $("band-title").textContent = "Prove you stand behind your agent";
+  $("band-intro").textContent = "Your agent is registered. This adds a Concordium ID proof to it.";
+  $("steps").hidden = true;
+  showProve(startBadge, startBadge);
+} else {
+  go("connect");
+}
