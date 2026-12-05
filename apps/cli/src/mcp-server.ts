@@ -8,7 +8,7 @@ const GITHUB = "https://api.github.com";
 /** GitHub reads and the recheck comment. Reads work without a token; commenting needs GH_TOKEN. */
 export function githubDeps(
   token: string | undefined,
-): Pick<McpDeps, "pullRequest" | "checkRuns" | "comment"> {
+): Pick<McpDeps, "pullRequest" | "checkRuns" | "comment" | "policyFile"> {
   const headers: Record<string, string> = {
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
@@ -59,6 +59,20 @@ export function githubDeps(
           url: c.html_url,
         }),
       );
+    },
+    async policyFile(repo) {
+      // Like Probot's context.config: the repo's default branch, then the owner's .github repo.
+      const owner = repo.split("/")[0];
+      for (const r of [repo, `${owner}/.github`]) {
+        const res = await fetch(`${GITHUB}/repos/${r}/contents/.github/byline.yml`, {
+          headers: { ...headers, accept: "application/vnd.github.raw+json" },
+        });
+        if (res.ok) return res.text();
+        if (res.status !== 404) {
+          throw new ToolError(`GitHub answered ${res.status} for ${r}/.github/byline.yml`);
+        }
+      }
+      return null;
     },
     async comment(repo, pr, body) {
       if (!token) throw new ToolError("Commenting needs the agent's GitHub token in GH_TOKEN");

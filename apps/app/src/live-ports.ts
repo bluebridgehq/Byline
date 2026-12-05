@@ -18,11 +18,16 @@ export type MaintainerSide = {
   octokit: () => Promise<Octokit>;
   markSpam: (octokit: Octokit, pr: number) => Promise<void>;
   depositMicroCcd: (octokit: Octokit) => Promise<bigint>;
+  /** The demo repo's `maintainer_account`, which the deposit names as its forfeit recipient. */
+  maintainerAccount: (octokit: Octokit) => Promise<string | null>;
 };
 
 export type LiveConfig = {
   repo: string;
   badge: string;
+  /** CIS-8004 token id of the demo agent, named in its deposits. */
+  registryToken: string;
+  /** GitHub token of the demo agent's account. */
   agentToken: string;
   /** OpenSSH private key text of the agent's signing key. */
   agentSshKey: string;
@@ -47,6 +52,7 @@ export function liveConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LiveCon
   return {
     repo: env.LIVE_REPO || "bluebridgehq/byline-demo",
     badge: env.LIVE_AGENT_BADGE || "JyP9VxpeoFM1HvSeQCfY9",
+    registryToken: env.LIVE_AGENT_REGISTRY_TOKEN || "1646",
     agentToken: LIVE_AGENT_TOKEN.trim(),
     agentSshKey: key,
     ownerWallet: loadWalletFile(LIVE_OWNER_WALLET_EXPORT),
@@ -123,11 +129,13 @@ export function livePorts(config: LiveConfig, maintainer: MaintainerSide): LiveP
       await agent.rest.git.deleteRef({ ...(await fork()), ref: `heads/${branch}` });
     },
 
-    payDeposit: (prKey, microCcd) =>
+    payDeposit: async (prKey, microCcd) =>
       submitDeposit({
         contract: config.contract,
         agentWallet: config.ownerWallet,
         prKey,
+        agentToken: config.registryToken,
+        forfeitTo: await maintainer.maintainerAccount(await maintainer.octokit()),
         amountCcd: Number(microCcd) / 1_000_000,
       }),
 

@@ -19,8 +19,19 @@ export class MockDepositClient implements DepositClient {
   private readonly deposits = new Map<string, DepositInfo>();
 
   /** Test helper: pretend `depositor` paid a deposit for this PR. */
-  hold(prKey: string, depositor = "mock-owner", amountMicroCcd = 10_000_000n): void {
-    this.deposits.set(slot(prKey, depositor), { status: "held", depositor, amountMicroCcd });
+  hold(
+    prKey: string,
+    depositor = "mock-owner",
+    amountMicroCcd = 10_000_000n,
+    terms: { agentToken?: string; forfeitTo?: string | null } = {},
+  ): void {
+    this.deposits.set(slot(prKey, depositor), {
+      status: "held",
+      depositor,
+      amountMicroCcd,
+      agentToken: terms.agentToken ?? "1",
+      forfeitTo: terms.forfeitTo === undefined ? "mock-maintainer" : terms.forfeitTo,
+    });
   }
 
   async status(prKey: string, depositor: string): Promise<DepositStatus> {
@@ -33,6 +44,8 @@ export class MockDepositClient implements DepositClient {
         status: "none",
         depositor: null,
         amountMicroCcd: 0n,
+        agentToken: null,
+        forfeitTo: null,
       }
     );
   }
@@ -42,7 +55,9 @@ export class MockDepositClient implements DepositClient {
     return fakeTx("release", prKey, depositor);
   }
 
-  async forfeit(prKey: string, depositor: string, to: string): Promise<TxResult> {
+  async forfeit(prKey: string, depositor: string): Promise<TxResult> {
+    const to = (await this.info(prKey, depositor)).forfeitTo;
+    if (!to) throw new Error(`deposit for ${prKey} names no forfeit recipient`);
     this.settle(prKey, depositor, "forfeited");
     return fakeTx("forfeit", prKey, depositor, to);
   }

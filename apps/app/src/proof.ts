@@ -65,7 +65,8 @@ export type ProofDeps = {
 
 /** An event may wait this long for its anchor before the freshness claim fails. */
 export const ANCHOR_GRACE_MS = 15 * 60_000;
-export const DEPOSIT_CONTRACT = "<13255,0>";
+/** Deposits logged before Byline recorded the contract were all made on the v2 contract. */
+export const V2_DEPOSIT_CONTRACT = "13255,0";
 
 /** What each claim says and how it is checked, in the order the page lists them. */
 export const CLAIMS = {
@@ -82,8 +83,8 @@ export const CLAIMS = {
     how: "Events newer than the last anchor were counted, with the age of the oldest one.",
   },
   deposits: {
-    title: "The deposit contract holds exactly what the log says is held",
-    how: `Each deposit in the log was looked up in contract ${DEPOSIT_CONTRACT}, its refund or forfeit transaction was read, and the contract balance was compared with the deposits still held.`,
+    title: "The deposit contracts hold exactly what the log says is held",
+    how: "Each deposit in the log was looked up in the contract it was made on, its refund or forfeit transaction was read, and each contract's balance was compared with its deposits still held.",
   },
   agents: {
     title: "Every agent Byline lists is Active in the Agent Registry",
@@ -240,6 +241,8 @@ function freshnessClaim(ctx: Ctx): ClaimResult {
 type ExpectedDeposit = {
   key: string;
   depositor: string;
+  /** "index,subindex" of the deposit contract. */
+  contract: string;
   expect: "held" | "released" | "forfeited";
   tx?: string;
   amountMicroCcd?: string;
@@ -256,11 +259,15 @@ export function depositsInLog(store: Store): ExpectedDeposit[] {
   for (const [key, events] of prs) {
     let depositor: string | undefined;
     let held = false;
+    let contract = V2_DEPOSIT_CONTRACT;
     for (const e of events) {
       if (e.kind !== "verdict") continue;
       const v = e.body.verdict as Verdict | undefined;
       if (v?.kind === "verified") depositor = v.agent.ownerAccount;
-      if (e.body.deposit === "held") held = true;
+      if (e.body.deposit === "held") {
+        held = true;
+        if (typeof e.body.depositContract === "string") contract = e.body.depositContract;
+      }
     }
     if (!depositor) continue;
     const released = events.find((e) => e.kind === "released" && e.body.txHash);
@@ -270,6 +277,7 @@ export function depositsInLog(store: Store): ExpectedDeposit[] {
       out.push({
         key,
         depositor,
+        contract,
         expect: released ? "released" : "forfeited",
         tx: String(settled.body.txHash),
         ...(settled.body.amountMicroCcd
@@ -277,20 +285,31 @@ export function depositsInLog(store: Store): ExpectedDeposit[] {
           : {}),
       });
     } else if (held) {
-      out.push({ key, depositor, expect: "held" });
+      out.push({ key, depositor, contract, expect: "held" });
     }
   }
   return out;
+}
+
+function contractRef(c: string): { index: number; subindex: number } {
+  const [index = 0, subindex = 0] = c.split(",").map(Number);
+  return { index, subindex };
 }
 
 async function depositsClaim(ctx: Ctx): Promise<ClaimResult> {
   const base = claimBase("deposits");
   const { chain } = ctx.deps;
   const evidence: Evidence[] = [];
-  let heldTotal = 0n;
   const expected = depositsInLog(ctx.store);
+  // The contract Byline uses now is checked even before it holds anything.
+  const current = process.env.DEPOSIT_CONTRACT ?? V2_DEPOSIT_CONTRACT;
+  const contracts = [...new Set([...expected.map((d) => d.contract), current])];
+  const heldTotal = new Map<string, bigint>(contracts.map((c) => [c, 0n]));
   for (const d of expected) {
-    const info = await ctx.call(chain.depositInfo(d.key, d.depositor), "The deposit contract");
+    const info = await ctx.call(
+      chain.depositInfo(d.key, d.depositor, contractRef(d.contract)),
+      "The deposit contract",
+    );
     const words = { held: "held", released: "refunded", forfeited: "forfeited" } as const;
     const problems: string[] = [];
     if (info.status !== d.expect)
@@ -305,7 +324,9 @@ async function depositsClaim(ctx: Ctx): Promise<ClaimResult> {
       if (!tx?.finalized) problems.push("the transaction is not finalized");
       else if (tx.rejected) problems.push("the transaction was rejected");
     }
-    if (d.expect === "held" && info.status === "held") heldTotal += info.amountMicroCcd;
+    if (d.expect === "held" && info.status === "held") {
+      heldTotal.set(d.contract, (heldTotal.get(d.contract) ?? 0n) + info.amountMicroCcd);
+    }
     evidence.push({
       label: `${d.key}, ${words[d.expect]}`,
       ok: problems.length === 0,
@@ -313,21 +334,29 @@ async function depositsClaim(ctx: Ctx): Promise<ClaimResult> {
       ...(d.tx ? { tx: d.tx, url: explorerTx(d.tx) } : {}),
     });
   }
-  const balance = await ctx.call(chain.contractBalance(), "The deposit contract");
-  evidence.unshift({
-    label: "Contract balance",
-    ok: balance === heldTotal,
-    note:
-      balance === heldTotal
-        ? `${ccd(balance)}, the sum of deposits still held`
-        : `${ccd(balance)}, but the log's held deposits add up to ${ccd(heldTotal)}`,
-    url: "https://ccdexplorer.io/testnet/instance/13255/0",
-  });
+  let balanceTotal = 0n;
+  const balances: Evidence[] = [];
+  for (const c of contracts) {
+    const ref = contractRef(c);
+    const balance = await ctx.call(chain.contractBalance(ref), "The deposit contract");
+    const held = heldTotal.get(c) ?? 0n;
+    balanceTotal += balance;
+    balances.push({
+      label: `Balance of <${ref.index},${ref.subindex}>`,
+      ok: balance === held,
+      note:
+        balance === held
+          ? `${ccd(balance)}, the sum of its deposits still held`
+          : `${ccd(balance)}, but the log's held deposits there add up to ${ccd(held)}`,
+      url: `https://ccdexplorer.io/testnet/instance/${ref.index}/${ref.subindex}`,
+    });
+  }
+  evidence.unshift(...balances);
   const n = (k: ExpectedDeposit["expect"]) => expected.filter((d) => d.expect === k).length;
   return settle(
     base,
     evidence,
-    `${ccd(balance)} held, ${count(n("released"), "refund")}, ${count(n("forfeited"), "forfeit")}`,
+    `${ccd(balanceTotal)} held, ${count(n("released"), "refund")}, ${count(n("forfeited"), "forfeit")}`,
   );
 }
 

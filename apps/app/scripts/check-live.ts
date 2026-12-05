@@ -25,7 +25,7 @@ async function getJson<T>(path: string): Promise<T> {
 
 const log = await getJson<LogExport & { ownerProofs?: OwnerProofRecord[] }>("/api/log");
 const { agents } = await getJson<{ agents: { badge: string }[] }>("/api/agents");
-const [index = 13255, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13255,0")
+const [index = 13264, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13264,0")
   .split(",")
   .map(Number);
 const registry = new RegistryClient(registryConfigFromEnv());

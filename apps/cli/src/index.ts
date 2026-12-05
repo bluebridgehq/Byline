@@ -15,6 +15,7 @@ import {
   SponsorService,
   submitDeposit,
   submitReclaim,
+  submitWaive,
 } from "@byline/chain";
 import { isPrKey, RegistryClient, TESTNET } from "@byline/core";
 import {
@@ -26,7 +27,7 @@ import {
   resolvePath,
 } from "./args.ts";
 import { helpText, isCommand } from "./commands.ts";
-import { bylineTools, DEFAULT_APP_SLUG } from "./mcp.ts";
+import { bylineTools, checkForfeitTo, DEFAULT_APP_SLUG } from "./mcp.ts";
 import { githubDeps, serveMcp } from "./mcp-server.ts";
 import { DEFAULT_BYLINE_URL, runSetup } from "./setup.ts";
 
@@ -227,7 +228,7 @@ async function cmdStatus(argv: string[]): Promise<number> {
   return 1;
 }
 
-/** The --pr and --contract flags shared by deposit and reclaim. */
+/** The --pr and --contract flags shared by deposit, reclaim and waive. */
 function depositTarget(flags: ReturnType<typeof parseFlags>["flags"]) {
   const prKey = requireStringFlag(flags, "pr");
   // The contract has no admin path, so a deposit under a wrong key could never be paid out.
@@ -260,6 +261,20 @@ async function cmdReclaim(argv: string[]): Promise<number> {
   return 0;
 }
 
+async function cmdWaive(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv);
+  const wallet = loadWalletFile(resolvePath(requireStringFlag(flags, "wallet")));
+  const { prKey, contract } = depositTarget(flags);
+  const depositor = requireStringFlag(flags, "depositor");
+  console.log(
+    `Handing the deposit for ${prKey} back to ${depositor} from <${contract.index},${contract.subindex}>...`,
+  );
+  const { txHash } = await submitWaive({ contract, wallet, prKey, depositor });
+  console.log(`txHash:   ${txHash}`);
+  console.log(`explorer: https://ccdexplorer.io/testnet/transaction/${txHash}`);
+  return 0;
+}
+
 async function cmdDeposit(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);
   const walletPath = resolvePath(requireStringFlag(flags, "wallet"));
@@ -269,6 +284,14 @@ async function cmdDeposit(argv: string[]): Promise<number> {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error(`Invalid --amount "${amount}", must be > 0 CCD`);
   }
+  const agentToken = requireStringFlag(flags, "agent");
+  if (!/^\d+$/.test(agentToken)) {
+    throw new Error(`Invalid --agent "${agentToken}", expected the agent's registry token id`);
+  }
+  const forfeitTo = getStringFlag(flags, "forfeit-to") ?? null;
+  // The account is fixed on chain for good, so it has to be the one the repo itself names.
+  const repo = prKey.slice(0, prKey.indexOf("#"));
+  await checkForfeitTo(repo, forfeitTo, githubDeps(process.env.GH_TOKEN).policyFile);
   const sponsorPath = getStringFlag(flags, "sponsor-wallet") ?? process.env.SPONSOR_WALLET_EXPORT;
   const sponsor = sponsorPath
     ? new SponsorService(loadWalletFile(resolvePath(sponsorPath)), { depositContract: contract })
@@ -278,10 +301,17 @@ async function cmdDeposit(argv: string[]): Promise<number> {
   }
   const agentWallet = loadWalletFile(walletPath);
   console.log(`Depositing ${amount} CCD for ${prKey} into <${index},${subindex}>...`);
+  console.log(
+    forfeitTo
+      ? `If it is forfeited, it goes to ${forfeitTo}.`
+      : `${repo} names no maintainer account, so it can only be released or reclaimed.`,
+  );
   const { txHash } = await submitDeposit({
     contract,
     agentWallet,
     prKey,
+    agentToken,
+    forfeitTo,
     amountCcd: amount,
     sponsor,
   });
@@ -380,7 +410,7 @@ async function cmdSetup(argv: string[]): Promise<number> {
   return result.badgeValid ? 0 : 1;
 }
 
-const DEFAULT_DEPOSIT_CONTRACT = "13255,0";
+const DEFAULT_DEPOSIT_CONTRACT = "13264,0";
 
 async function cmdMcp(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);
@@ -425,7 +455,7 @@ async function cmdMcp(argv: string[]): Promise<number> {
         return res.json();
       },
       ...githubDeps(process.env.GH_TOKEN),
-      deposit: async (prKey, amountCcd, contractRaw) => {
+      deposit: async (prKey, amountCcd, contractRaw, terms) => {
         if (!agentWallet) throw new Error("no wallet");
         const [index, subindex] = contractRaw.split(",").map(Number) as [number, number];
         const contract = { index, subindex };
@@ -434,7 +464,7 @@ async function cmdMcp(argv: string[]): Promise<number> {
               depositContract: contract,
             })
           : undefined;
-        return submitDeposit({ contract, agentWallet, prKey, amountCcd, sponsor });
+        return submitDeposit({ contract, agentWallet, prKey, amountCcd, sponsor, ...terms });
       },
     },
   );
@@ -472,6 +502,8 @@ export async function main(argv: string[]): Promise<number> {
         return await cmdDeposit(rest);
       case "reclaim":
         return await cmdReclaim(rest);
+      case "waive":
+        return await cmdWaive(rest);
       case "status":
         return await cmdStatus(rest);
       case "mcp":

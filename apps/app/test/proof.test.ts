@@ -34,14 +34,26 @@ const T0 = new Date("2026-12-01T10:00:00Z");
 const NOW = new Date("2026-12-01T10:05:00Z");
 
 const verified = (owner: string) => ({ kind: "verified", agent: { ownerAccount: owner } });
+const V3 = "13300,0";
+const V2 = "13255,0";
+const none = {
+  status: "none" as const,
+  depositor: null,
+  amountMicroCcd: 0n,
+  agentToken: null,
+  forfeitTo: null,
+};
 
-/** A small honest log: a held deposit, a refunded one, a paid bounty, all anchored. */
+/**
+ * A small honest log, all anchored: a held deposit on the v3 contract, a refunded one from before
+ * Byline logged the contract (so on v2), and a paid bounty.
+ */
 async function honestLog(): Promise<{ log: LogExport; chain: FakeChain }> {
   const store = new Store();
   const mock = new MockAnchorer();
   const add = (kind: string, pr: number, body: Record<string, unknown>) =>
     store.appendEvent({ kind, repo: "o/r", pr, headSha: `sha${pr}`, body }, T0);
-  add("verdict", 1, { verdict: verified(OWNER_A), deposit: "held" });
+  add("verdict", 1, { verdict: verified(OWNER_A), deposit: "held", depositContract: V3 });
   add("verdict", 2, { verdict: verified(OWNER_B), deposit: "held" });
   add("released", 2, { txHash: "rel".padEnd(64, "0"), amountMicroCcd: "2000000", merged: true });
   add("bounty", 2, { amount: "5", token: "EUDemo", to: WALLET, txHash: "bty".padEnd(64, "0") });
@@ -49,17 +61,19 @@ async function honestLog(): Promise<{ log: LogExport; chain: FakeChain }> {
   const log = store.exportLog();
   store.close();
   const chain = new FakeChain(mock);
-  chain.deposits.set(`o/r#1|${OWNER_A}`, {
+  chain.deposits.set(`${V3}|o/r#1|${OWNER_A}`, {
+    ...none,
     status: "held",
     depositor: OWNER_A,
     amountMicroCcd: 1_000_000n,
   });
-  chain.deposits.set(`o/r#2|${OWNER_B}`, {
+  chain.deposits.set(`${V2}|o/r#2|${OWNER_B}`, {
+    ...none,
     status: "released",
     depositor: OWNER_B,
     amountMicroCcd: 2_000_000n,
   });
-  chain.balance = 1_000_000n;
+  chain.balances.set(V3, 1_000_000n);
   chain.txs.set("rel".padEnd(64, "0"), { finalized: true, rejected: false });
   chain.txs.set("aud".padEnd(64, "0"), { finalized: true, rejected: false });
   chain.transfers.set("bty".padEnd(64, "0"), [
@@ -72,7 +86,8 @@ class FakeChain implements ChainReader {
   deposits = new Map<string, DepositInfo>();
   txs = new Map<string, TxState>();
   transfers = new Map<string, TokenTransferEvent[]>();
-  balance = 0n;
+  /** Balance per "index,subindex"; unknown contracts hold nothing. */
+  balances = new Map<string, bigint>();
   hang = false;
   gate: Promise<unknown> = Promise.resolve();
   constructor(readonly anchors: MockAnchorer) {}
@@ -88,17 +103,11 @@ class FakeChain implements ChainReader {
   tokenTransfers(tx: string) {
     return this.wait(this.transfers.get(tx) ?? null);
   }
-  depositInfo(prKey: string, depositor: string) {
-    return this.wait(
-      this.deposits.get(`${prKey}|${depositor}`) ?? {
-        status: "none" as const,
-        depositor: null,
-        amountMicroCcd: 0n,
-      },
-    );
+  depositInfo(prKey: string, depositor: string, c?: { index: number; subindex: number }) {
+    return this.wait(this.deposits.get(`${c?.index},${c?.subindex}|${prKey}|${depositor}`) ?? none);
   }
-  contractBalance() {
-    return this.wait(this.balance);
+  contractBalance(c?: { index: number; subindex: number }) {
+    return this.wait(this.balances.get(`${c?.index},${c?.subindex}`) ?? 0n);
   }
 }
 
@@ -206,7 +215,8 @@ describe("runProof", () => {
   });
 
   it("fails a deposit the contract no longer holds", async () => {
-    chain.deposits.set(`o/r#1|${OWNER_A}`, {
+    chain.deposits.set(`${V3}|o/r#1|${OWNER_A}`, {
+      ...none,
       status: "forfeited",
       depositor: OWNER_A,
       amountMicroCcd: 1_000_000n,
@@ -217,10 +227,25 @@ describe("runProof", () => {
   });
 
   it("fails when the contract balance differs from the held deposits", async () => {
-    chain.balance = 3_000_000n;
+    chain.balances.set(V3, 3_000_000n);
     const c = await claim("deposits");
     expect(c.status).toBe("fail");
-    expect(c.problem).toContain("held deposits add up to 1 CCD");
+    expect(c.problem).toContain("held deposits there add up to 1 CCD");
+  });
+
+  it("checks each deposit, and each balance, in the contract it was made on", async () => {
+    const c = await claim("deposits");
+    expect(c.status).toBe("pass");
+    const labels = c.evidence.map((e) => e.label);
+    expect(labels).toContain("Balance of <13300,0>");
+    expect(labels).toContain("Balance of <13255,0>");
+    // The v2 refund is not found if it is looked up in the v3 contract.
+    chain.deposits.set(
+      `${V3}|o/r#2|${OWNER_B}`,
+      chain.deposits.get(`${V2}|o/r#2|${OWNER_B}`) ?? none,
+    );
+    chain.deposits.delete(`${V2}|o/r#2|${OWNER_B}`);
+    expect((await claim("deposits")).problem).toContain("the contract says none");
   });
 
   it("fails a refund whose transaction was rejected", async () => {
@@ -301,10 +326,11 @@ describe("depositsInLog", () => {
     const store = new Store();
     store.importLog(log);
     expect(depositsInLog(store)).toEqual([
-      { key: "o/r#1", depositor: OWNER_A, expect: "held" },
+      { key: "o/r#1", depositor: OWNER_A, contract: V3, expect: "held" },
       {
         key: "o/r#2",
         depositor: OWNER_B,
+        contract: V2,
         expect: "released",
         tx: "rel".padEnd(64, "0"),
         amountMicroCcd: "2000000",

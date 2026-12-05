@@ -21,6 +21,8 @@ const env = process.env;
 const REPO = env.E2E_REPO ?? "bluebridgehq/byline-demo";
 const AGENT = env.E2E_AGENT ?? "byline-agent";
 const BADGE = env.E2E_BADGE ?? "JyP9VxpeoFM1HvSeQCfY9";
+/** The agent's Agent Registry token id; the deposit contract checks it on chain. */
+const AGENT_ID = env.E2E_AGENT_ID ?? "1646";
 const AGENT_DIR = env.E2E_AGENT_DIR ?? join(HOME, "Hackatons/byline-demo-agent");
 const AGENT_TOKEN = env.E2E_AGENT_TOKEN ?? join(HOME, "byline-wallets/byline-agent.token");
 const OWNER_WALLET = env.E2E_OWNER_WALLET ?? join(HOME, "byline-wallets/agent-owner.export");
@@ -32,7 +34,7 @@ const appEnv = (name: string) =>
   existsSync(APP_ENV)
     ? new RegExp(`^${name}=(.*)$`, "m").exec(readFileSync(APP_ENV, "utf8"))?.[1]?.trim()
     : undefined;
-const CONTRACT = env.E2E_CONTRACT ?? appEnv("DEPOSIT_CONTRACT") ?? "13255,0";
+const CONTRACT = env.E2E_CONTRACT ?? appEnv("DEPOSIT_CONTRACT") ?? "13264,0";
 const APP_URL = env.E2E_APP_URL ?? "http://localhost:3000";
 const LOCAL_APP = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(`${APP_URL}/`);
 const CHECK = "Verified by Concordium";
@@ -214,6 +216,10 @@ function deposit(n: number): string {
     `${REPO}#${n}`,
     "--amount",
     String(DEPOSIT_CCD),
+    "--agent",
+    AGENT_ID,
+    "--forfeit-to",
+    MAINTAINER_ACCOUNT,
     "--contract",
     CONTRACT,
   ]);

@@ -21,7 +21,7 @@ Record against the hosted app on Railway, so the agent page in the video is the 
 4. Open these tabs:
    - the demo repo's pull requests: https://github.com/bluebridgehq/byline-demo/pulls
    - the agent page: https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9
-   - the deposit contract on CCDExplorer: https://ccdexplorer.io/testnet/instance/13255/0
+   - the deposit contract on CCDExplorer: https://ccdexplorer.io/testnet/instance/13264/0
 5. In a second terminal, go to the agent's clone and set the agent's token for `gh`:
 
 ```bash
@@ -55,7 +55,7 @@ git checkout -B demo/junk upstream/main && echo "Best deals: example.com/deals" 
 Show: the check says **Verified agent, deposit needed**, with the exact `byline deposit` command. Then pay it as the agent owner (replace `<N>` with the PR number) and ask for a recheck:
 
 ```bash
-pnpm --dir ~/Hackatons/Byline cli deposit --wallet ~/byline-wallets/agent-owner.export --pr bluebridgehq/byline-demo#<N> --amount 10 --contract 13255,0
+pnpm --dir ~/Hackatons/Byline cli deposit --wallet ~/byline-wallets/agent-owner.export --pr bluebridgehq/byline-demo#<N> --amount 10 --agent 1646 --forfeit-to 4TptvmHb7wxdFDiyidcpPw8vPPaTqWyFqsyGxq2f3DBVFgamK8 --contract 13264,0
 ```
 
 ```bash

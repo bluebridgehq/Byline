@@ -87,7 +87,7 @@ sequenceDiagram
   end
 ```
 
-The contract pays out only against a verdict signed by Byline's Ed25519 verdict key and verified on chain. The signed bytes bind the contract address, the action, the recipient for a forfeit, the depositor and the PR key, so a verdict cannot be replayed on another PR, depositor, action or instance. There is no admin withdrawal, so not even Byline's operator can take a deposit any other way. And if Byline stops answering, or loses its verdict key, the depositor calls `reclaim` (`byline reclaim`) after the refund period set at deploy (30 days) and gets the deposit back, so funds are never locked for good.
+The contract pays out only against a verdict signed by Byline's Ed25519 verdict key and verified on chain. The signed bytes bind the contract address, the action, the depositor and the PR key, so a verdict cannot be replayed on another PR, depositor, action or instance. A verdict carries no recipient: a release pays the depositor, and a forfeit pays the `forfeit_to` account fixed when the deposit was made, so even a stolen verdict key cannot redirect a deposit. At deposit time the contract asks the CIS-8004 Agent Registry, contract to contract, that the agent token exists, is active, and belongs to the paying account. The `forfeit_to` account can also hand a deposit back on its own with `waive`. There is no admin withdrawal, so not even Byline's operator can take a deposit any other way. And if Byline stops answering, or loses its verdict key, the depositor calls `reclaim` (`byline reclaim`) after the refund period set at deploy (30 days) and gets the deposit back, so funds are never locked for good.
 
 ## The log and anchoring
 
