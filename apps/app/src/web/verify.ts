@@ -248,6 +248,14 @@ function byteArraySchema(length: number): string {
 
 async function send(tx: WalletTx): Promise<string> {
   if (!state.wallet) throw new Error("the wallet is not connected");
+  // The wallet only signs for a site it lists as connected to this account. Asking again is silent
+  // when it does, and brings back the connect prompt when it has dropped the site.
+  const accounts = await state.wallet.requestAccounts();
+  if (!accounts.includes(state.account)) {
+    throw new Error(
+      `the wallet has not connected ${short(state.account)} to this site. Connect it in the wallet`,
+    );
+  }
   return state.wallet.sendTransaction(
     state.account,
     AccountTransactionType.Update,
