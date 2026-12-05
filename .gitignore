@@ -19,3 +19,4 @@ data/
 # rust / concordium
 target/
 concordium-out/
+proof-result.json
