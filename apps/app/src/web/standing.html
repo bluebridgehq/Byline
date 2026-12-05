@@ -273,7 +273,7 @@ button { font: inherit; }
   // verified agent has a profile and no log yet.
   Promise.all([getJson(api), getJson(`${api}/profile`).catch(() => ({ status: 0, body: null }))])
     .then(([standing, profile]) => {
-      if (standing.status === 400) return showState("That is not an agent badge", "Check the link. A badge is the agent's Concordium token address, like JyP9UUMcDCwgk4fy8a9dH.");
+      if (standing.status === 400) return showState("That is not an agent badge", "Check the link. A badge is the agent's Concordium token address, like JyP9VxpeoFM1HvSeQCfY9.");
       const p = profile.status === 200 ? profile.body : null;
       if (standing.status === 404 && !p) {
         return profile.status === 404
