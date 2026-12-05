@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, verify } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 
 // Verifies an OpenSSH SSHSIG signature (what `git commit -S` produces with gpg.format=ssh).
 // Format: https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.sshsig
@@ -94,4 +94,53 @@ export function verifySshSig(armored: string, message: string, expectedNs = "git
     openssh: `ssh-ed25519 ${pubBlob.toString("base64")}`,
     fingerprint: `SHA256:${createHash("sha256").update(pubBlob).digest("base64").replace(/=+$/, "")}`,
   };
+}
+
+/**
+ * Signs a message as `ssh-keygen -Y sign` does with an Ed25519 key, so a commit made through the
+ * GitHub API carries the same signature `git commit -S` would. Ed25519 is deterministic, so the
+ * output matches ssh-keygen byte for byte.
+ */
+export function signSshSig(
+  message: string,
+  seed: Uint8Array,
+  publicKey: Uint8Array,
+  ns = "git",
+  hashAlg: "sha512" | "sha256" = "sha512",
+): string {
+  const pubBlob = Buffer.concat([
+    sshString(Buffer.from("ssh-ed25519")),
+    sshString(Buffer.from(publicKey)),
+  ]);
+  const digest = createHash(hashAlg).update(message).digest();
+  const signed = Buffer.concat([
+    Buffer.from("SSHSIG"),
+    sshString(Buffer.from(ns)),
+    sshString(Buffer.alloc(0)),
+    sshString(Buffer.from(hashAlg)),
+    sshString(digest),
+  ]);
+  const key = createPrivateKey({
+    key: {
+      kty: "OKP",
+      crv: "Ed25519",
+      d: Buffer.from(seed).toString("base64url"),
+      x: Buffer.from(publicKey).toString("base64url"),
+    },
+    format: "jwk",
+  });
+  const sig = sign(null, signed, key);
+  const version = Buffer.alloc(4);
+  version.writeUInt32BE(1);
+  const blob = Buffer.concat([
+    Buffer.from("SSHSIG"),
+    version,
+    sshString(pubBlob),
+    sshString(Buffer.from(ns)),
+    sshString(Buffer.alloc(0)),
+    sshString(Buffer.from(hashAlg)),
+    sshString(Buffer.concat([sshString(Buffer.from("ssh-ed25519")), sshString(sig)])),
+  ]);
+  const lines = blob.toString("base64").match(/.{1,70}/g) ?? [];
+  return ["-----BEGIN SSH SIGNATURE-----", ...lines, "-----END SSH SIGNATURE-----"].join("\n");
 }

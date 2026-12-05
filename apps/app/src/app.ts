@@ -31,6 +31,8 @@ import type { ApplicationFunctionOptions, Context, Probot } from "probot";
 import { anchorOf, startAnchoring } from "./anchoring.ts";
 import { cardsHandler } from "./cards.ts";
 import { evidencePack } from "./evidence.ts";
+import { LiveRunner, liveHandler } from "./live.ts";
+import { liveConfigFromEnv, livePorts } from "./live-ports.ts";
 import { onboardHandler } from "./onboard.ts";
 import { type IdProofs, ownerProofHandler } from "./ownerproof.ts";
 import { isExempt, POLICY_FILE, type Policy, parsePolicy } from "./policy.ts";
@@ -242,6 +244,13 @@ export function createApp(deps: AppDeps = {}) {
         };
         options?.addHandler(ownerProofHandler(getStore, fresh, getIdProofs, publicUrl));
       }
+      let live: LiveRunner | null | undefined;
+      options?.addHandler(
+        liveHandler(() => {
+          if (live === undefined) live = liveRunnerFromEnv(app, getStore, getDeposits);
+          return live;
+        }),
+      );
     } catch {
       app.log.debug("no HTTP server, standing API not mounted");
     }
@@ -696,16 +705,61 @@ async function refExists(gh: Gh, branch: string): Promise<boolean> {
 
 const WRITE_PERMISSIONS = new Set(["admin", "maintain", "write"]);
 
+/**
+ * The live run on the judges page, when LIVE_* is set. The maintainer side acts as the Byline app
+ * itself, on PRs the run opened, so a judge can merge or mark spam without a GitHub account.
+ */
+function liveRunnerFromEnv(
+  app: Probot,
+  getStore: () => Store,
+  getDeposits: () => DepositClient | null,
+): LiveRunner | null {
+  const config = liveConfigFromEnv();
+  if (!config) return null;
+  const [owner = "", repo = ""] = config.repo.split("/");
+  let installationId: number | undefined;
+  const octokit = async () => {
+    if (installationId === undefined) {
+      const appClient = await app.auth();
+      installationId = (await appClient.rest.apps.getRepoInstallation({ owner, repo })).data.id;
+    }
+    return app.auth(installationId);
+  };
+  const policy = async (o: Octokit) => {
+    const { config: file } = await o.config.get({ owner, repo, path: `.github/${POLICY_FILE}` });
+    return parsePolicy(file);
+  };
+  const ports = livePorts(config, {
+    octokit,
+    depositMicroCcd: async (o) => (await policy(o)).deposit.minMicroCcd,
+    markSpam: (o, number) =>
+      markSpam(
+        { octokit: o, owner, repo, number },
+        "a judge, from the live run",
+        () => policy(o),
+        getStore(),
+        getDeposits(),
+        true,
+      ),
+  });
+  return new LiveRunner(ports, getStore, {
+    runsPerHour: Number(process.env.LIVE_RUNS_PER_HOUR) || 6,
+    log: (msg, err) => app.log.error({ err }, msg),
+  });
+}
+
 async function markSpam(
   gh: Gh,
   commenter: string,
   loadPolicyFile: () => Promise<Policy>,
   store: Store,
   deposits: DepositClient | null,
+  /** Byline's own live run, where the judge plays the maintainer on a PR the run opened. */
+  trusted = false,
 ): Promise<void> {
   const { octokit, owner, repo, number } = gh;
   // Only people who can push may flag spam; anyone else's command is ignored.
-  if (!(await canWrite(gh, commenter))) return;
+  if (!trusted && !(await canWrite(gh, commenter))) return;
   const policy = await loadPolicyFile();
 
   const repoFull = `${owner}/${repo}`;

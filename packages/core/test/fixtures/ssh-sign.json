@@ -1,0 +1,7 @@
+{
+  "note": "A throwaway key made for this test, and a signature from ssh-keygen -Y sign -n git.",
+  "seedHex": "042cd2153a47c6197d0d61f693d4f23244dcdb6e4416b3a92adb71f86d164965",
+  "publicKeyHex": "756d102d0805b51d92804c017a3721fb19c6300d0ebaae776b6d1a2cf670abf3",
+  "message": "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor fixture <fixture@example.com> 1733400000 +0000\ncommitter fixture <fixture@example.com> 1733400000 +0000\n\ndocs: fixture\n",
+  "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgdW0QLQgFtR2SgEwBejch+xnGMA\n0Ouq53a20aLPZwq/MAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5\nAAAAQCCmgMkzu1kZHHN35IqPoEFRxgZseUzBAgD5mPxDLTAskLGq7sg5KAzEt5w6wtCUTK\n6R2tPlAF0Q5LRcWCcoDQM=\n-----END SSH SIGNATURE-----"
+}
