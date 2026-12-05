@@ -82,6 +82,7 @@ button, input, textarea { font: inherit; }
 .who-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .who-label { font-size: 13px; color: var(--ink-3); }
 .who-value { font-family: var(--mono); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who-value.wraps { white-space: normal; overflow-wrap: anywhere; }
 
 form { display: flex; flex-direction: column; gap: 22px; }
 .field { display: flex; flex-direction: column; gap: 8px; }
@@ -292,7 +293,7 @@ form { display: flex; flex-direction: column; gap: 22px; }
       </div>
       <div class="who">
         <span class="who-icon"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-        <div class="who-text"><span class="who-label">Agent</span><span class="who-value" id="prove-agent"></span></div>
+        <div class="who-text"><span class="who-label">Agent</span><span class="who-value wraps" id="prove-agent"></span></div>
       </div>
       <ol class="txs">
         <li class="tx" id="pr-request"><span class="tx-icon"><span class="num">1</span><svg class="spin" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 106.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="tick" width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="tx-text"><span class="tx-title">Byline anchors the request</span><span class="tx-desc">What is asked goes on chain first, so your wallet can check it. About 20 seconds.</span></div><span class="tx-status">Waiting</span></li>

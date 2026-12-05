@@ -68,6 +68,7 @@ h2 { margin: 0; font: 800 clamp(30px, 4vw, 44px)/1.06 var(--display); letter-spa
 .tour { padding-top: 72px; display: flex; flex-direction: column; gap: 24px; }
 .tour ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; counter-reset: step; }
 .tour-item { counter-increment: step; display: flex; gap: 22px; padding: 26px 28px; border-radius: 22px; background: #fff; border: 1px solid var(--line); }
+.tour-item[hidden] { display: none; }
 .tour-item::before { content: counter(step); flex: none; display: inline-flex; width: 48px; height: 48px; border-radius: 999px; border: 2px solid var(--cobalt); color: var(--cobalt); align-items: center; justify-content: center; font: 800 18px var(--display); }
 .tour-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .tour-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
@@ -121,6 +122,14 @@ footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap
   .stat dd { font-size: 28px; }
   .tour-item { flex-direction: column; gap: 14px; padding: 22px 20px; }
   .card { padding: 22px 20px; }
+  .table-box table, .table-box tbody, .table-box tr, .table-box td { display: block; }
+  .table-box thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table-box tr { padding: 14px 18px; }
+  .table-box tr + tr { border-top: 1px solid #EEF0F6; }
+  .table-box td { padding: 2px 0; border-top: none; min-width: 0; }
+  .table-box td:first-child { min-width: 0; }
+  .table-box td:nth-child(2) { min-width: 0; }
+  .table-box td:last-child { padding-top: 6px; white-space: normal; }
 }
 @media (max-width: 480px) {
   .stat { flex: 1 1 45%; padding: 8px; }
