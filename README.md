@@ -18,7 +18,9 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 >   - Log anchors for that run: [90d208c1](https://ccdexplorer.io/testnet/transaction/90d208c14bb4b65e2aa35b3a636aa0f1a0a68c1c7bb24317f2d8b7a9bc17956b), [d2f586e5](https://ccdexplorer.io/testnet/transaction/d2f586e56e88755f9e4a05ef369534d346467926e91ea35bf257a7cfd1201cca), [f903defa](https://ccdexplorer.io/testnet/transaction/f903defa8c250c8d1c664bce0405315da0b431e58b5ebff1bd6e84a04f348507), [3923a315](https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8). The data of each starts with `BYLINE1`, and `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` checks them all without the app or keys.
 > - **Every transaction so far:** [`docs/EVIDENCE.md`](docs/EVIDENCE.md). How it fits together: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Mainnet plan: [`docs/PATH_TO_PRODUCTION.md`](docs/PATH_TO_PRODUCTION.md).
 >
-> The app runs on our machine for the demo (no hosting budget), so the standing page is shown in the video. Everything above is public.
+> - **The app itself** runs on a hosted server. The agent's [standing page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9) shows its history, and its "Verify against chain" button checks the log anchors on Concordium.
+>
+> Everything above is public.
 
 ## How it works
 
@@ -29,7 +31,7 @@ Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concord
 
 To verify your own agent, follow [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md): seven CLI commands, about ten minutes on testnet.
 
-**Try it:** open a pull request on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) from your own GitHub account. Within a minute Byline checks it, and since your account is not a registered agent, it labels the PR `unverified-agent` and closes it with an explanation. (This needs the app to be running; it runs on our machine, not a server.)
+**Try it:** open a pull request on [`bluebridgehq/byline-demo`](https://github.com/bluebridgehq/byline-demo) from your own GitHub account. Within a minute Byline checks it, and since your account is not a registered agent, it labels the PR `unverified-agent` and closes it with an explanation.
 
 ## Repo policy
 

@@ -1,6 +1,6 @@
 # Running Byline
 
-For the hackathon, Byline runs on a team member's machine and receives GitHub webhooks through smee. It costs nothing and needs no hosting account. The app answers each webhook straight away and does the Concordium lookups afterwards, so it stays well inside GitHub's 10 second limit.
+Byline runs on Railway at https://byline-production-7e5da53f.up.railway.app, and the GitHub App sends its webhooks there directly. For development it also runs on a laptop, with webhooks through smee. Either way the app answers each webhook straight away and does the Concordium lookups afterwards, so it stays well inside GitHub's 10 second limit.
 
 ## Run it locally
 
@@ -25,14 +25,31 @@ SQLite at `DATABASE_PATH` (default `apps/app/data/byline.sqlite`, ignored by git
 - `events`: every verdict, hash chained (each row includes the previous row's hash)
 - `anchors`: each batch of events whose Merkle root was posted on Concordium, with its transaction hash
 
-## Later: hosting it
+## Hosting it (Railway)
 
-The repo already contains what a host needs: a `Dockerfile` (Node 24, listens on `0.0.0.0`, database at `/data/byline.sqlite`) and a `railway.json` (health check on `GET /ping`). Any host that runs a container works, as long as it:
+The repo has what a host needs: a `Dockerfile` (Node 24, listens on `0.0.0.0`, database at `/data/byline.sqlite`) and a `railway.json` (health check on `GET /ping`). A host must stay on all the time (GitHub does not retry a webhook it could not deliver) and keep `/data` on a persistent volume, or the verdict log is lost on every restart.
 
-- stays on all the time (GitHub does not retry a webhook it could not deliver), and
-- keeps `/data` on a persistent volume (otherwise the verdict log is lost on every restart).
+On Railway, with the CLI (`npm i -g @railway/cli`, then `railway login`):
 
-Free tiers checked on 30 Nov 2026 either sleep when idle (Render free sleeps after 15 minutes and has no persistent disk) or only give a trial credit (Railway). An always-on plan with a volume costs a few dollars a month. That is part of the path to production, not something the hackathon needs.
+```bash
+railway init --name byline
+railway add --service byline
+railway volume add --mount-path /data
+railway domain
+railway up --detach
+```
+
+Set the variables with `railway variable set NAME --stdin`, so secrets never sit on a command line:
+
+- `APP_ID`, `PRIVATE_KEY` (the key itself), `WEBHOOK_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`
+- `VERDICT_SIGNING_KEY`, `DEPOSIT_CONTRACT`, `ANCHOR_INTERVAL_SEC`
+- `OPERATOR_WALLET_EXPORT` and `BOUNTY_WALLET_EXPORT`: the export's JSON itself, since the host has no files. A path still works locally.
+- `PUBLIC_URL`: the Railway domain, for links to the standing page.
+- `SEED_LOG=/app/demo/evidence/rehearsal-log.json`: an empty volume starts from the committed rehearsal log, so the hash chain and its anchors carry on. A volume that already has events is left alone.
+
+Leave out `WEBHOOK_PROXY_URL`. Then set the GitHub App's **Webhook URL** to `<domain>/api/github/webhooks` and stop any local copy. To move back to a laptop, put the smee channel back in that field and run `pnpm dev:app`. Only one copy should receive webhooks at a time.
+
+The hackathon uses Railway's free trial (a one time credit, no card). A lasting deployment needs a paid plan of a few dollars a month, which is part of the path to production.
 
 To try the image locally:
 

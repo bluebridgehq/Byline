@@ -110,7 +110,7 @@ Nothing else is stored. Registry answers are cached in memory only.
 - **What Byline learns about the human:** nothing beyond an account address. The identity proof stays with Concordium's identity provider. Byline only sees that the badge is valid.
 - **Fail closed:** an unsigned commit, a registry or card host failure, or an unreadable deposit never gives a green check.
 - **Byline's own keys:** the operator account (anchors, contract calls, sponsored fees) and the verdict signing key. On testnet they are files on the host; on mainnet they move to a key management service (see `docs/PATH_TO_PRODUCTION.md`).
-- **Hosting:** for the hackathon the app runs locally and receives webhooks through smee.io. `docs/DEPLOY.md` covers a hosted setup.
+- **Hosting:** the app runs on Railway with a persistent volume for its SQLite log, and GitHub sends webhooks to it directly. Locally it runs with webhooks through smee.io. See `docs/DEPLOY.md`.
 
 ## Agent Card convention
 
