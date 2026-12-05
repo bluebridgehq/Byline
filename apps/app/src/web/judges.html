@@ -134,6 +134,9 @@ td:last-child { white-space: nowrap; font-weight: 600; }
 .live-go { min-height: 52px; border: 0; border-radius: 12px; background: var(--cobalt); color: #fff; font: 700 16px var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .live-go:hover { background: var(--cobalt-dark); }
 .live-go:disabled { background: #B9BEDA; cursor: not-allowed; }
+.live-redo { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--cobalt); font: 700 15px var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.live-redo:hover { color: var(--cobalt-dark); }
+.live-redo:disabled { color: var(--ink-3); text-decoration: none; cursor: not-allowed; }
 .live-state { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 600; color: var(--emerald); }
 .live-state::before { content: ""; flex: none; margin-top: 6px; width: 8px; height: 8px; border-radius: 999px; background: #1F9D6B; }
 .live-state.held { color: #8A3B00; }
@@ -483,6 +486,10 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
   const mine = () => run && keyOf(run.id) !== null;
   const step = (id) => run.steps.find((s) => s.id === id);
   const agentUrl = () => `/a/${status?.badge || "JyP9VxpeoFM1HvSeQCfY9"}`;
+  const quota = () => {
+    const left = status?.runsLeftThisHour ?? 0;
+    return `${left} of ${status?.runsPerHour ?? 6} runs left this hour, shared by everyone.`;
+  };
   const deposit = () => {
     const s = run && step("deposit");
     const m = s?.state === "done" && /^([\d.]+) CCD/.exec(s.detail || "");
@@ -500,7 +507,6 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
       h("label", { class: "live-choice" },
         h("input", { type: "radio", name: "live-scenario", value, checked: scenario === value, onchange: () => { scenario = value; main.replaceChildren(...idleMain()); } }),
         h("span", null, h("strong", null, title), h("span", null, text)));
-    const left = status?.runsLeftThisHour ?? 0;
     return [
       h("h3", null, "Choose a pull request"),
       h("fieldset", { class: "live-choices" },
@@ -511,10 +517,11 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
         busy ? "Starting the run…" : "Start the live run"),
       note ? h("p", { class: "live-note", role: "alert" }, note) : null,
       h("div", { class: blocked ? "live-state held" : "live-state" },
-        blocked || `Ready. ${left} ${left === 1 ? "run" : "runs"} left this hour.`),
-      h("p", { class: "fine" }, "Runs on Concordium testnet with Byline's own demo accounts: the agent ",
-        h("a", { href: agentUrl() }, "byline-agent"), ", its owner's wallet and the repo ",
-        h("span", { class: "mono" }, status?.repo || "bluebridgehq/byline-demo"), "."),
+        blocked || `Ready. ${quota()}`),
+      h("p", { class: "fine" }, "Each run opens a real PR on ",
+        h("span", { class: "mono" }, status?.repo || "bluebridgehq/byline-demo"),
+        " and spends testnet CCD from Byline's demo accounts (the agent ",
+        h("a", { href: agentUrl() }, "byline-agent"), " and its owner's wallet), so runs are limited each hour."),
     ];
   }
 
@@ -555,7 +562,6 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
     const held = !ccd ? (signed && step("deposit")?.state === "skipped" ? "None needed" : null)
       : !settled ? `${ccd} CCD held`
       : run.action === "spam" ? `${ccd} CCD paid to the maintainer` : `${ccd} CCD refunded`;
-    const left = status?.runsLeftThisHour ?? 0;
     return [
       tag,
       h("div", null,
@@ -571,9 +577,11 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
         held ? [h("dt", null, "Deposit"), h("dd", null, held)] : null),
       going && !mine() ? h("p", null, "Someone else started this run. You can watch it, and start your own when it ends.") : null,
       note ? h("p", { class: "live-note", role: "alert" }, note) : null,
-      going ? null : h("button", { type: "button", class: "live-go", onclick: again, disabled: Boolean(status?.blocked) }, "Run again"),
+      going ? null : h("button", { type: "button", class: "live-go", onclick: again }, "Choose another run"),
+      going ? null : h("button", { type: "button", class: "live-redo", onclick: () => redo(run.scenario), disabled: Boolean(status?.blocked) },
+        `Run the ${run.scenario} PR again`),
       going ? null : h("div", { class: status?.blocked ? "live-state held" : "live-state" },
-        status?.blocked || `${left} ${left === 1 ? "run" : "runs"} left this hour.${run.scenario === "signed" && run.action === "merge" ? " Try the spam path next." : ""}`),
+        status?.blocked || `${quota()}${run.scenario === "signed" && run.action === "merge" ? " Try the spam path next." : ""}`),
       h("p", { class: "fine" }, going
         ? "The PR is real. Open it on GitHub to see Byline's check and comment appear as each step lands."
         : "Every link opens the real record: the PR on GitHub, the transactions on CCDExplorer, and the agent's public page."),
@@ -688,9 +696,15 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
     }
   }
 
-  function again() {
+  async function again() {
     run = null; note = ""; shown = "";
-    refresh();
+    await refresh();
+    side.querySelector("input:checked")?.focus();
+  }
+
+  function redo(which) {
+    run = null; note = ""; shown = ""; scenario = which;
+    start();
   }
 
   setInterval(() => {
