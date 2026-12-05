@@ -47,6 +47,7 @@ Set the variables with `railway variable set NAME --stdin`, so secrets never sit
 - `PUBLIC_URL`: the Railway domain, for links to the standing page.
 - `BOUNTY_REPOS`: the repos the bounty account pays on, as `owner/name`, comma separated. Set it before making the GitHub App public, or anyone who installs the app could turn on bounties in their own repo and pay them from this account. Left empty, every repo can.
 - `DEMO_VIDEO_URL`: the demo video, shown as the first step on `/judges`.
+- `LIVE_AGENT_TOKEN`, `LIVE_AGENT_SSH_KEY` and `LIVE_OWNER_WALLET_EXPORT` turn on the live run on `/judges`: the demo agent's GitHub token, its SSH signing key (base64 works, `base64 -w0 key | railway variable set LIVE_AGENT_SSH_KEY --stdin`) and its owner's wallet export. `LIVE_REPO`, `LIVE_AGENT_BADGE` and `LIVE_RUNS_PER_HOUR` are optional. Left out, the section stays hidden.
 - `SEED_LOG=/app/demo/evidence/rehearsal-log.json`: an empty volume starts from the committed rehearsal log, so the hash chain and its anchors carry on. A volume that already has events is left alone.
 
 Leave out `WEBHOOK_PROXY_URL`. Then set the GitHub App's **Webhook URL** to `<domain>/api/github/webhooks` and stop any local copy. To move back to a laptop, put the smee channel back in that field and run `pnpm dev:app`. Only one copy should receive webhooks at a time.

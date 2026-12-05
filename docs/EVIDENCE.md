@@ -9,6 +9,7 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 | Deposit contract       | [`<13255,0>`](https://ccdexplorer.io/testnet/instance/13255/0)                                                                                   |
 | Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                              |
 | Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                                                    |
+| Live run               | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                   |
 | Latest full run        | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                |
 | Check the log yourself | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                                                   |
 | Every claim, live      | [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof), rechecked every six hours; `pnpm check:live` runs the same checks (no keys) |
@@ -28,6 +29,18 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 | Vouch PR                | Byline asked to add `byline-agent` to the repo's Vouch file                                                              | [PR 23](https://github.com/bluebridgehq/byline-demo/pull/23)                                                                                                                                                                                     |
 | Evidence pack           | `/byline report` posted everything Byline recorded about PR 22                                                           | [comment](https://github.com/bluebridgehq/byline-demo/pull/22#issuecomment-7441900673)                                                                                                                                                           |
 | Log anchored            | Both batches check out through the agent page's Verify against chain                                                     | [4b2aef2f](https://ccdexplorer.io/testnet/transaction/4b2aef2f0e4564c097073742776335a81bcace2c5c31d9386d1f230942c7f78d), [1e5e59e9](https://ccdexplorer.io/testnet/transaction/1e5e59e9602f8a9e3c85d3e83cd58c9ec2effd80fdfd102c70b6e26310823eca) |
+
+## Live runs from the judges page
+
+**5 Dec 2026, on the hosted app.** Each run started from **Start the live run** on [`/judges`](https://byline-production-7e5da53f.up.railway.app/judges#live). The demo agent's commit was signed in the app and created through GitHub's API.
+
+| Run         | What happened                                                                                     | Proof                                                                                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed PR   | Byline asked for a deposit, the agent paid 10 CCD, the check turned green and the judge merged it | [PR 24](https://github.com/bluebridgehq/byline-demo/pull/24), deposit [f8665dee](https://ccdexplorer.io/testnet/transaction/f8665deed2cf6193ea70c942cb08042e95dec90362c4b5127c7cc505a71db194) |
+| Refund      | Merging refunded the deposit to the agent owner, 42 s after the run started                       | [e217c0b4](https://ccdexplorer.io/testnet/transaction/e217c0b4658effcc2ce0ab89c42c93e0e75b62202fbdc76bc559ff0523b4f389)                                                                       |
+| Unsigned PR | Byline found no signature, labelled the PR `unverified-agent` and closed it, 13 s after the start | [PR 26](https://github.com/bluebridgehq/byline-demo/pull/26)                                                                                                                                  |
+
+An earlier unsigned run, [PR 25](https://github.com/bluebridgehq/byline-demo/pull/25), stalled because GitHub never delivered its opened event. The run closed the PR after two minutes, and the agent now asks for a recheck after 30 seconds.
 
 ## Owner ID proofs
 
