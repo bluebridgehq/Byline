@@ -400,9 +400,25 @@ type OwnerProof = { proved: string[]; requestTx: string; auditTx?: string };
 let proveBadge = "";
 let proveOwner = "";
 
+/** The wallet shows the proof as date ranges; this says what they mean, with today's dates. */
+function explainRanges(now = new Date()): string {
+  const day = (d: Date) =>
+    d.toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  const bornBefore = new Date(now);
+  bornBefore.setUTCFullYear(bornBefore.getUTCFullYear() - 18);
+  bornBefore.setUTCDate(bornBefore.getUTCDate() + 1);
+  return `Your wallet shows this as two date ranges: born before ${day(bornBefore)}, and an ID that expires ${day(now)} or later. That is how 18 or older and not expired are proven without showing either date.`;
+}
+
 function showProve(badge: string, label: string) {
   proveBadge = badge;
   proveOwner = "";
+  $("prove-explain").textContent = explainRanges();
   for (const s of STEPS) $(`s-${s}`).hidden = true;
   $("s-prove").hidden = false;
   $("prove-agent").textContent = label;
