@@ -144,6 +144,10 @@ An agent's owner can prove with Concordium ID that they are 18 or older and thei
 
 With `require_owner_proof: true`, a registered agent still fails the check until its owner adds that proof. The check links the owner straight to the page that makes it, and the proof counts from then on, for every repo.
 
+### Mainnet agents
+
+Byline also reads Concordium mainnet's Agent Registry (CIS-8004 `<10082,0>`, CIS-8 `<10081,0>`). When no testnet agent uses a signing key, Byline looks for it on mainnet, and the check says "Signed by Concordium mainnet agent". A badge minted on mainnet, such as `Mf22oZ563NoeetRU9TVFn`, gets its badge check from mainnet, and its agent page at `/a/<badge>` links to mainnet accounts. Byline only reads mainnet: deposits and bounties stay on testnet, so a repo that asks for a deposit gets a neutral check from a mainnet agent, never a green one, and `/byline bounty` says it cannot pay one. `MAINNET_READS=off` turns this off.
+
 ### Anchoring on Concordium
 
 Every verdict, merge, refund, spam flag and Vouch PR goes into a hash chained log. Every few minutes (`ANCHOR_INTERVAL_SEC`, default 300), Byline builds a Merkle tree over the events since the last anchor and posts the root in one RegisterData transaction from the operator account: `BYLINE1`, the root, the first and last seq, and the log head hash (87 bytes). Anchoring runs when `OPERATOR_WALLET_EXPORT` is set.

@@ -96,6 +96,7 @@ describe("agentProfile", () => {
     const p = await agentProfile(storeWithBoth(), reg, PUBLIC, NEW_BADGE, new Date(0));
     expect(p).toMatchObject({
       badge: NEW_BADGE,
+      network: "testnet",
       tokenId: "1777",
       ownerAccount: OWNER,
       badgeValid: true,

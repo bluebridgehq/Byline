@@ -3,7 +3,11 @@ import {
   agentWalletFromCard,
   cardDetails,
   githubLoginFromCard,
+  NetworkRegistry,
+  networkOfBadge,
   normalizeGithubLogin,
+  parseBadge,
+  type Registry,
   RegistryClient,
   RegistryUnreachable,
   registryConfigFromEnv,
@@ -281,5 +285,49 @@ describe("agentWalletFromCard", () => {
     expect(agentWalletFromCard(card("ccd:x:not-an-address"))).toBeUndefined();
     expect(agentWalletFromCard(card(42))).toBeUndefined();
     expect(agentWalletFromCard({})).toBeUndefined();
+  });
+});
+
+describe("badges across networks", () => {
+  const TESTNET_BADGE = "JyP9VxpeoFM1HvSeQCfY9";
+  const MAINNET_BADGE = "Mf22oZ563NoeetRU9TVFn";
+
+  it("reads the registry contract and token out of the badge", () => {
+    expect(parseBadge(TESTNET_BADGE)).toEqual({
+      index: 12802,
+      subindex: 0,
+      tokenIdHex: "6e06000000000000",
+    });
+    expect(parseBadge(MAINNET_BADGE)).toMatchObject({ index: 10082, subindex: 0 });
+    expect(networkOfBadge(TESTNET_BADGE)).toBe("testnet");
+    expect(networkOfBadge(MAINNET_BADGE)).toBe("mainnet");
+  });
+
+  it("rejects a badge with a broken checksum or from another contract", () => {
+    expect(parseBadge("Mf22oZ563NoeetRU9TVFm")).toBeNull();
+    expect(parseBadge("0OIl")).toBeNull();
+    expect(networkOfBadge("")).toBeNull();
+  });
+
+  it("sends mainnet badges to the mainnet registry and the rest home", async () => {
+    const asked: string[] = [];
+    const fake = (name: string): Registry => {
+      const ask = <T>(what: string, answer: T) => {
+        asked.push(`${name} ${what}`);
+        return Promise.resolve(answer);
+      };
+      return {
+        ownerOfKey: () => ask("key", null),
+        agentByKey: () => ask("agent", null),
+        checkBadge: () => ask("badge", { badgeValid: true, checks: {}, issues: [] }),
+        fetchCard: () => ask("card", { sha256Hex: "" }),
+      };
+    };
+    const r = new NetworkRegistry(fake("testnet"), fake("mainnet"));
+    await r.checkBadge(MAINNET_BADGE);
+    await r.checkBadge(TESTNET_BADGE);
+    await r.agentByKey("ab");
+    await new NetworkRegistry(fake("testnet"), null).checkBadge(MAINNET_BADGE);
+    expect(asked).toEqual(["mainnet badge", "testnet badge", "testnet agent", "testnet badge"]);
   });
 });

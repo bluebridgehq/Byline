@@ -26,6 +26,103 @@ export const TESTNET: RegistryConfig = {
   timeoutMs: 8000,
 };
 
+/** Concordium mainnet's registry. Byline only reads it: deposits and bounties stay on testnet. */
+export const MAINNET: RegistryConfig = {
+  ...TESTNET,
+  network: "mainnet",
+  cis8: { index: 10081, subindex: 0 },
+};
+
+/** The CIS-8004 Agent Registry contract on each network. A badge names one of them. */
+export const AGENT_REGISTRY = {
+  testnet: { index: 12802, subindex: 0 },
+  mainnet: { index: 10082, subindex: 0 },
+} as const;
+
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function base58Check(text: string): Buffer | null {
+  let n = 0n;
+  for (const ch of text) {
+    const d = BASE58.indexOf(ch);
+    if (d < 0) return null;
+    n = n * 58n + BigInt(d);
+  }
+  const hex = n.toString(16);
+  const body = Buffer.from(hex.length % 2 ? `0${hex}` : hex, "hex");
+  const zeros = text.length - text.replace(/^1+/, "").length;
+  const bytes = Buffer.concat([Buffer.alloc(zeros), n === 0n ? Buffer.alloc(0) : body]);
+  if (bytes.length < 5) return null;
+  const payload = bytes.subarray(0, -4);
+  const sum = createHash("sha256").update(createHash("sha256").update(payload).digest()).digest();
+  return sum.subarray(0, 4).equals(bytes.subarray(-4)) ? payload : null;
+}
+
+function leb128(bytes: Buffer, at: number): [number, number] | null {
+  let value = 0;
+  let shift = 0;
+  for (let i = at; i < bytes.length && shift < 53; i++) {
+    const b = bytes[i] as number;
+    value += (b & 0x7f) * 2 ** shift;
+    if (!(b & 0x80)) return [value, i + 1];
+    shift += 7;
+  }
+  return null;
+}
+
+/** The contract and token id inside a CIS-2 token address, or null when it is not one. */
+export function parseBadge(
+  badge: string,
+): { index: number; subindex: number; tokenIdHex: string } | null {
+  const raw = base58Check(badge);
+  if (raw?.[0] !== 2) return null;
+  const index = leb128(raw, 1);
+  const subindex = index && leb128(raw, index[1]);
+  if (!index || !subindex) return null;
+  return {
+    index: index[0],
+    subindex: subindex[0],
+    tokenIdHex: raw.subarray(subindex[1]).toString("hex"),
+  };
+}
+
+/** Which network's Agent Registry minted this badge, read from the badge itself. */
+export function networkOfBadge(badge: string): "testnet" | "mainnet" | null {
+  const p = parseBadge(badge);
+  if (p?.subindex !== 0) return null;
+  if (p.index === AGENT_REGISTRY.mainnet.index) return "mainnet";
+  if (p.index === AGENT_REGISTRY.testnet.index) return "testnet";
+  return null;
+}
+
+/**
+ * Reads each badge from the network that minted it: mainnet badges from mainnet, everything
+ * else from Byline's own network. Keys and cards go to Byline's own registry.
+ */
+export class NetworkRegistry implements Registry {
+  constructor(
+    readonly home: Registry,
+    readonly mainnet: Registry | null,
+  ) {}
+
+  ownerOfKey(pubKeyHex: string) {
+    return this.home.ownerOfKey(pubKeyHex);
+  }
+
+  agentByKey(pubKeyHex: string) {
+    return this.home.agentByKey(pubKeyHex);
+  }
+
+  checkBadge(badge: string) {
+    const onMainnet = this.mainnet && networkOfBadge(badge) === "mainnet";
+    return (onMainnet ? (this.mainnet as Registry) : this.home).checkBadge(badge);
+  }
+
+  fetchCard(uri: string) {
+    return this.home.fetchCard(uri);
+  }
+}
+
 export function registryConfigFromEnv(env: NodeJS.ProcessEnv = process.env): RegistryConfig {
   const [index, subindex] = (env.CIS8_CONTRACT ?? "").split(",").map(Number);
   return {

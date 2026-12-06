@@ -13,7 +13,11 @@ export type DecideInput = {
  * Turns a PR's commit signatures into one Verdict. Fails closed: any registry or card host
  * problem gives registry_unreachable, never verified.
  */
-export async function decide(input: DecideInput, registry: Registry): Promise<Verdict> {
+export async function decide(
+  input: DecideInput,
+  registry: Registry,
+  opts: { mainnet?: Registry } = {},
+): Promise<Verdict> {
   const { prAuthor } = input;
   // GitHub's own "Update branch" merges are not the agent's work and are not counted.
   const commits = input.commits.filter((c) => c.status !== "github_merge");
@@ -24,7 +28,9 @@ export async function decide(input: DecideInput, registry: Registry): Promise<Ve
 
   const keys = [...new Set(commits.map((c) => (c.status === "valid" ? c.pubKeyHex : "")))];
   try {
-    const verdicts = await Promise.all(keys.map((k) => resolveKey(k, prAuthor, registry)));
+    const verdicts = await Promise.all(
+      keys.map((k) => resolveAnywhere(k, prAuthor, registry, opts.mainnet)),
+    );
     const notVerified = verdicts.find((v) => v.kind !== "verified");
     if (notVerified) return notVerified;
 
@@ -42,6 +48,23 @@ export async function decide(input: DecideInput, registry: Registry): Promise<Ve
     if (err instanceof RegistryUnreachable) return { kind: "registry_unreachable" };
     throw err;
   }
+}
+
+/**
+ * Looks for the key on Byline's own network first. A key no agent there uses is looked up on
+ * mainnet too, read only, and the agent found is marked as a mainnet agent.
+ */
+async function resolveAnywhere(
+  pubKeyHex: string,
+  prAuthor: string,
+  registry: Registry,
+  mainnet: Registry | undefined,
+): Promise<Verdict> {
+  const home = await resolveKey(pubKeyHex, prAuthor, registry);
+  if (home.kind !== "unknown_key" || !mainnet) return home;
+  const there = await resolveKey(pubKeyHex, prAuthor, mainnet);
+  if ("agent" in there) there.agent.network = "mainnet";
+  return there.kind === "unknown_key" ? home : there;
 }
 
 async function resolveKey(

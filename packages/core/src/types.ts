@@ -13,6 +13,8 @@ export type AgentIdentity = {
   githubLogin?: string;
   /** Raw results from the registry check-badge endpoint. */
   checks: Record<string, boolean | string>;
+  /** Set when the agent is registered on Concordium mainnet; absent means Byline's own network. */
+  network?: "mainnet";
 };
 
 export type Verdict =

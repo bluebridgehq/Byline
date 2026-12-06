@@ -1,4 +1,4 @@
-import type { CommitSignature, Verdict } from "@byline/core";
+import { type CommitSignature, networkOfBadge, type Verdict } from "@byline/core";
 
 export const COMMENT_MARKER = "<!-- byline:verdict -->";
 
@@ -23,7 +23,9 @@ export type DepositState =
   /** A held deposit cannot count and Byline could not hand it back yet. */
   | { state: "blocked"; why: string }
   | { state: "unconfigured" }
-  | { state: "unreachable" };
+  | { state: "unreachable" }
+  /** The agent lives on mainnet, which Byline only reads; deposits run on testnet. */
+  | { state: "mainnet" };
 
 export type Refund = { amountMicroCcd: bigint; txHash: string; why: string };
 
@@ -41,14 +43,15 @@ export const explorerAccount = (address: string) =>
 const login = (l: string) => `\`${l.replace(/[`\r\n]/g, "")}\``;
 
 export function badgeLink(badge: string): string {
-  return `[\`${badge}\`](${REGISTRY_URL}/v1/check-badge/${badge}?network=testnet)`;
+  const network = networkOfBadge(badge) ?? "testnet";
+  return `[\`${badge}\`](${REGISTRY_URL}/v1/check-badge/${badge}?network=${network})`;
 }
 
 /** One sentence a maintainer can read, for each kind of verdict. */
 export function reason(v: Verdict): string {
   switch (v.kind) {
     case "verified":
-      return `Signed by Concordium agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}). A verified human stands behind it.`;
+      return `Signed by Concordium${v.agent.network === "mainnet" ? " mainnet" : ""} agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}). A verified human stands behind it.`;
     case "unsigned":
       return "Some commits are not signed with an SSH key, so Byline cannot tell which agent wrote them.";
     case "unknown_key":
@@ -77,7 +80,9 @@ export function conclusionOf(o: Outcome, d: DepositState = { state: "not_require
   if (o !== "verified") return "neutral";
   if (d.state === "missing" || d.state === "blocked") return "action_required";
   // Fail closed: if Byline cannot see the deposit, the PR is not green.
-  if (d.state === "unconfigured" || d.state === "unreachable") return "neutral";
+  if (d.state === "unconfigured" || d.state === "unreachable" || d.state === "mainnet") {
+    return "neutral";
+  }
   return "success";
 }
 
@@ -88,6 +93,7 @@ const DEPOSIT_TITLES: Record<DepositState["state"], string> = {
   blocked: "Verified agent, deposit cannot count",
   unconfigured: "Verified agent, deposits not set up",
   unreachable: "Verified agent, could not check the deposit",
+  mainnet: "Verified mainnet agent, deposits run on testnet only",
 };
 
 function depositText(d: DepositState): string[] {
@@ -126,6 +132,10 @@ function depositText(d: DepositState): string[] {
     case "unreachable":
       return [
         "Byline could not read the deposit contract on Concordium. Press **Re-check deposit** or comment `/byline recheck` to try again.",
+      ];
+    case "mainnet":
+      return [
+        "This repo asks for a deposit, but the agent is registered on Concordium mainnet. Byline only reads mainnet so far, and its deposit contract runs on testnet, so this agent cannot post a deposit here yet.",
       ];
   }
 }
