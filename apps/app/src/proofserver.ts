@@ -15,17 +15,29 @@ export const PROOF_INTERVAL_MS = 6 * 60 * 60_000;
 export const RECHECK_COOLDOWN_MS = 5 * 60_000;
 const BOOT_DELAY_MS = 15_000;
 
-/** The log as anyone may download it: events, anchors and owner proof records. */
-export function publicLog(store: Store) {
-  return { ...store.exportLog(), ownerProofs: store.ownerProofs() };
+/**
+ * The log as anyone may download it: events, anchors, owner proof records and the account that
+ * sends the anchors.
+ */
+export function publicLog(store: Store, anchorAccount?: string) {
+  return {
+    ...store.exportLog(),
+    ownerProofs: store.ownerProofs(),
+    ...(anchorAccount ? { anchorAccount } : {}),
+  };
 }
 
 /** What the checks read from this app's own store. */
-export function storeInputs(store: Store, publicUrl: string | undefined): ProofInputs {
+export function storeInputs(
+  store: Store,
+  publicUrl: string | undefined,
+  anchorAccount?: string,
+): ProofInputs {
   return {
     log: publicLog(store),
     badges: listedBadges(store),
     ...(publicUrl ? { publicUrl } : {}),
+    ...(anchorAccount ? { anchorAccount } : {}),
     cardBytes: async (tokenId) => {
       const card = store.card(tokenId);
       return card ? Buffer.from(card.body, "utf8") : null;
@@ -121,7 +133,7 @@ function send(res: ServerResponse, status: number, body: unknown): true {
  * POST /api/proof/recheck  runs the checks again, at most once every five minutes
  * GET  /api/log            the whole verdict log, its anchors and owner proofs
  */
-export function proofHandler(getStore: () => Store, runner: ProofRunner) {
+export function proofHandler(getStore: () => Store, runner: ProofRunner, anchorAccount?: string) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const path = new URL(req.url ?? "/", "http://byline").pathname.replace(/\/$/, "") || "/";
     if (req.method === "GET" && path === "/proof") {
@@ -154,7 +166,8 @@ export function proofHandler(getStore: () => Store, runner: ProofRunner) {
         nextRecheckAt: new Date(runner.nextRecheckAt).toISOString(),
       });
     }
-    if (req.method === "GET" && path === "/api/log") return send(res, 200, publicLog(getStore()));
+    if (req.method === "GET" && path === "/api/log")
+      return send(res, 200, publicLog(getStore(), anchorAccount));
     return false;
   };
 }

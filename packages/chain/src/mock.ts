@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type {
   Anchorer,
+  AnchorRead,
   BountyClient,
   DepositClient,
   DepositInfo,
@@ -73,8 +74,13 @@ export class MockDepositClient implements DepositClient {
 
 const slot = (prKey: string, agentToken: string) => `${prKey}|${agentToken}`;
 
+/** The account a MockAnchorer says sent its anchors. */
+export const MOCK_ANCHOR_ACCOUNT = "4n3gia6rs5pA1siMbCMjt2AcpWibAzLoZwpQQUNzmEqwpb64zc";
+
 export class MockAnchorer implements Anchorer {
   readonly posted = new Map<string, Uint8Array>();
+
+  constructor(readonly sender = MOCK_ANCHOR_ACCOUNT) {}
 
   async anchor(data: Uint8Array): Promise<TxResult> {
     const tx = fakeTx("anchor", Buffer.from(data).toString("hex"));
@@ -82,8 +88,9 @@ export class MockAnchorer implements Anchorer {
     return tx;
   }
 
-  async read(txHash: string): Promise<Uint8Array | null> {
-    return this.posted.get(txHash) ?? null;
+  async read(txHash: string): Promise<AnchorRead> {
+    const data = this.posted.get(txHash);
+    return data ? { data, sender: this.sender } : null;
   }
 }
 

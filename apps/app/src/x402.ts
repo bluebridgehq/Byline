@@ -77,8 +77,25 @@ export type Gate = {
 
 export class PaymentRefused extends Error {}
 
+/**
+ * A failure from reading the chain before anything was submitted, such as a balance lookup that
+ * timed out. Nothing moved, so the same payment can be tried again.
+ */
+function lookupFailed(s: SettleResponse): boolean {
+  return (
+    !s.success &&
+    !s.transaction &&
+    /lookup_failed|signature_verification_failed/.test(s.errorReason ?? "")
+  );
+}
+
 /** The x402 resource server side, over any facilitator: Byline's own in production, a fake in tests. */
-export function createGate(cfg: GateConfig, facilitator: FacilitatorClient): Gate {
+export function createGate(
+  cfg: GateConfig,
+  facilitator: FacilitatorClient,
+  opts: { retryDelayMs?: number } = {},
+): Gate {
+  const retryDelayMs = opts.retryDelayMs ?? 1000;
   const server = new x402ResourceServer(facilitator).register(cfg.network, new ServerScheme());
   let ready: Promise<PaymentRequirements[]> | undefined;
   const requirements = () => {
@@ -118,22 +135,21 @@ export function createGate(cfg: GateConfig, facilitator: FacilitatorClient): Gat
       }
       const match = server.findMatchingRequirements(await requirements(), payload);
       if (!match) throw new PaymentRefused("the payment does not match what this resource asks");
-      const verified = await server.verifyPayment(payload, match);
-      if (!verified.isValid) {
+      // The facilitator verifies inside settle: a separate verify first reads the chain twice.
+      let settle = await server.settlePayment(payload, match);
+      if (lookupFailed(settle)) {
+        await new Promise((r) => setTimeout(r, retryDelayMs));
+        settle = await server.settlePayment(payload, match);
+      }
+      if (!settle.success || !settle.transaction) {
+        const why = `${settle.errorReason ?? "unknown"}${settle.errorMessage ? ` (${settle.errorMessage})` : ""}`;
         throw new PaymentRefused(
-          `payment refused: ${verified.invalidReason ?? "invalid"}${verified.invalidMessage ? ` (${verified.invalidMessage})` : ""}`,
+          settle.transaction
+            ? `settlement failed after submitting ${settle.transaction}: ${why}`
+            : `payment refused: ${why}`,
         );
       }
-      const settle = await server.settlePayment(payload, match);
-      if (!settle.success || !settle.transaction) {
-        throw new PaymentRefused(`settlement failed: ${settle.errorReason ?? "unknown"}`);
-      }
-      return {
-        txHash: settle.transaction,
-        payer: settle.payer ?? verified.payer ?? "",
-        requirements: match,
-        settle,
-      };
+      return { txHash: settle.transaction, payer: settle.payer ?? "", requirements: match, settle };
     },
   };
 }
@@ -220,6 +236,52 @@ const CORS = {
   "access-control-expose-headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE",
 };
 
+/**
+ * Counts paid attempts per client address over a sliding window. Each attempt makes the
+ * facilitator read the chain, so one address cannot keep it busy.
+ */
+export class AttemptLimiter {
+  private readonly hits = new Map<string, number[]>();
+
+  constructor(
+    private readonly max = 6,
+    private readonly windowMs = 60_000,
+    private readonly now = Date.now,
+  ) {}
+
+  /** 0 when this attempt may go ahead, which counts it; otherwise the seconds to wait. */
+  take(key: string): number {
+    const t = this.now();
+    const recent = (this.hits.get(key) ?? []).filter((x) => t - x < this.windowMs);
+    if (recent.length >= this.max) {
+      this.hits.set(key, recent);
+      return Math.max(1, Math.ceil(((recent[0] ?? t) + this.windowMs - t) / 1000));
+    }
+    recent.push(t);
+    this.hits.set(key, recent);
+    if (this.hits.size > 10_000) {
+      for (const [k, v] of this.hits)
+        if (v.every((x) => t - x >= this.windowMs)) this.hits.delete(k);
+    }
+    return 0;
+  }
+}
+
+/**
+ * The caller's address. Behind Railway's proxy that is X-Real-IP, or the last X-Forwarded-For
+ * entry, which the proxy adds itself; earlier entries come from the client and prove nothing.
+ */
+export function clientIp(req: IncomingMessage): string {
+  const real = req.headers["x-real-ip"];
+  if (typeof real === "string" && real.trim()) return real.trim();
+  const fwd = req.headers["x-forwarded-for"];
+  const hops = (Array.isArray(fwd) ? fwd.join(",") : (fwd ?? ""))
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+  return hops.at(-1) ?? req.socket?.remoteAddress ?? "unknown";
+}
+
 function send(res: ServerResponse, status: number, body: unknown, headers = {}): true {
   res
     .writeHead(status, {
@@ -236,7 +298,11 @@ function send(res: ServerResponse, status: number, body: unknown, headers = {}):
  * GET /api/x402/key               the public key that signs standing reports
  * GET /api/x402/standing/<badge>  402 with the price, or the signed report once paid
  */
-export function x402Handler(getStore: () => Store, getSetup: () => Promise<X402Setup | null>) {
+export function x402Handler(
+  getStore: () => Store,
+  getSetup: () => Promise<X402Setup | null>,
+  limiter = new AttemptLimiter(),
+) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const path = (req.url ?? "").split("?")[0] ?? "";
     if (!path.startsWith("/api/x402/")) return false;
@@ -285,6 +351,15 @@ export function x402Handler(getStore: () => Store, getSetup: () => Promise<X402S
     };
     const header = req.headers["payment-signature"];
     if (typeof header !== "string" || !header) return ask();
+    const wait = limiter.take(clientIp(req));
+    if (wait) {
+      return send(
+        res,
+        429,
+        { error: `too many paid attempts from this address, try again in ${wait}s` },
+        { "retry-after": String(wait) },
+      );
+    }
 
     let paid: Settled;
     try {

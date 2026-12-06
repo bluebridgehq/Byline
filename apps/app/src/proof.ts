@@ -49,6 +49,8 @@ export type ProofInputs = {
   badges: string[];
   /** Where Byline hosts cards (its PUBLIC_URL), if it does. */
   publicUrl?: string;
+  /** The operator account that sends Byline's anchors. An anchor from any other account fails. */
+  anchorAccount?: string;
   /** The bytes Byline serves for a hosted card, or null when it serves none. */
   cardBytes(tokenId: string): Promise<Uint8Array | null>;
   /** Where the inputs came from, for the result. */
@@ -182,14 +184,12 @@ function chainClaim(ctx: Ctx): ClaimResult {
 async function anchorsClaim(ctx: Ctx): Promise<ClaimResult> {
   const base = claimBase("anchors");
   const anchors = ctx.store.anchors();
-  const reader = {
-    anchor: () => Promise.reject(new Error("read only")),
-    read: (tx: string) => ctx.call(ctx.deps.chain.readAnchor(tx), "Concordium"),
-  };
+  const reader = { read: (tx: string) => ctx.call(ctx.deps.chain.readAnchor(tx), "Concordium") };
+  const account = ctx.inputs.anchorAccount;
   const evidence: Evidence[] = [];
   let expectFrom = 1;
   for (const batch of anchors) {
-    const c = await checkBatch(ctx.store, reader, batch);
+    const c = await checkBatch(ctx.store, reader, batch, account);
     const gap = batch.fromSeq !== expectFrom;
     expectFrom = batch.toSeq + 1;
     evidence.push({

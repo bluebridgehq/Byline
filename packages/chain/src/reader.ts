@@ -1,4 +1,4 @@
-import type { DepositInfo } from "@byline/core";
+import type { AnchorRead, DepositInfo } from "@byline/core";
 import { ContractAddress, Parameter, ReceiveName, TransactionHash } from "@concordium/web-sdk";
 import type { ConcordiumGRPCNodeClient } from "@concordium/web-sdk/nodejs";
 import { ConcordiumAnchorer } from "./anchor.ts";
@@ -36,8 +36,8 @@ export type TokenTransferEvent = {
 
 /** Read only access to Concordium, enough to recheck Byline's claims. Needs no keys. */
 export interface ChainReader {
-  /** The data of a finalized RegisterData transaction, or null. */
-  readAnchor(txHash: string): Promise<Uint8Array | null>;
+  /** A finalized RegisterData transaction with its sender, or null. */
+  readAnchor(txHash: string): Promise<AnchorRead>;
   /** null when the chain does not know the transaction. */
   txState(txHash: string): Promise<TxState | null>;
   /** Token transfers in a finalized transaction, or null when it is not finalized. */
@@ -98,7 +98,7 @@ export class ConcordiumReader implements ChainReader {
     this.anchors = new ConcordiumAnchorer(null, grpc);
   }
 
-  readAnchor(txHash: string): Promise<Uint8Array | null> {
+  readAnchor(txHash: string): Promise<AnchorRead> {
     return this.anchors.read(txHash);
   }
 

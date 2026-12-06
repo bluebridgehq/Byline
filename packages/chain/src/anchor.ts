@@ -1,4 +1,4 @@
-import type { Anchorer, TxResult } from "@byline/core";
+import type { Anchorer, AnchorRead, TxResult } from "@byline/core";
 import {
   AccountAddress,
   buildAccountSigner,
@@ -44,12 +44,8 @@ export class ConcordiumAnchorer implements Anchorer {
     return { txHash: hash.toString() };
   }
 
-  async read(txHash: string): Promise<Uint8Array | null> {
-    return (await this.readWithSender(txHash))?.data ?? null;
-  }
-
   /** The registered data and the account that sent it, so a reader can tell Byline's anchors apart. */
-  async readWithSender(txHash: string): Promise<{ data: Uint8Array; sender: string } | null> {
+  async read(txHash: string): Promise<AnchorRead> {
     let status: Awaited<ReturnType<ConcordiumGRPCNodeClient["getBlockItemStatus"]>>;
     try {
       status = await this.client.getBlockItemStatus(TransactionHash.fromHexString(txHash));

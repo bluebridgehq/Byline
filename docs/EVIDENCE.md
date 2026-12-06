@@ -56,7 +56,7 @@ On 6 Dec the agent owner's wallet bought the signed standing report of `byline-a
 
 The report shows 8 PRs, 4 merged, 4 marked as spam, 8 deposits (4 refunded, 4 forfeited), 2 bounties and the owner's ID proof. Those totals are Byline's signed claim; the events behind them are what the chain proves.
 
-The first try failed before anything was submitted: the second balance lookup to the public testnet node timed out, so Byline refused the payment and no money moved. The retry went through.
+The first try failed before anything was submitted: the second balance lookup to the public testnet node timed out, so Byline refused the payment and no money moved. The retry went through. Byline now verifies each payment once, inside settlement, and tries a failed lookup once more on its own.
 
 Anyone can check the saved report again, without keys. Pin the key that signed it and the operator account that sends Byline's anchors, since anyone could sign a report with a key of their own. Without flags, the checker reads both from the hosted app's `/api/x402/key`; `--chain` reads every anchor back from Concordium and checks who sent it:
 

@@ -1,4 +1,4 @@
-import { MockAnchorer } from "@byline/chain";
+import { MockAnchorer, MOCK_ANCHOR_ACCOUNT as OPERATOR } from "@byline/chain";
 import { encodeAnchor, verifyMerkleProof } from "@byline/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { anchorOf, anchorPending, checkBatch } from "../src/anchoring.ts";
@@ -54,7 +54,7 @@ describe("anchoring", () => {
     for (const pr of [1, 2]) add(store, pr);
     const batch = await anchorPending(store, chain);
     if (!batch) throw new Error("no batch");
-    expect(await checkBatch(store, chain, batch)).toEqual({ batch, ok: true });
+    expect(await checkBatch(store, chain, batch, OPERATOR)).toEqual({ batch, ok: true });
   });
 
   it("notices a root on chain that differs from the log, and a missing transaction", async () => {
@@ -62,12 +62,29 @@ describe("anchoring", () => {
     const batch = await anchorPending(store, chain);
     if (!batch) throw new Error("no batch");
     chain.posted.set(batch.txHash, encodeAnchor({ ...batch, root: "ab".repeat(32) }));
-    expect(await checkBatch(store, chain, batch)).toMatchObject({
+    expect(await checkBatch(store, chain, batch, OPERATOR)).toMatchObject({
       ok: false,
       problem: "root on chain does not match the local log",
     });
     chain.posted.delete(batch.txHash);
-    expect(await checkBatch(store, chain, batch)).toMatchObject({ ok: false });
+    expect(await checkBatch(store, chain, batch, OPERATOR)).toMatchObject({ ok: false });
+  });
+
+  it("fails an anchor sent by any account but the operator, or with no operator known", async () => {
+    add(store, 1);
+    const batch = await anchorPending(store, chain);
+    if (!batch) throw new Error("no batch");
+    const someone = "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G";
+    const copycat = new MockAnchorer(someone);
+    copycat.posted.set(batch.txHash, chain.posted.get(batch.txHash) as Uint8Array);
+    expect(await checkBatch(store, copycat, batch, OPERATOR)).toMatchObject({
+      ok: false,
+      problem: `sent by ${someone}, not the operator ${OPERATOR}`,
+    });
+    expect(await checkBatch(store, chain, batch, undefined)).toMatchObject({
+      ok: false,
+      problem: /no operator account known/,
+    });
   });
 
   it("leaves the store untouched when posting fails, so the next tick retries", async () => {

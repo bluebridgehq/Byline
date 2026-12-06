@@ -8,6 +8,9 @@ import {
 } from "@byline/core";
 import type { AnchorRecord, Store, StoredEvent } from "./store.ts";
 
+/** The operator account that sends the hosted Byline's anchors, as its docs publish it. */
+export const HOSTED_OPERATOR = "4n3gia6rs5pA1siMbCMjt2AcpWibAzLoZwpQQUNzmEqwpb64zc";
+
 /** Posts one batch covering every event since the last anchor. Returns null when there is none. */
 export async function anchorPending(
   store: Store,
@@ -44,16 +47,30 @@ export type BatchCheck = {
   problem?: string;
 };
 
-/** Reads a batch's RegisterData back from chain and compares it with the local log. */
+/**
+ * Reads a batch's RegisterData back from chain and compares it with the local log. It must come
+ * from `anchorAccount`, Byline's operator: anyone can register data that looks like an anchor.
+ */
 export async function checkBatch(
   store: Store,
-  anchorer: Anchorer,
+  anchorer: Pick<Anchorer, "read">,
   batch: AnchorRecord,
+  anchorAccount: string | undefined,
 ): Promise<BatchCheck> {
-  const data = await anchorer.read(batch.txHash);
-  if (!data) return { batch, ok: false, problem: "transaction not found or not finalized" };
-  const onChain = decodeAnchor(data);
+  const got = await anchorer.read(batch.txHash);
+  if (!got) return { batch, ok: false, problem: "transaction not found or not finalized" };
+  const onChain = decodeAnchor(got.data);
   if (!onChain) return { batch, ok: false, problem: "transaction data is not a Byline anchor" };
+  if (!anchorAccount) {
+    return { batch, ok: false, problem: "no operator account known, so anyone could have sent it" };
+  }
+  if (got.sender !== anchorAccount) {
+    return {
+      batch,
+      ok: false,
+      problem: `sent by ${got.sender}, not the operator ${anchorAccount}`,
+    };
+  }
   const events = store.eventRange(batch.fromSeq, batch.toSeq);
   const local = {
     root: events.length ? merkleRoot(events.map((e) => e.hash)) : "",

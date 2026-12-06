@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import {
   type ChainReader,
   isLegacyDepositContract,
+  MOCK_ANCHOR_ACCOUNT,
   MockAnchorer,
   type TokenTransferEvent,
   type TxState,
@@ -100,7 +101,7 @@ class FakeChain implements ChainReader {
     return this.hang ? new Promise(() => {}) : this.gate.then(() => v);
   }
   readAnchor(tx: string) {
-    return this.wait(this.anchors.posted.get(tx) ?? null);
+    return this.anchors.read(tx).then((a) => this.wait(a));
   }
   txState(tx: string) {
     return this.wait(this.txs.get(tx) ?? null);
@@ -168,6 +169,7 @@ describe("runProof", () => {
     log: { ...log, ownerProofs: [proof] },
     badges: [BADGE, OTHER_BADGE],
     publicUrl: PUBLIC,
+    anchorAccount: MOCK_ANCHOR_ACCOUNT,
     cardBytes: async (t) => (cards[t] ? Buffer.from(cards[t]) : null),
     source: "test",
     ...over,
@@ -197,6 +199,17 @@ describe("runProof", () => {
     const c = await claim("anchors");
     expect(c.status).toBe("fail");
     expect(c.summary).toBe("0 of 1 roots match");
+  });
+
+  it("fails an anchor sent by someone other than the operator", async () => {
+    const c = await claim(
+      "anchors",
+      inputs({ anchorAccount: "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G" }),
+    );
+    expect(c.status).toBe("fail");
+    expect(c.evidence[0]?.note).toMatch(/^sent by 4n3gia6r/);
+    const unknown = await claim("anchors", inputs({ anchorAccount: undefined }));
+    expect(unknown.status).toBe("fail");
   });
 
   it("fails a gap between anchored batches", async () => {

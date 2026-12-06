@@ -480,7 +480,7 @@ async function cmdMcp(argv: string[]): Promise<number> {
           fetch,
           decimalsOf: chainDecimals,
           scheme: walletScheme(agentWallet),
-          readAnchor: (tx) => anchors.readWithSender(tx),
+          readAnchor: (tx) => anchors.read(tx),
         });
       },
       deposit: async (prKey, amountCcd, contractRaw, terms) => {
@@ -519,7 +519,7 @@ async function cmdStanding(argv: string[]): Promise<number> {
     fetch,
     decimalsOf: chainDecimals,
     scheme: walletScheme(wallet),
-    readAnchor: (tx) => anchors.readWithSender(tx),
+    readAnchor: (tx) => anchors.read(tx),
   });
   console.log(`Paid ${paid.amount} to ${paid.payTo}`);
   console.log(`  tx https://ccdexplorer.io/testnet/transaction/${paid.txHash}`);
@@ -563,9 +563,7 @@ async function cmdVerifyReport(argv: string[]): Promise<number> {
   const verification = verifyReport(report, key);
   if (getBoolFlag(flags, "chain") && verification.checks.every((c) => c.name !== "format")) {
     const anchors = new ConcordiumAnchorer(null);
-    const check = await checkReportAnchors(report, anchorAccount, (tx) =>
-      anchors.readWithSender(tx),
-    );
+    const check = await checkReportAnchors(report, anchorAccount, (tx) => anchors.read(tx));
     verification.checks.push(check);
     verification.ok = verification.ok && check.ok;
   }

@@ -73,10 +73,13 @@ export interface DepositClient {
 }
 
 /** Posts a Byline anchor (see anchor.ts) on chain with RegisterData, and reads one back. */
+/** A finalized RegisterData transaction: its data and the account that sent it. */
+export type AnchorRead = { data: Uint8Array; sender: string } | null;
+
 export interface Anchorer {
   anchor(data: Uint8Array): Promise<TxResult>;
-  /** The registered data of a finalized RegisterData transaction, or null if there is none. */
-  read(txHash: string): Promise<Uint8Array | null>;
+  /** A finalized RegisterData transaction, or null if there is none. */
+  read(txHash: string): Promise<AnchorRead>;
 }
 
 export interface BountyClient {
