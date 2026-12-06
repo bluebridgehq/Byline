@@ -54,11 +54,15 @@ On 6 Dec the agent owner's wallet bought the signed standing report of `byline-a
 | Report       | Byline wrote the payment into its log as event 11 and returned the report, signed with its published Ed25519 key     | report file                                                                                                             |
 | Merkle proof | The report proves the agent's event 10 into the batch 7..10, anchored on chain                                       | [3923a315](https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8) |
 
-Anyone can check the saved report again, without keys. `--chain` also reads the anchor back from Concordium:
+Anyone can check the saved report again, without keys. Pin the key that signed it and the operator account that sends Byline's anchors, since anyone could sign a report with a key of their own. `--chain` reads the anchor back from Concordium and checks who sent it:
 
 ```bash
-pnpm cli verify-report demo/evidence/x402-standing-report.json --chain
+pnpm cli verify-report demo/evidence/x402-standing-report.json --chain \
+  --key 245bc9b0a61a23d105cb14df82fa5c1682a81eeeb702a3be4648fc35d7827fe8 \
+  --anchor-account 4n3gia6rs5pA1siMbCMjt2AcpWibAzLoZwpQQUNzmEqwpb64zc
 ```
+
+This report predates per event proofs, so it proves one of its nine events against the chain. Reports issued now carry a proof for every anchored event. The totals are Byline's signed claim either way.
 
 ## Owner ID proofs
 
