@@ -21,6 +21,8 @@ export type McpConfig = {
   appSlug: string;
   /** Whether a wallet was given, so the agent can pay at all. */
   canPay: boolean;
+  /** The account that wallet pays from. */
+  walletAddress?: string;
 };
 
 export type CheckRun = {
@@ -33,7 +35,9 @@ export type CheckRun = {
 
 export type McpDeps = {
   ownerOfKey: (pubKeyHex: string) => Promise<KeyRegistration | null>;
-  agentByKey: (pubKeyHex: string) => Promise<{ tokenId: string; tokenAddress: string } | null>;
+  agentByKey: (
+    pubKeyHex: string,
+  ) => Promise<{ tokenId: string; tokenAddress: string; ownerAccount: string } | null>;
   checkBadge: (badge: string) => Promise<Pick<BadgeCheck, "badgeValid" | "issues">>;
   /** Byline's JSON for a path such as /api/agents/<badge>, or null on 404. */
   byline: (path: string) => Promise<unknown | null>;
@@ -234,7 +238,13 @@ export function bylineTools(cfg: McpConfig, deps: McpDeps) {
       if (!isPrKey(ask.prKey) || ask.prKey !== `${repo}#${pr}`) {
         throw new ToolError(`The check asks for a deposit on ${ask.prKey}, not on ${repo}#${pr}`);
       }
-      const { tokenId } = await me();
+      const { tokenId, ownerAccount } = await me();
+      // Byline looks only for the owner's deposit; one from any other account would sit unseen.
+      if (cfg.walletAddress !== ownerAccount) {
+        throw new ToolError(
+          `This server's wallet is ${cfg.walletAddress ?? "unknown"}, but Byline only counts a deposit from the agent's owner, ${ownerAccount}. Start the server with the owner's wallet.`,
+        );
+      }
       if (ask.agentToken !== tokenId) {
         throw new ToolError(
           `The check asks for a deposit as agent token ${ask.agentToken}, but this agent is token ${tokenId}`,

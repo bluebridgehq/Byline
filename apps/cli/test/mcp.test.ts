@@ -59,6 +59,7 @@ function setup(
     contracts: ["13300,0"],
     appSlug: "byline-by-bluebridgehq",
     canPay: true,
+    walletAddress: OWNER,
     ...opts.cfg,
   };
   const deps: McpDeps = {
@@ -66,7 +67,7 @@ function setup(
     agentByKey: async () =>
       opts.registered === false
         ? null
-        : { tokenId: "1777", tokenAddress: `ccd:4221/cis-2:${BADGE}` },
+        : { tokenId: "1777", tokenAddress: `ccd:4221/cis-2:${BADGE}`, ownerAccount: OWNER },
     checkBadge: async () => ({ badgeValid: true, issues: [] }),
     byline: async (path) =>
       path.endsWith("/profile")
@@ -186,6 +187,14 @@ describe("byline_pay_deposit", () => {
       },
     ]);
     expect(r.explorer).toContain("ccdexplorer.io/testnet/transaction/");
+  });
+
+  it("refuses to pay from a wallet that is not the agent's owner", async () => {
+    const { tools, calls } = setup({ cfg: { walletAddress: MAINTAINER } });
+    await expect(tools.payDeposit(REPO, 7)).rejects.toThrow(
+      /only counts a deposit from the agent's owner/,
+    );
+    expect(calls.deposits).toHaveLength(0);
   });
 
   it("refuses a deposit as another agent's token", async () => {
