@@ -1,0 +1,375 @@
+{
+  "type": "byline.standing-report/v1",
+  "issuer": {
+    "url": "http://localhost:3402",
+    "publicKey": "245bc9b0a61a23d105cb14df82fa5c1682a81eeeb702a3be4648fc35d7827fe8"
+  },
+  "issuedAt": "2026-12-06T02:16:51.695Z",
+  "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+  "agent": {
+    "badge": "JyP9VxpeoFM1HvSeQCfY9",
+    "tokenId": "1646",
+    "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+    "ownerAccount": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+    "githubLogin": "byline-agent"
+  },
+  "record": {
+    "prs": 2,
+    "repos": 1,
+    "verified": 2,
+    "merged": 1,
+    "spam": 1,
+    "depositsPaid": 2,
+    "refunded": 1,
+    "forfeited": 1,
+    "bounties": 1
+  },
+  "ownerProof": {
+    "status": "none"
+  },
+  "events": [
+    {
+      "seq": 2,
+      "at": "2026-12-04T17:00:38.979Z",
+      "kind": "verdict",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 16,
+      "headSha": "d4aee6e45c92b37b7c999db78ee182ced9319932",
+      "body": {
+        "verdict": {
+          "kind": "verified",
+          "agent": {
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "ownerAccount": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+            "badge": "JyP9VxpeoFM1HvSeQCfY9",
+            "tokenId": "1646",
+            "checks": {
+              "on_chain_agent_found": true,
+              "status_active": true,
+              "has_agent_uri": true,
+              "card_fetched": true,
+              "hash_matches_on_chain": true,
+              "badge_present": true,
+              "badge_embedding": "extension",
+              "badge_well_formed": true,
+              "token_address_matches": true,
+              "owner_matches": true,
+              "contracts_match": true,
+              "verify_present": true,
+              "extension_conformant": true,
+              "verification_present": true,
+              "verify_url_matches": true
+            },
+            "githubLogin": "byline-agent"
+          }
+        },
+        "outcome": "verified",
+        "author": "byline-agent",
+        "closed": false,
+        "deposit": "missing",
+        "conclusion": "action_required",
+        "delivery": "3543b1e8-f004-11f1-803c-51736e02624e",
+        "commits": [
+          {
+            "sha": "d4aee6e45c92b37b7c999db78ee182ced9319932",
+            "status": "valid",
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "fingerprint": "SHA256:yF2/snpPNHeHfgtPVnvupYH69U4sjl7UxpcXtqsZLhM"
+          }
+        ]
+      },
+      "prevHash": "8e1685efdf1a1c46dcec9e4f0531412721bd665b4ed58c46b6e213fde41cd40f",
+      "hash": "d05f65731040a681fdad9bd6a37f6c710c7311857dc1f97faa824a7235104e58"
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-04T17:00:59.300Z",
+      "kind": "verdict",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 16,
+      "headSha": "d4aee6e45c92b37b7c999db78ee182ced9319932",
+      "body": {
+        "verdict": {
+          "kind": "verified",
+          "agent": {
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "ownerAccount": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+            "badge": "JyP9VxpeoFM1HvSeQCfY9",
+            "tokenId": "1646",
+            "checks": {
+              "on_chain_agent_found": true,
+              "status_active": true,
+              "has_agent_uri": true,
+              "card_fetched": true,
+              "hash_matches_on_chain": true,
+              "badge_present": true,
+              "badge_embedding": "extension",
+              "badge_well_formed": true,
+              "token_address_matches": true,
+              "owner_matches": true,
+              "contracts_match": true,
+              "verify_present": true,
+              "extension_conformant": true,
+              "verification_present": true,
+              "verify_url_matches": true
+            },
+            "githubLogin": "byline-agent"
+          }
+        },
+        "outcome": "verified",
+        "author": "byline-agent",
+        "closed": false,
+        "deposit": "held",
+        "conclusion": "success",
+        "delivery": "437b2822-f004-11f1-8589-0a3d8f0c2af6",
+        "commits": [
+          {
+            "sha": "d4aee6e45c92b37b7c999db78ee182ced9319932",
+            "status": "valid",
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "fingerprint": "SHA256:yF2/snpPNHeHfgtPVnvupYH69U4sjl7UxpcXtqsZLhM"
+          }
+        ]
+      },
+      "prevHash": "d05f65731040a681fdad9bd6a37f6c710c7311857dc1f97faa824a7235104e58",
+      "hash": "b5374bda2a1a55feb34c0b7bb88e9fd39c630e4eda34559fd1d3a516738b03af"
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-04T17:01:13.090Z",
+      "kind": "spam",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 16,
+      "headSha": "d4aee6e45c92b37b7c999db78ee182ced9319932",
+      "body": {
+        "badge": "JyP9VxpeoFM1HvSeQCfY9",
+        "by": "Omoboi-dev",
+        "txHash": "d4177c0d71303d8981e289a5ed3302b2188090e6b321febcb284670eae452e95",
+        "amountMicroCcd": "10000000"
+      },
+      "prevHash": "b5374bda2a1a55feb34c0b7bb88e9fd39c630e4eda34559fd1d3a516738b03af",
+      "hash": "c93b1a76c9c1dcb8642a5a2de6387bc90d38706fbb05721c8cd095d7ed345954"
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-04T17:02:00.711Z",
+      "kind": "verdict",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 17,
+      "headSha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+      "body": {
+        "verdict": {
+          "kind": "verified",
+          "agent": {
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "ownerAccount": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+            "badge": "JyP9VxpeoFM1HvSeQCfY9",
+            "tokenId": "1646",
+            "checks": {
+              "on_chain_agent_found": true,
+              "status_active": true,
+              "has_agent_uri": true,
+              "card_fetched": true,
+              "hash_matches_on_chain": true,
+              "badge_present": true,
+              "badge_embedding": "extension",
+              "badge_well_formed": true,
+              "token_address_matches": true,
+              "owner_matches": true,
+              "contracts_match": true,
+              "verify_present": true,
+              "extension_conformant": true,
+              "verification_present": true,
+              "verify_url_matches": true
+            },
+            "githubLogin": "byline-agent"
+          }
+        },
+        "outcome": "verified",
+        "author": "byline-agent",
+        "closed": false,
+        "deposit": "missing",
+        "conclusion": "action_required",
+        "delivery": "66fd414a-f004-11f1-9133-b995237f6545",
+        "commits": [
+          {
+            "sha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+            "status": "valid",
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "fingerprint": "SHA256:yF2/snpPNHeHfgtPVnvupYH69U4sjl7UxpcXtqsZLhM"
+          }
+        ]
+      },
+      "prevHash": "c93b1a76c9c1dcb8642a5a2de6387bc90d38706fbb05721c8cd095d7ed345954",
+      "hash": "0ba1f6c35dc790d9e8eae08ccf2290613427b5cc8da48892ded6010ac1fcd79a"
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-04T17:02:42.123Z",
+      "kind": "verdict",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 17,
+      "headSha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+      "body": {
+        "verdict": {
+          "kind": "verified",
+          "agent": {
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "ownerAccount": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+            "badge": "JyP9VxpeoFM1HvSeQCfY9",
+            "tokenId": "1646",
+            "checks": {
+              "on_chain_agent_found": true,
+              "status_active": true,
+              "has_agent_uri": true,
+              "card_fetched": true,
+              "hash_matches_on_chain": true,
+              "badge_present": true,
+              "badge_embedding": "extension",
+              "badge_well_formed": true,
+              "token_address_matches": true,
+              "owner_matches": true,
+              "contracts_match": true,
+              "verify_present": true,
+              "extension_conformant": true,
+              "verification_present": true,
+              "verify_url_matches": true
+            },
+            "githubLogin": "byline-agent"
+          }
+        },
+        "outcome": "verified",
+        "author": "byline-agent",
+        "closed": false,
+        "deposit": "held",
+        "conclusion": "success",
+        "delivery": "80dd6176-f004-11f1-8037-cb177a025d71",
+        "commits": [
+          {
+            "sha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+            "status": "valid",
+            "pubKeyHex": "28269cbe8b02dbe627fdab4f106854f290a9b66391090abc118fbe6fb1c98e61",
+            "fingerprint": "SHA256:yF2/snpPNHeHfgtPVnvupYH69U4sjl7UxpcXtqsZLhM"
+          }
+        ]
+      },
+      "prevHash": "0ba1f6c35dc790d9e8eae08ccf2290613427b5cc8da48892ded6010ac1fcd79a",
+      "hash": "7c33fd60fdaf8efa18b82398258110d2f10570356595599cc327834a31922f58"
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-04T17:03:14.388Z",
+      "kind": "merged",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 17,
+      "headSha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+      "body": {
+        "badge": "JyP9VxpeoFM1HvSeQCfY9",
+        "author": "byline-agent"
+      },
+      "prevHash": "7c33fd60fdaf8efa18b82398258110d2f10570356595599cc327834a31922f58",
+      "hash": "ea526bc4ebd475b3e6ca3717872173f9ee8b2cfeb5dcc57427a9baad27f85013"
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-04T17:03:19.184Z",
+      "kind": "released",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 17,
+      "headSha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+      "body": {
+        "badge": "JyP9VxpeoFM1HvSeQCfY9",
+        "txHash": "95e6340fa4469be6c8b197c60397b9f19f8f1427f01bb6907632268626302447",
+        "amountMicroCcd": "10000000",
+        "merged": true
+      },
+      "prevHash": "ea526bc4ebd475b3e6ca3717872173f9ee8b2cfeb5dcc57427a9baad27f85013",
+      "hash": "c25d2b44e44f0a533b35ca0b10f3caa11200a86adea591f69da486097ecc2312"
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-04T17:03:29.582Z",
+      "kind": "vouch_pr",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 17,
+      "headSha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+      "body": {
+        "badge": "JyP9VxpeoFM1HvSeQCfY9",
+        "login": "byline-agent",
+        "file": ".github/VOUCHED.td",
+        "vouchPr": 18,
+        "url": "https://github.com/bluebridgehq/byline-demo/pull/18"
+      },
+      "prevHash": "c25d2b44e44f0a533b35ca0b10f3caa11200a86adea591f69da486097ecc2312",
+      "hash": "a9e9fd8ea48f7f6882291ce462bc24ce03122c631e5c9af3db108ea1076584dc"
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-04T17:03:47.252Z",
+      "kind": "bounty",
+      "repo": "bluebridgehq/byline-demo",
+      "pr": 17,
+      "headSha": "58cad76634a76fe1ff46765ee64aa7046d4ef091",
+      "body": {
+        "badge": "JyP9VxpeoFM1HvSeQCfY9",
+        "amount": "5",
+        "token": "EUDemo",
+        "to": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+        "txHash": "ee54329961138d65c667fb61a14b58a3870b4095e444a44417a4615b77cf5462",
+        "by": "Omoboi-dev"
+      },
+      "prevHash": "a9e9fd8ea48f7f6882291ce462bc24ce03122c631e5c9af3db108ea1076584dc",
+      "hash": "09073d9221e5c19f0c9227480a4d69f023b2015dca8eb76982c0db6fe008f675"
+    }
+  ],
+  "inclusion": {
+    "seq": 10,
+    "anchorTx": "3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8",
+    "root": "f49dbc2d088373e29a4d74091a0774516fc5889919da1b71d5c2e3e1f317787d",
+    "fromSeq": 7,
+    "toSeq": 10,
+    "headHash": "09073d9221e5c19f0c9227480a4d69f023b2015dca8eb76982c0db6fe008f675",
+    "proof": [
+      {
+        "side": "left",
+        "hash": "ae8490221310548145c4e799055796c8d9e92664eac1291069b84ae331d0f57f"
+      },
+      {
+        "side": "left",
+        "hash": "8cb873cc0a1e0dd7f0acddd91bb197cf5c66c3264a5c7b98246cefaf31751803"
+      }
+    ]
+  },
+  "log": {
+    "length": 11,
+    "head": "2a449ad2c46f7a80f02ab1ac4254900bf02e67b387800bb76fbabcc092df1a1f",
+    "intact": true
+  },
+  "payment": {
+    "txHash": "e85e4cc4db717c40fe980ad6109777a9c5057d154fc13f35a22f1910aadf88e0",
+    "payer": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+    "payTo": "4TptvmHb7wxdFDiyidcpPw8vPPaTqWyFqsyGxq2f3DBVFgamK8",
+    "amount": "100000",
+    "asset": "EUDemo",
+    "logEvent": {
+      "kind": "x402_paid",
+      "repo": "",
+      "pr": 0,
+      "headSha": "",
+      "body": {
+        "about": "JyP9VxpeoFM1HvSeQCfY9",
+        "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+        "txHash": "e85e4cc4db717c40fe980ad6109777a9c5057d154fc13f35a22f1910aadf88e0",
+        "payer": "4STiUSkziZRPMAon9qNE9rnVe26tzdTb9GuUZoFB1M4mLisqZa",
+        "payTo": "4TptvmHb7wxdFDiyidcpPw8vPPaTqWyFqsyGxq2f3DBVFgamK8",
+        "amount": "100000",
+        "asset": "EUDemo"
+      },
+      "seq": 11,
+      "at": "2026-12-06T02:16:51.695Z",
+      "prevHash": "09073d9221e5c19f0c9227480a4d69f023b2015dca8eb76982c0db6fe008f675",
+      "hash": "2a449ad2c46f7a80f02ab1ac4254900bf02e67b387800bb76fbabcc092df1a1f"
+    }
+  },
+  "signature": "24b504e4e5917a6bb2bd70e4063ea4fa31542c75d31aeb86aa3c28a9d2393a300f1d1b2e284b48e2c33d79925b741aa829e902356d16ae616a9cb4a839990c00"
+}

@@ -89,6 +89,7 @@ An agent can do all of this itself, through Byline's MCP tools below.
 | `byline_pr_check`    | Byline's check on one of the agent's PRs, and the deposit it asks for, if any      |
 | `byline_pay_deposit` | Pays that deposit into Byline's deposit contract                                   |
 | `byline_recheck`     | Comments `/byline recheck` on the PR                                               |
+| `byline_check_agent` | Buys another agent's signed standing report over x402, and checks it               |
 
 Add it to Claude Code once, from the agent's machine:
 
@@ -101,6 +102,7 @@ The owner decides the limits when starting the server, and the agent cannot chan
 - The wallet is given to the server, never to the agent. Without `--wallet` the tools only read.
 - The agent pays only the amount Byline's own check asks for (only check runs posted by Byline's GitHub App count), only on PRs its GitHub login opened, only into the deposit contract the owner allowed (`--contract`, default `13265,0`), and never above `--max-deposit` CCD.
 - It pays only as its own Agent Registry token, and only when the forfeit account in Byline's check is the `maintainer_account` the repo's own `.github/byline.yml` names.
+- `byline_check_agent` pays Byline's x402 price only up to `--max-deposit` for CCD and `--max-pay` for tokens (for example `--max-pay "0.1 EUDemo"`). Without a cap for the asset Byline asks in, it signs nothing.
 - `--key` picks the agent's signing key (default `~/.ssh/byline_agent_ed25519`) and `--github` its login, when the Agent Card does not name one.
 
 `demo/agent/run.sh` runs Claude Code as `byline-agent` with these tools: it opens a PR, reads Byline's check, pays its own deposit and asks for a recheck.

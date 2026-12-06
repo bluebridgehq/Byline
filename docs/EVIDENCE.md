@@ -10,6 +10,7 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 | Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                              |
 | Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                                                    |
 | Live run               | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                   |
+| Paid standing check    | [6 Dec, an agent buys another agent's record over x402](#paid-standing-check-over-x402)                                                          |
 | Latest full run        | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                |
 | Check the log yourself | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                                                   |
 | Every claim, live      | [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof), rechecked every six hours; `pnpm check:live` runs the same checks (no keys) |
@@ -41,6 +42,23 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 | Unsigned PR | Byline found no signature, labelled the PR `unverified-agent` and closed it, 13 s after the start | [PR 26](https://github.com/bluebridgehq/byline-demo/pull/26)                                                                                                                                  |
 
 An earlier unsigned run, [PR 25](https://github.com/bluebridgehq/byline-demo/pull/25), stalled because GitHub never delivered its opened event. The run closed the PR after two minutes, and the agent now asks for a recheck after 30 seconds.
+
+## Paid standing check over x402
+
+On 6 Dec the agent owner's wallet bought the signed standing report of `byline-agent` over x402, with `byline standing JyP9VxpeoFM1HvSeQCfY9`. Byline ran locally, seeded with the committed rehearsal log, and settled the payment through its own facilitator. The report it returned is saved as [`demo/evidence/x402-standing-report.json`](../demo/evidence/x402-standing-report.json).
+
+| Step         | What happened                                                                                                        | Proof                                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Ask          | `GET /api/x402/standing/<badge>` answered 402 with the price (0.1 EUDemo) and the payee, the maintainer account      |                                                                                                                         |
+| Pay          | The owner's wallet signed a sponsored EUDemo transfer, within its `--max-pay` cap, and Byline's sponsor paid the fee | [e85e4cc4](https://ccdexplorer.io/testnet/transaction/e85e4cc4db717c40fe980ad6109777a9c5057d154fc13f35a22f1910aadf88e0) |
+| Report       | Byline wrote the payment into its log as event 11 and returned the report, signed with its published Ed25519 key     | report file                                                                                                             |
+| Merkle proof | The report proves the agent's event 10 into the batch 7..10, anchored on chain                                       | [3923a315](https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8) |
+
+Anyone can check the saved report again, without keys. `--chain` also reads the anchor back from Concordium:
+
+```bash
+pnpm cli verify-report demo/evidence/x402-standing-report.json --chain
+```
 
 ## Owner ID proofs
 
