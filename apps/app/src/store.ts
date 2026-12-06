@@ -129,6 +129,14 @@ export class Store {
     return row ? (JSON.parse(row.body) as OwnerProofRecord) : undefined;
   }
 
+  /** Everything the owner has proved for this agent, across all their proofs. */
+  ownerProved(badge: string, account: string): Set<string> {
+    const rows = this.db
+      .prepare("SELECT body FROM owner_proofs WHERE badge = ? AND account = ?")
+      .all(badge, account) as { body: string }[];
+    return new Set(rows.flatMap((r) => (JSON.parse(r.body) as OwnerProofRecord).proved));
+  }
+
   /** The newest proof for each agent and owner account, oldest first. */
   ownerProofs(): OwnerProofRecord[] {
     const rows = this.db

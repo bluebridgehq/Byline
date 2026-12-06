@@ -63,7 +63,7 @@ export function reason(v: Verdict): string {
     case "author_mismatch":
       return `This PR was opened by ${login(v.prAuthor)}, but agent ${badgeLink(v.agent.badge)} belongs to ${login(v.agent.githubLogin ?? "unknown")}.`;
     case "owner_unproven":
-      return `Agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}) is registered, but this repo also asks its owner to prove with Concordium ID that they are 18 or older with a valid ID document, and they have not yet.${v.proveUrl ? ` The owner can add the proof in about a minute: ${v.proveUrl}` : ""}`;
+      return `Agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}) is registered, but this repo also asks its owner to prove with Concordium ID${v.needs?.length ? `: ${v.needs.join(", ")}. They have not proved ${v.needs.length > 1 ? "these" : "this"} yet` : " that they are 18 or older with a valid ID document, and they have not yet"}.${v.proveUrl ? ` The owner can add the proof in about a minute: ${v.proveUrl}` : ""}`;
     case "registry_unreachable":
       return "Byline could not reach the Concordium registry. It will check again on the next push.";
   }

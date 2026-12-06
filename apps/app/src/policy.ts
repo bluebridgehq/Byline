@@ -1,3 +1,10 @@
+import {
+  BASE_OWNER_PROOF,
+  isOwnerProofStatement,
+  OWNER_PROOF_LABELS,
+  type OwnerProofStatement,
+} from "@byline/chain";
+
 // Repo policy from .github/byline.yml. Probot's context.config reads it from the default
 // branch only, so a pull request cannot change the rules it is judged by.
 
@@ -20,8 +27,11 @@ export type Policy = {
   vouch: { enabled: boolean; file?: string };
   /** `/byline bounty <amount>` pays a verified agent for a merged PR, up to maxAmount. */
   bounty: { enabled: boolean; maxAmount: number };
-  /** Only count agents whose owner proved with Concordium ID: 18 or older, ID not expired. */
-  requireOwnerProof: boolean;
+  /**
+   * What an agent's owner must have proved with Concordium ID for the agent to count. Empty: no
+   * proof needed. Otherwise always 18 or older with a valid ID, plus what the repo adds.
+   */
+  ownerProof: OwnerProofStatement[];
 };
 
 export const DEFAULT_POLICY: Policy = {
@@ -32,7 +42,7 @@ export const DEFAULT_POLICY: Policy = {
   deposit: { requiredFor: "none", minMicroCcd: 10_000_000n },
   vouch: { enabled: false },
   bounty: { enabled: false, maxAmount: 10 },
-  requireOwnerProof: false,
+  ownerProof: [],
 };
 
 export const POLICY_FILE = "byline.yml";
@@ -91,7 +101,7 @@ export function parsePolicy(raw: unknown): Policy {
       maxAmount:
         Number.isFinite(maxAmount) && maxAmount > 0 ? maxAmount : DEFAULT_POLICY.bounty.maxAmount,
     },
-    requireOwnerProof: r.require_owner_proof === true,
+    ownerProof: ownerProofOf(r.require_owner_proof),
     onUnverified:
       r.on_unverified === "close" || r.on_unverified === "label"
         ? r.on_unverified
@@ -108,6 +118,17 @@ export function parsePolicy(raw: unknown): Policy {
       unverified: isLabel(labels.unverified) ? labels.unverified : DEFAULT_POLICY.labels.unverified,
     },
   };
+}
+
+/** `true` asks for the base statements; a list asks for those statements on top of them. */
+function ownerProofOf(raw: unknown): OwnerProofStatement[] {
+  if (raw === true) return [...BASE_OWNER_PROOF];
+  if (!Array.isArray(raw)) return [];
+  const wanted = new Set<OwnerProofStatement>([
+    ...BASE_OWNER_PROOF,
+    ...raw.filter(isOwnerProofStatement),
+  ]);
+  return (Object.keys(OWNER_PROOF_LABELS) as OwnerProofStatement[]).filter((s) => wanted.has(s));
 }
 
 const COLLABORATOR_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);

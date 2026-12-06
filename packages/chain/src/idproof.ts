@@ -15,8 +15,21 @@ import JSONBig from "json-bigint";
 import { createGrpcClient } from "./deposit.ts";
 import type { GrpcConfig, LoadedWallet } from "./submit.ts";
 
-/** What an owner proves, in the words the agent page shows. */
-export const OWNER_PROOF_STATEMENTS = ["18 or older", "ID document not expired"] as const;
+/** What an owner can prove, in the words the agent page shows. */
+export const OWNER_PROOF_LABELS = {
+  adult: "18 or older",
+  id_valid: "ID document not expired",
+  eu_nationality: "Nationality in the EU",
+  eu_residence: "Resident in the EU",
+} as const;
+
+export type OwnerProofStatement = keyof typeof OWNER_PROOF_LABELS;
+
+/** Every owner proof includes these, so any two proofs can be compared. */
+export const BASE_OWNER_PROOF: readonly OwnerProofStatement[] = ["adult", "id_valid"];
+
+export const isOwnerProofStatement = (s: unknown): s is OwnerProofStatement =>
+  typeof s === "string" && Object.hasOwn(OWNER_PROOF_LABELS, s);
 
 const JB = JSONBig({ useNativeBigInt: true });
 
@@ -73,12 +86,13 @@ export class IdProofService {
     };
   }
 
-  /** Anchors a request for "18 or older, ID not expired" and waits until the wallet can find it. */
+  /** Anchors a request for the given statements and waits until the wallet can find it. */
   async createRequest(opts: {
     nonce: Uint8Array;
     connectionId: string;
     resourceId: string;
     contextString: string;
+    statements?: readonly OwnerProofStatement[];
     now?: Date;
   }): Promise<OwnerProofRequest> {
     const context = VerificationRequestV1.createSimpleContext(
@@ -92,8 +106,12 @@ export class IdProofService {
       .addAccountClaims(
         this.idps.map((i) => new IdentityProviderDID("Testnet", i)),
         (b) => {
-          b.addMinimumAge(18);
-          b.addRange("idDocExpiresAt", today, "99991231");
+          for (const s of opts.statements ?? BASE_OWNER_PROOF) {
+            if (s === "adult") b.addMinimumAge(18);
+            else if (s === "id_valid") b.addRange("idDocExpiresAt", today, "99991231");
+            else if (s === "eu_nationality") b.addEUNationality();
+            else b.addEUResidency();
+          }
         },
       )
       .getClaims();

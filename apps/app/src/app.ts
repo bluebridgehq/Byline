@@ -1,4 +1,5 @@
 import {
+  BASE_OWNER_PROOF,
   BOUNTY_TOKEN,
   BountyRefused,
   ConcordiumAnchorer,
@@ -8,7 +9,7 @@ import {
   ConcordiumReader,
   IdProofService,
   loadWalletFile,
-  OWNER_PROOF_STATEMENTS,
+  OWNER_PROOF_LABELS,
   parsePresentation,
   SponsorService,
 } from "@byline/chain";
@@ -101,7 +102,6 @@ function idProofsFromEnv(env = process.env): IdProofs | null {
   if (!env.OPERATOR_WALLET_EXPORT) return null;
   const service = new IdProofService(loadWalletFile(env.OPERATOR_WALLET_EXPORT));
   return {
-    statements: OWNER_PROOF_STATEMENTS,
     createRequest: (opts) => service.createRequest(opts),
     parsePresentation,
     check: (id, request, presentation, expect) =>
@@ -471,6 +471,13 @@ async function loadPolicy(context: Context): Promise<Policy> {
   return parsePolicy(await context.config(POLICY_FILE));
 }
 
+/** What the repo asks the owner to prove that none of their proofs for this agent cover. */
+function missingOwnerProof(policy: Policy, store: Store, badge: string, owner: string): string[] {
+  if (!policy.ownerProof.length) return [];
+  const proved = store.ownerProved(badge, owner);
+  return policy.ownerProof.map((s) => OWNER_PROOF_LABELS[s]).filter((l) => !proved.has(l));
+}
+
 function depositRequired(policy: Policy, store: Store, badge: string): boolean {
   switch (policy.deposit.requiredFor) {
     case "all":
@@ -572,16 +579,19 @@ async function judge(
   let verdict = await decide({ commits: signatures, prAuthor: pr.author }, deps.registry, {
     mainnet: deps.mainnet ?? undefined,
   });
-  if (
-    verdict.kind === "verified" &&
-    policy.requireOwnerProof &&
-    !deps.store.ownerProof(verdict.agent.badge, verdict.agent.ownerAccount)
-  ) {
+  const missing =
+    verdict.kind === "verified"
+      ? missingOwnerProof(policy, deps.store, verdict.agent.badge, verdict.agent.ownerAccount)
+      : [];
+  if (verdict.kind === "verified" && missing.length) {
     const site = process.env.PUBLIC_URL;
+    const extra = policy.ownerProof.filter((s) => !BASE_OWNER_PROOF.includes(s));
+    const need = extra.length ? `&need=${extra.join(",")}` : "";
     verdict = {
       kind: "owner_unproven",
       agent: verdict.agent,
-      ...(site ? { proveUrl: `${site}/verify?prove=${verdict.agent.badge}` } : {}),
+      needs: missing,
+      ...(site ? { proveUrl: `${site}/verify?prove=${verdict.agent.badge}${need}` } : {}),
     };
   }
   const outcome = outcomeOf(verdict, isExempt(policy, pr.author, pr.association));

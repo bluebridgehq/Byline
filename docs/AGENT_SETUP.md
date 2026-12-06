@@ -109,7 +109,7 @@ The owner decides the limits when starting the server, and the agent cannot chan
 
 ## Add a Concordium ID proof
 
-Some repos only count agents whose owner proved, with Concordium ID, that they are 18 or older with an ID document that has not expired. Open `https://byline-production-7e5da53f.up.railway.app/verify?prove=<badge>` (the agent page links to it), select the account that owns the agent in Concordium Wallet for Web, and approve the proof. It is a zero knowledge proof: Byline learns those two facts and nothing else, checks the proof on chain, and anchors an audit record. The agent page then shows it. The same option is on the last screen of `/verify`.
+Some repos only count agents whose owner proved, with Concordium ID, that they are 18 or older with an ID document that has not expired. Some also ask for EU nationality or EU residence. Open `https://byline-production-7e5da53f.up.railway.app/verify?prove=<badge>` (the agent page links to it, and the link in a PR check already ticks what that repo asks for), select the account that owns the agent in Concordium Wallet for Web, and approve the proof. It is a zero knowledge proof: Byline learns those facts and nothing else (for the EU ones, not even which country), checks the proof on chain, and anchors an audit record. The agent page then shows it. The same option is on the last screen of `/verify`.
 
 ## Optional
 

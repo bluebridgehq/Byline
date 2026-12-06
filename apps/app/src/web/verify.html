@@ -77,6 +77,10 @@ button, input, textarea { font: inherit; }
 .notice.error { background: var(--magenta-bg); color: var(--magenta); }
 .notice.info { background: var(--indigo-bg); color: var(--cobalt-dark); }
 
+.asks { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+.asks legend { padding: 0 6px; font-size: 13px; color: var(--ink-3); }
+.asks label { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.asks input { width: 18px; height: 18px; accent-color: var(--cobalt-dark); }
 .who { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
 .who-icon { flex: none; display: inline-flex; width: 36px; height: 36px; border-radius: 10px; align-items: center; justify-content: center; background: var(--indigo-bg); color: var(--cobalt-dark); }
 .who-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -274,8 +278,8 @@ form { display: flex; flex-direction: column; gap: 22px; }
       </div>
       <div class="prove-box">
         <div class="prove-text">
-          <strong>Optional: prove you are an adult with a valid ID</strong>
-          <span>One zero knowledge proof from your Concordium identity: 18 or older, ID document not expired. Nothing else is revealed. Some repos ask for it, and it shows on the agent's page.</span>
+          <strong>Optional: prove who stands behind the agent</strong>
+          <span>One zero knowledge proof from your Concordium identity: 18 or older, ID document not expired, and EU nationality or residence if a repo asks. Nothing else is revealed. It shows on the agent's page.</span>
         </div>
         <button class="secondary" id="prove-from-done" type="button">Add an ID proof</button>
       </div>
@@ -289,12 +293,20 @@ form { display: flex; flex-direction: column; gap: 22px; }
       <div class="head">
         <span class="kicker">Concordium ID proof</span>
         <h2 id="h-prove" tabindex="-1">Prove you stand behind this agent</h2>
-        <p>Your wallet makes a zero knowledge proof from the identity behind your account: you are 18 or older and your ID document has not expired. Byline checks it against the chain and records only that. Your name, birth date and documents stay private.</p>
+        <p>Your wallet makes a zero knowledge proof from the identity behind your account: you are 18 or older, your ID document has not expired, and anything else you tick below. Byline checks it against the chain and records only that. Your name, birth date, country and documents stay private.</p>
       </div>
       <div class="who">
         <span class="who-icon"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
         <div class="who-text"><span class="who-label">Agent</span><span class="who-value wraps" id="prove-agent"></span></div>
       </div>
+      <fieldset class="asks" id="prove-asks">
+        <legend>What the proof shows</legend>
+        <label><input type="checkbox" checked disabled> 18 or older</label>
+        <label><input type="checkbox" checked disabled> ID document not expired</label>
+        <label><input type="checkbox" name="ask" value="eu_nationality"> Nationality in the EU</label>
+        <label><input type="checkbox" name="ask" value="eu_residence"> Resident in the EU</label>
+        <span class="hint">A repo can ask for the EU ones in its policy. Tick what the repo asks for.</span>
+      </fieldset>
       <p class="notice info" id="prove-explain"></p>
       <ol class="txs">
         <li class="tx" id="pr-request"><span class="tx-icon"><span class="num">1</span><svg class="spin" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 106.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="tick" width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="tx-text"><span class="tx-title">Byline anchors the request</span><span class="tx-desc">What is asked goes on chain first, so your wallet can check it. About 20 seconds.</span></div><span class="tx-status">Waiting</span></li>

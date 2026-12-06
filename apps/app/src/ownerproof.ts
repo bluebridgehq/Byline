@@ -1,11 +1,17 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  BASE_OWNER_PROOF,
+  isOwnerProofStatement,
+  OWNER_PROOF_LABELS,
+  type OwnerProofStatement,
+} from "@byline/chain";
 import type { Registry } from "@byline/core";
 import { Refused, readJson, sendError, sendJson } from "./cards.ts";
 import type { OwnerProofRecord, Store } from "./store.ts";
 
 // An agent's owner proves with Concordium ID, in zero knowledge, that they are 18 or older and
-// their ID document has not expired. Byline anchors the request, checks the answer against the
+// their ID document has not expired, plus any statements a repo asks for. Byline anchors the request, checks the answer against the
 // chain and that it came from the account that owns the agent, then records it.
 
 const BADGE = /^[1-9A-HJ-NP-Za-km-z]{10,40}$/;
@@ -16,12 +22,12 @@ const MAX_PRESENTATION = 256 * 1024;
 
 /** The Concordium side, implemented by IdProofService in @byline/chain or faked in tests. */
 export type IdProofs<Req = unknown, Pres = unknown> = {
-  statements: readonly string[];
   createRequest(opts: {
     nonce: Uint8Array;
     connectionId: string;
     resourceId: string;
     contextString: string;
+    statements: readonly OwnerProofStatement[];
   }): Promise<{ json: unknown; txHash: string; request: Req }>;
   parsePresentation(text: string): Pres;
   check(
@@ -39,8 +45,18 @@ type Pending<Req> = {
   request: Req;
   requestTx: string;
   resourceId: string;
+  statements: OwnerProofStatement[];
   expires: number;
 };
+
+/** The base statements plus the extra ones asked for, in catalogue order. */
+export function statementsFor(asked: unknown): OwnerProofStatement[] {
+  const extra = Array.isArray(asked) ? asked : [];
+  const bad = extra.find((s) => !isOwnerProofStatement(s));
+  if (bad !== undefined) throw new Refused(400, `cannot prove ${JSON.stringify(bad)}`);
+  const wanted = new Set<OwnerProofStatement>([...BASE_OWNER_PROOF, ...extra]);
+  return (Object.keys(OWNER_PROOF_LABELS) as OwnerProofStatement[]).filter((s) => wanted.has(s));
+}
 
 export function ownerProofHandler<Req, Pres>(
   getStore: () => Store,
@@ -61,7 +77,8 @@ export function ownerProofHandler<Req, Pres>(
     return check.agent;
   }
 
-  async function createRequest(badge: string) {
+  async function createRequest(badge: string, body: Record<string, unknown>) {
+    const statements = statementsFor(body.statements);
     const proofs = getProofs();
     if (!proofs) throw new Refused(503, "this Byline has no operator wallet to anchor requests");
     sweep();
@@ -78,6 +95,7 @@ export function ownerProofHandler<Req, Pres>(
       connectionId,
       resourceId,
       contextString,
+      statements,
     });
     pending.set(connectionId, {
       badge,
@@ -85,9 +103,16 @@ export function ownerProofHandler<Req, Pres>(
       request,
       requestTx: txHash,
       resourceId,
+      statements,
       expires: clock() + PENDING_TTL_MS,
     });
-    return { id: connectionId, owner: agent.ownerAccount, request: json, requestTx: txHash };
+    return {
+      id: connectionId,
+      owner: agent.ownerAccount,
+      proving: statements.map((s) => OWNER_PROOF_LABELS[s]),
+      request: json,
+      requestTx: txHash,
+    };
   }
 
   async function submit(badge: string, body: Record<string, unknown>) {
@@ -135,7 +160,7 @@ export function ownerProofHandler<Req, Pres>(
     const record: OwnerProofRecord = {
       badge,
       account: checked.account,
-      proved: [...proofs.statements],
+      proved: p.statements.map((s) => OWNER_PROOF_LABELS[s]),
       issuer: checked.issuer,
       credId: checked.credId,
       requestTx: p.requestTx,
@@ -147,7 +172,7 @@ export function ownerProofHandler<Req, Pres>(
   }
 
   /**
-   * POST /api/agents/<badge>/owner-proof/request   anchors a proof request for the owner's wallet
+   * POST /api/agents/<badge>/owner-proof/request   { statements? }: anchors a request for the wallet
    * POST /api/agents/<badge>/owner-proof           { id, presentation }: checks and records it
    */
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
@@ -159,7 +184,14 @@ export function ownerProofHandler<Req, Pres>(
     try {
       const badge = decodeURIComponent(m[1] ?? "");
       if (!BADGE.test(badge)) throw new Refused(400, "not a badge address");
-      if (m[2]) return sendJson(res, 200, await createRequest(badge));
+      if (m[2]) {
+        // An empty body asks for the base statements.
+        const body = await readJson(req, 4096).catch((err) => {
+          if (err instanceof Refused && err.status === 400) return {};
+          throw err;
+        });
+        return sendJson(res, 200, await createRequest(badge, body));
+      }
       return sendJson(res, 200, await submit(badge, await readJson(req, MAX_PRESENTATION)));
     } catch (err) {
       return sendError(res, err);
