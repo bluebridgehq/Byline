@@ -63,6 +63,13 @@ The current contract (v3, 6 Dec) keeps both fixes and closes two more gaps. On e
 | Deploy   | [484832c0](https://ccdexplorer.io/testnet/transaction/484832c0aa5b274eebc4408e01ce18467c99e0e180c5469b346ad02ea674f599) |
 | Init     | [24ca4e94](https://ccdexplorer.io/testnet/transaction/24ca4e94da0f675afb48ba15499326184b4c507b53ef689e0174aff1a9e8559d) |
 
+The first deposit on v3 came from a live run on 6 Dec, [PR 30](https://github.com/bluebridgehq/byline-demo/pull/30), which the judge marked as spam:
+
+| Step    | What the chain shows                                                                                                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deposit | [07f35ccd](https://ccdexplorer.io/testnet/transaction/07f35ccd5e3c74ffb3186b0e8bcf342882a1ecd82ba2e4140c49bdcc32fe7a50): the contract calls `CIS-8004.agentOf` on `<12802,0>` for token 1646 inside the same transaction, then holds 10 CCD |
+| Forfeit | [da8dcda2](https://ccdexplorer.io/testnet/transaction/da8dcda23319739f19fb7f84c5fa27b308c796b2635cb9072d7efc6f8ec0bc79): the verdict names no recipient, and the contract pays 10 CCD to `4TptvmHb…gamK8`, the account fixed at deposit     |
+
 The second contract, `<13255,0>` (module `b92d4a81`, deploy [e8677ef6](https://ccdexplorer.io/testnet/transaction/e8677ef6f7064d683441a72918b205294c8685477a071ad20d2c5f6f592c69bc), init [3eae235f](https://ccdexplorer.io/testnet/transaction/3eae235fe4eb687bcf1508afab1a35a6e77393745d06bb584d026987b93dfe81)), held every deposit up to 6 Dec and holds none now. The proof page still checks the deposits made there.
 
 ## Earlier runs
