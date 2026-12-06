@@ -10,7 +10,7 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 | Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                              |
 | Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                                                    |
 | Live run               | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                   |
-| Paid standing check    | [6 Dec, an agent buys another agent's record over x402](#paid-standing-check-over-x402)                                                          |
+| Paid standing check    | [6 Dec, an agent buys another agent's record from the hosted app over x402](#paid-standing-check-over-x402)                                      |
 | Latest full run        | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                |
 | Check the log yourself | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                                                   |
 | Every claim, live      | [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof), rechecked every six hours; `pnpm check:live` runs the same checks (no keys) |
@@ -45,24 +45,30 @@ An earlier unsigned run, [PR 25](https://github.com/bluebridgehq/byline-demo/pul
 
 ## Paid standing check over x402
 
-On 6 Dec the agent owner's wallet bought the signed standing report of `byline-agent` over x402, with `byline standing JyP9VxpeoFM1HvSeQCfY9`. Byline ran locally, seeded with the committed rehearsal log, and settled the payment through its own facilitator. The report it returned is saved as [`demo/evidence/x402-standing-report.json`](../demo/evidence/x402-standing-report.json).
+On 6 Dec the agent owner's wallet bought the signed standing report of `byline-agent` from the hosted app, with `byline standing JyP9VxpeoFM1HvSeQCfY9 --max-pay "0.1 EUDemo"`. The hosted app settled the payment through its own facilitator. The report it returned is saved as [`demo/evidence/x402-standing-report-hosted.json`](../demo/evidence/x402-standing-report-hosted.json).
 
-| Step         | What happened                                                                                                        | Proof                                                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Ask          | `GET /api/x402/standing/<badge>` answered 402 with the price (0.1 EUDemo) and the payee, the maintainer account      |                                                                                                                         |
-| Pay          | The owner's wallet signed a sponsored EUDemo transfer, within its `--max-pay` cap, and Byline's sponsor paid the fee | [e85e4cc4](https://ccdexplorer.io/testnet/transaction/e85e4cc4db717c40fe980ad6109777a9c5057d154fc13f35a22f1910aadf88e0) |
-| Report       | Byline wrote the payment into its log as event 11 and returned the report, signed with its published Ed25519 key     | report file                                                                                                             |
-| Merkle proof | The report proves the agent's event 10 into the batch 7..10, anchored on chain                                       | [3923a315](https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8) |
+| Step          | What happened                                                                                                                  | Proof                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Ask           | `GET /api/x402/standing/<badge>` answered 402 with the price (0.1 EUDemo) and the payee, the maintainer account                |                                                                                                                         |
+| Pay           | The owner's wallet signed a sponsored EUDemo transfer, within its `--max-pay` cap, and Byline's operator paid the fee          | [035ed578](https://ccdexplorer.io/testnet/transaction/035ed5780793a53f5ca357b3ba806dcc29b41d28eb1c8d922fd45892103fa4cb) |
+| Report        | Byline wrote the payment into its log as event 39 and returned the report, signed with the key it publishes at `/api/x402/key` | report file                                                                                                             |
+| Merkle proofs | All 20 events in the report are proven against 7 anchors on chain, each sent by Byline's operator account                      |                                                                                                                         |
 
-Anyone can check the saved report again, without keys. Pin the key that signed it and the operator account that sends Byline's anchors, since anyone could sign a report with a key of their own. `--chain` reads the anchor back from Concordium and checks who sent it:
+The report shows 8 PRs, 4 merged, 4 marked as spam, 8 deposits (4 refunded, 4 forfeited), 2 bounties and the owner's ID proof. Those totals are Byline's signed claim; the events behind them are what the chain proves.
+
+The first try failed before anything was submitted: the second balance lookup to the public testnet node timed out, so Byline refused the payment and no money moved. The retry went through.
+
+Anyone can check the saved report again, without keys. Pin the key that signed it and the operator account that sends Byline's anchors, since anyone could sign a report with a key of their own. Without flags, the checker reads both from the hosted app's `/api/x402/key`; `--chain` reads every anchor back from Concordium and checks who sent it:
 
 ```bash
-pnpm cli verify-report demo/evidence/x402-standing-report.json --chain \
+pnpm cli verify-report demo/evidence/x402-standing-report-hosted.json --chain \
   --key 245bc9b0a61a23d105cb14df82fa5c1682a81eeeb702a3be4648fc35d7827fe8 \
   --anchor-account 4n3gia6rs5pA1siMbCMjt2AcpWibAzLoZwpQQUNzmEqwpb64zc
 ```
 
-This report predates per event proofs, so it proves one of its nine events against the chain. Reports issued now carry a proof for every anchored event. The totals are Byline's signed claim either way.
+### First paid check, on a local Byline
+
+Earlier the same day the owner's wallet bought the same report from a local Byline, seeded with the committed rehearsal log: payment [e85e4cc4](https://ccdexplorer.io/testnet/transaction/e85e4cc4db717c40fe980ad6109777a9c5057d154fc13f35a22f1910aadf88e0), report [`demo/evidence/x402-standing-report.json`](../demo/evidence/x402-standing-report.json). It predates per event proofs, so it proves one of its nine events (event 10, in the batch anchored by [3923a315](https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8)). The same command checks it with the file name changed.
 
 ## Owner ID proofs
 
