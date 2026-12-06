@@ -216,6 +216,7 @@ export async function verifyAgent(
   registry: Registry,
   badge: string,
   anchorer?: Anchorer,
+  anchorAccount?: string,
 ): Promise<VerifyResult> {
   let reg: VerifyResult["registry"];
   try {
@@ -234,7 +235,7 @@ export async function verifyAgent(
       ...(brokenAt === null ? {} : { brokenAt }),
       head: store.head()?.hash,
     },
-    anchors: await verifyAnchors(store, badge, anchorer),
+    anchors: await verifyAnchors(store, badge, anchorer, anchorAccount),
   };
 }
 
@@ -242,12 +243,15 @@ async function verifyAnchors(
   store: Store,
   badge: string,
   anchorer?: Anchorer,
+  anchorAccount?: string,
 ): Promise<VerifyResult["anchors"]> {
   const { summary } = anchorSummary(store, store.eventsForBadge(badge));
   const base = { checked: 0, unanchored: summary.unanchored, problems: [] };
   if (summary.batches.length === 0 || !anchorer) return { ...base, status: "not_anchored_yet" };
   try {
-    const checks = await Promise.all(summary.batches.map((b) => checkBatch(store, anchorer, b)));
+    const checks = await Promise.all(
+      summary.batches.map((b) => checkBatch(store, anchorer, b, anchorAccount)),
+    );
     const problems = checks
       .filter((c) => !c.ok)
       .map((c) => ({ txHash: c.batch.txHash, problem: c.problem ?? "mismatch" }));
@@ -316,6 +320,7 @@ export function standingHandler(
   getStore: () => Store,
   getRegistry: () => Registry,
   getAnchorer?: () => Anchorer,
+  getAnchorAccount?: () => string | undefined,
 ) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     if (req.method !== "GET") return false;
@@ -328,7 +333,9 @@ export function standingHandler(
     if (!BADGE.test(badge)) return send(res, 400, { error: "not a badge address" });
 
     if (m[2]) {
-      return send(res, 200, await verifyAgent(getStore(), getRegistry(), badge, getAnchorer?.()));
+      const anchorer = getAnchorer?.();
+      const account = getAnchorAccount?.();
+      return send(res, 200, await verifyAgent(getStore(), getRegistry(), badge, anchorer, account));
     }
     const standing = agentStanding(getStore(), badge);
     return standing

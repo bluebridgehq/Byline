@@ -1,10 +1,13 @@
 // Rechecks Byline's public claims against Concordium testnet, reading the log from any Byline
 // app over HTTP. Needs no keys. Exits 1 if any claim fails or could not be checked.
-// Usage: pnpm check:live [--url <byline url>] [--out <file.json>]
+// Usage: pnpm check:live [--url <byline url>] [--anchor-account <address>] [--out <file.json>]
+// The anchor account defaults to the hosted operator for the hosted app. For another Byline, pin
+// it with --anchor-account; otherwise the app's own word for it is used, which proves less.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { ConcordiumReader } from "@byline/chain";
 import { RegistryClient, registryConfigFromEnv } from "@byline/core";
+import { HOSTED_OPERATOR } from "../src/anchoring.ts";
 import { type ProofResult, runProof } from "../src/proof.ts";
 import type { LogExport, OwnerProofRecord } from "../src/store.ts";
 
@@ -23,14 +26,24 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-const log = await getJson<LogExport & { ownerProofs?: OwnerProofRecord[] }>("/api/log");
+const log = await getJson<LogExport & { ownerProofs?: OwnerProofRecord[]; anchorAccount?: string }>(
+  "/api/log",
+);
 const { agents } = await getJson<{ agents: { badge: string }[] }>("/api/agents");
 const [index = 13265, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13265,0")
   .split(",")
   .map(Number);
 const registry = new RegistryClient(registryConfigFromEnv());
 
+const pinned = flag("--anchor-account") ?? (base === HOSTED_URL ? HOSTED_OPERATOR : undefined);
+const anchorAccount = pinned ?? log.anchorAccount;
+
 console.log(`Checking ${base} against Concordium testnet`);
+console.log(
+  anchorAccount
+    ? `Anchors must come from ${anchorAccount}${pinned ? "" : ", as the app itself says (pin it with --anchor-account)"}`
+    : "No anchor account known: pass --anchor-account, or every anchor fails",
+);
 console.log(
   `Read ${log.events.length} events, ${log.anchors.length} anchors, ${agents.length} agents\n`,
 );
@@ -40,6 +53,7 @@ const result: ProofResult = await runProof(
     log,
     badges: agents.map((a) => a.badge),
     publicUrl: base,
+    ...(anchorAccount ? { anchorAccount } : {}),
     // The card exactly as Byline serves it to anyone, not as its store holds it.
     cardBytes: async (tokenId) => {
       const res = await fetch(`${base}/cards/${tokenId}.json`, {

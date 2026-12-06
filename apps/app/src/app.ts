@@ -197,6 +197,8 @@ export function createApp(deps: AppDeps = {}) {
       return bounties;
     };
     const operatorExport = process.env.OPERATOR_WALLET_EXPORT;
+    // The account that sends the anchors, which every anchor check compares against.
+    const operatorAccount = operatorExport ? loadWalletFile(operatorExport).address : undefined;
     const getAnchorer = () => {
       // Without the operator wallet it can still read anchors back for "verify against chain".
       anchorer ??= new ConcordiumAnchorer(operatorExport ? loadWalletFile(operatorExport) : null);
@@ -231,7 +233,9 @@ export function createApp(deps: AppDeps = {}) {
 
     // Public standing API. Only a real server has addHandler; tests call the handler directly.
     try {
-      options?.addHandler(standingHandler(getStore, getRegistry, getAnchorer));
+      options?.addHandler(
+        standingHandler(getStore, getRegistry, getAnchorer, () => operatorAccount),
+      );
       let x402: Promise<X402Setup | null> | undefined;
       const getX402 = () => {
         x402 ??= x402FromEnv()
@@ -257,11 +261,11 @@ export function createApp(deps: AppDeps = {}) {
           .map(Number);
         const chain = new ConcordiumReader({ index, subindex });
         const proof = new ProofRunner(
-          () => storeInputs(getStore(), publicUrl),
+          () => storeInputs(getStore(), publicUrl, operatorAccount),
           () => ({ chain, checkBadge: (b) => fresh().checkBadge(b) }),
           app.log,
         );
-        options.addHandler(proofHandler(getStore, proof));
+        options.addHandler(proofHandler(getStore, proof, operatorAccount));
         proof.start();
       }
       if (publicUrl) {

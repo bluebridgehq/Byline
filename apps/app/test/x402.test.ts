@@ -9,6 +9,8 @@ import { anchorPending } from "../src/anchoring.ts";
 import { buildReport, sellReport } from "../src/paid-report.ts";
 import { Store } from "../src/store.ts";
 import {
+  AttemptLimiter,
+  clientIp,
   createGate,
   parsePrice,
   toAtomic,
@@ -58,8 +60,11 @@ function seed(store: Store) {
   });
 }
 
-/** Stands in for Byline's facilitator: approves a payload whose signedTransaction says ok. */
-function fakeFacilitator(calls: string[]): FacilitatorClient {
+/**
+ * Stands in for Byline's facilitator: approves a payload whose signedTransaction says ok. Like the
+ * real one, settle verifies first; `flaky.lookups` balance lookups fail before one succeeds.
+ */
+function fakeFacilitator(calls: string[], flaky = { lookups: 0 }): FacilitatorClient {
   return {
     async getSupported() {
       return {
@@ -77,8 +82,17 @@ function fakeFacilitator(calls: string[]): FacilitatorClient {
         ? { isValid: true, payer: PAYER }
         : { isValid: false, invalidReason: "invalid_sender_signature", payer: PAYER };
     },
-    async settle() {
+    async settle(p) {
       calls.push("settle");
+      const fail = (errorReason: string) =>
+        ({ success: false, errorReason, transaction: "", network: NETWORK, payer: PAYER }) as const;
+      if (flaky.lookups > 0) {
+        flaky.lookups--;
+        return fail("preflight_token_balance_lookup_failed");
+      }
+      if ((p.payload.signedTransaction as { ok?: boolean }).ok !== true) {
+        return fail("invalid_sender_signature");
+      }
       return { success: true, transaction: TX, network: NETWORK, payer: PAYER };
     },
   };
@@ -93,11 +107,12 @@ const issuer = {
 
 const OPERATOR = "4n3gia6rMtmPnmrBCx5aTzqEP8UZSKRmdS2C3xAimN9pNPxxuS";
 
-function setup(calls: string[]): X402Setup {
+function setup(calls: string[], flaky = { lookups: 0 }): X402Setup {
   return {
     gate: createGate(
       { network: NETWORK, payTo: PAY_TO, amount: "100000", asset: "EUDemo" },
-      fakeFacilitator(calls),
+      fakeFacilitator(calls, flaky),
+      { retryDelayMs: 0 },
     ),
     issuer,
     price: "0.1 EUDemo",
@@ -111,6 +126,7 @@ async function call(
   s: X402Setup | null,
   url: string,
   headers: Record<string, string> = {},
+  limiter?: AttemptLimiter,
 ) {
   const out: { status?: number; headers?: Record<string, string>; body?: string } = {};
   const res = {
@@ -127,6 +143,7 @@ async function call(
   const handled = await x402Handler(
     () => store,
     async () => s,
+    limiter,
   )({ method: "GET", url, headers } as unknown as IncomingMessage, res);
   return { handled, ...out, json: out.body ? JSON.parse(out.body) : undefined };
 }
@@ -237,7 +254,7 @@ describe("x402 standing endpoint", () => {
     const r = await call(store, s, `/api/x402/standing/${BADGE}`, { "payment-signature": header });
     expect(r.status).toBe(200);
     expect(r.headers?.["PAYMENT-RESPONSE"]).toBeTruthy();
-    expect(calls).toEqual(["verify", "settle"]);
+    expect(calls).toEqual(["settle"]);
     expect(r.json).toMatchObject({
       type: "byline.standing-report/v1",
       agent: { badge: BADGE, tokenId: "1646", githubLogin: "byline-agent" },
@@ -272,8 +289,51 @@ describe("x402 standing endpoint", () => {
     });
     expect(r.status).toBe(402);
     expect(r.json.error).toMatch(/invalid_sender_signature/);
-    expect(calls).toEqual(["verify"]);
+    expect(calls).toEqual(["settle"]);
     expect(store.events().some((e) => e.kind === "x402_paid")).toBe(false);
+  });
+
+  it("tries a failed chain lookup once more, and only once", async () => {
+    const flaky = { lookups: 1 };
+    const s1 = setup(calls, flaky);
+    const first = await call(store, s1, `/api/x402/standing/${BADGE}`);
+    const header = pay(first.json as PaymentRequired);
+    const r = await call(store, s1, `/api/x402/standing/${BADGE}`, { "payment-signature": header });
+    expect(r.status).toBe(200);
+    expect(calls).toEqual(["settle", "settle"]);
+
+    calls.length = 0;
+    flaky.lookups = 2;
+    const again = await call(store, s1, `/api/x402/standing/${BADGE}`, {
+      "payment-signature": header,
+    });
+    expect(again.status).toBe(402);
+    expect(again.json.error).toMatch(/lookup_failed/);
+    expect(calls).toEqual(["settle", "settle"]);
+  });
+
+  it("limits paid attempts per address, by the address the proxy adds", async () => {
+    let now = 0;
+    const limiter = new AttemptLimiter(2, 60_000, () => now);
+    const first = await call(store, s, `/api/x402/standing/${BADGE}`);
+    const bad = pay(first.json as PaymentRequired, false);
+    const from = (ip: string) => ({
+      "payment-signature": bad,
+      "x-forwarded-for": `1.1.1.1, ${ip}`,
+    });
+    const url = `/api/x402/standing/${BADGE}`;
+    expect((await call(store, s, url, from("9.9.9.9"), limiter)).status).toBe(402);
+    expect((await call(store, s, url, from("9.9.9.9"), limiter)).status).toBe(402);
+    const third = await call(store, s, url, from("9.9.9.9"), limiter);
+    expect(third.status).toBe(429);
+    expect(third.headers?.["retry-after"]).toBe("60");
+    expect((await call(store, s, url, from("8.8.8.8"), limiter)).status).toBe(402);
+    expect((await call(store, s, url, {}, limiter)).status).toBe(402);
+    now = 60_000;
+    expect((await call(store, s, url, from("9.9.9.9"), limiter)).status).toBe(402);
+    expect(calls.filter((c) => c === "settle")).toHaveLength(4);
+    const req = (headers: Record<string, string>) => ({ headers }) as unknown as IncomingMessage;
+    expect(clientIp(req({ "x-real-ip": "7.7.7.7", "x-forwarded-for": "6.6.6.6" }))).toBe("7.7.7.7");
   });
 
   it("refuses a payment for a different amount or payee", async () => {

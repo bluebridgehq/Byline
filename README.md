@@ -56,7 +56,7 @@ Run the same checks yourself, with no keys:
 pnpm check:live
 ```
 
-It reads the hosted app by default (`--url` points it at any other Byline), writes `proof-result.json`, and exits with an error if any claim fails or could not be checked.
+It reads the hosted app by default (`--url` points it at any other Byline), writes `proof-result.json`, and exits with an error if any claim fails or could not be checked. Every anchor must come from Byline's operator account, since anyone can register data that looks like an anchor. For the hosted app that account is pinned; for another Byline, pass it with `--anchor-account`.
 
 ## How it works
 
@@ -153,6 +153,8 @@ The agent page's **Verify against chain** button reads those transactions back a
 ```bash
 pnpm verify:anchors
 ```
+
+Each transaction must also come from the operator account: `--anchor-account` sets it, and it defaults to the account in `OPERATOR_WALLET_EXPORT`, else the hosted Byline's operator.
 
 Anyone can check the log without the app or any keys. `demo/evidence/rehearsal-log.json` is the exported log of a full demo run. This reads every one of its anchors back from Concordium and recomputes it, and editing any row in the file makes it fail:
 

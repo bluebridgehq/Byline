@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { MockAnchorer } from "@byline/chain";
+import { MOCK_ANCHOR_ACCOUNT, MockAnchorer } from "@byline/chain";
 import { encodeAnchor, type Registry, RegistryUnreachable } from "@byline/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { anchorPending } from "../src/anchoring.ts";
@@ -175,7 +175,7 @@ describe("anchors in standing", () => {
 
   it("reads the batches back from chain when asked to verify", async () => {
     await anchorPending(store, chain);
-    const v = await verifyAgent(store, healthy, BADGE, chain);
+    const v = await verifyAgent(store, healthy, BADGE, chain, MOCK_ANCHOR_ACCOUNT);
     expect(v.anchors).toEqual({ status: "verified", checked: 1, unanchored: 0, problems: [] });
   });
 
@@ -183,10 +183,14 @@ describe("anchors in standing", () => {
     const batch = await anchorPending(store, chain);
     if (!batch) throw new Error("no batch");
     chain.posted.set(batch.txHash, encodeAnchor({ ...batch, toSeq: batch.toSeq - 1 }));
-    expect((await verifyAgent(store, healthy, BADGE, chain)).anchors.status).toBe("mismatch");
+    expect(
+      (await verifyAgent(store, healthy, BADGE, chain, MOCK_ANCHOR_ACCOUNT)).anchors.status,
+    ).toBe("mismatch");
 
     const down = { anchor: chain.anchor, read: () => Promise.reject(new Error("down")) };
-    expect((await verifyAgent(store, healthy, BADGE, down)).anchors.status).toBe("unreachable");
+    expect(
+      (await verifyAgent(store, healthy, BADGE, down, MOCK_ANCHOR_ACCOUNT)).anchors.status,
+    ).toBe("unreachable");
   });
 });
 

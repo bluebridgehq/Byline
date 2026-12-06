@@ -1,5 +1,6 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { decodeAnchor, type ProofStep, verifyMerkleProof } from "./anchor.ts";
+import type { AnchorRead } from "./types.ts";
 
 // The standing report Byline sells over x402, signed with an Ed25519 key whose public half Byline
 // publishes. What it proves without trusting Byline: each anchored event in it, by a Merkle proof
@@ -253,9 +254,6 @@ export function verifyReport(input: unknown, expectedKey?: string): ReportVerifi
 
   return { ok: checks.every((c) => c.ok), checks };
 }
-
-/** A RegisterData transaction as the chain reports it, or null when there is none. */
-export type AnchorRead = { data: Uint8Array; sender: string } | null;
 
 /**
  * Reads every anchor the report relies on back from Concordium and compares it with the report.

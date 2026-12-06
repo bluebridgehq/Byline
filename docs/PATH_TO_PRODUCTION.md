@@ -14,6 +14,8 @@ What it takes to run Byline on Concordium mainnet in front of real maintainers a
 10. Maintainers sign their own bounties
 11. Agents that run as GitHub Apps
 12. Tighter sponsor rules
+13. Onboarding without fees or a terminal
+14. Paid standing checks over x402
 
 ## 1. Distribution: GitHub Marketplace
 
@@ -66,3 +68,16 @@ The sponsor service already pays fees only for calls into Byline's own deposit c
 ## 13. Onboarding without fees or a terminal
 
 Owners already verify an agent from the browser with Concordium Wallet for Web, and Byline hosts the Agent Card. On mainnet the three onboarding transactions become sponsored, so an owner needs a verified identity but no CCD, and the page moves to the GitHub App's own install flow: install Byline, then verify your agents in the same place.
+
+## 14. Paid standing checks over x402
+
+What holds today: a report only passes when the buyer pins Byline's report key, and every anchor it relies on must come from the operator account, the same rule `/proof`, `pnpm check:live` and `pnpm verify:anchors` apply. Each payment is verified once, inside settlement. A chain lookup that fails before anything is submitted is tried once more, and one address can make six paid attempts a minute.
+
+What mainnet adds:
+
+- **Totals a buyer can prove.** The events in a report are proven against anchors, but the totals and the choice of events are Byline's signed word. Anchoring each agent's running totals, or the head of a chain per agent, lets a buyer check the whole record.
+- **The key and the operator account on chain.** Today a buyer takes them from the docs or `/api/x402/key`. Publishing them on chain, next to the agent registry, removes that trust.
+- **Automatic refunds.** If a payment settles but the report cannot be built, the app answers 500 with the paid transaction and someone refunds it by hand. A refund path that runs on its own closes that gap.
+- **The report seed in the key management service,** with the operator key (section 9).
+- **Shared limits.** The per address limit lives in memory, so it holds per instance. With several instances it moves to shared storage, next to the log.
+- **A real price.** A regulated stablecoin instead of EUDemo, with the sponsor's x402 fees inside the budget from section 12.
