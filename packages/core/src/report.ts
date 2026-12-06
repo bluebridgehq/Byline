@@ -1,9 +1,11 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { decodeAnchor, type ProofStep, verifyMerkleProof } from "./anchor.ts";
 
-// The standing report Byline sells over x402. Byline signs it with an Ed25519 key whose public
-// half it publishes, and every claim in it can be checked without trusting Byline: the log
-// events carry their hashes, and one of them carries a Merkle proof against an anchor on chain.
+// The standing report Byline sells over x402, signed with an Ed25519 key whose public half Byline
+// publishes. What it proves without trusting Byline: each anchored event in it, by a Merkle proof
+// against a RegisterData that Byline's operator account sent. The totals, the events not anchored
+// yet and the choice of events are Byline's signed claim, so a report only means something when
+// the key that signed it is pinned.
 
 export const REPORT_TYPE = "byline.standing-report/v1";
 const SIGNING_DOMAIN = "Byline standing report v1\n";
@@ -35,6 +37,16 @@ export function eventHash(e: Omit<LogEvent, "hash">): string {
   ]);
   return createHash("sha256").update(canonical).digest("hex");
 }
+
+export type Inclusion = {
+  seq: number;
+  anchorTx: string;
+  root: string;
+  fromSeq: number;
+  toSeq: number;
+  headHash: string;
+  proof: ProofStep[];
+};
 
 export type StandingReport = {
   type: typeof REPORT_TYPE;
@@ -73,15 +85,9 @@ export type StandingReport = {
   /** The agent's most recent log events, oldest first. */
   events: LogEvent[];
   /** The agent's latest anchored event, proven against the RegisterData that carries its root. */
-  inclusion: {
-    seq: number;
-    anchorTx: string;
-    root: string;
-    fromSeq: number;
-    toSeq: number;
-    headHash: string;
-    proof: ProofStep[];
-  } | null;
+  inclusion: Inclusion | null;
+  /** A proof for every anchored event in `events`. Reports from before 7 Dec 2026 lack it. */
+  inclusions?: Inclusion[];
   log: { length: number; head?: string; intact: boolean };
   /** The x402 payment for this report, and the log entry Byline wrote for it. */
   payment: {
@@ -150,10 +156,17 @@ export type ReportCheck = { name: string; ok: boolean; detail: string };
 
 export type ReportVerification = { ok: boolean; checks: ReportCheck[] };
 
+/** The anchored events a report proves: every one in new reports, only the latest in old ones. */
+export function reportInclusions(r: Partial<StandingReport>): Inclusion[] {
+  if (Array.isArray(r.inclusions)) return r.inclusions;
+  return r.inclusion ? [r.inclusion] : [];
+}
+
 /**
- * Checks a saved report without any network access: the signature, every log event's hash, the
- * links between consecutive events, the payment's log entry and the Merkle proof. Pass the key
- * you expect (from Byline's /api/x402/key) to pin the issuer; otherwise the key inside is used.
+ * Checks a saved report without any network access: the signature against the key you pinned
+ * (from Byline's /api/x402/key or its docs), every log event's hash, the links between
+ * consecutive events, the payment's log entry and every Merkle proof. Without a pinned key the
+ * report fails: anyone can sign a report with a key of their own.
  */
 export function verifyReport(input: unknown, expectedKey?: string): ReportVerification {
   const checks: ReportCheck[] = [];
@@ -166,10 +179,12 @@ export function verifyReport(input: unknown, expectedKey?: string): ReportVerifi
   }
   const { signature, ...unsigned } = r as SignedStandingReport;
 
-  if (expectedKey && expectedKey.toLowerCase() !== r.issuer.publicKey.toLowerCase()) {
+  if (!expectedKey) {
+    add("issuer", false, "no key pinned, so anyone could have signed this with their own key");
+  } else if (expectedKey.toLowerCase() !== r.issuer.publicKey.toLowerCase()) {
     add("issuer", false, `signed for key ${r.issuer.publicKey}, expected ${expectedKey}`);
   } else {
-    add("issuer", true, expectedKey ? "matches the pinned key" : "key taken from the report");
+    add("issuer", true, "matches the pinned key");
   }
 
   let sigOk = false;
@@ -220,50 +235,65 @@ export function verifyReport(input: unknown, expectedKey?: string): ReportVerifi
       : "payment log entry is wrong",
   );
 
-  const inc = r.inclusion;
-  if (!inc) {
-    add("merkle proof", true, "no event of this agent is anchored yet");
-  } else {
+  const inclusions = reportInclusions(r);
+  const unproven: number[] = [];
+  for (const inc of inclusions) {
     const ev = events.find((e) => e.seq === inc.seq);
     const inRange = inc.fromSeq <= inc.seq && inc.seq <= inc.toSeq;
-    const ok = !!ev && inRange && verifyMerkleProof(ev.hash, inc.proof, inc.root);
-    add(
-      "merkle proof",
-      ok,
-      ok
-        ? `event ${inc.seq} is in the batch ${inc.fromSeq}..${inc.toSeq} anchored by ${inc.anchorTx}`
-        : `event ${inc.seq} does not prove into root ${inc.root}`,
-    );
+    if (!ev || !inRange || !verifyMerkleProof(ev.hash, inc.proof, inc.root)) unproven.push(inc.seq);
   }
+  const proven = new Set(inclusions.map((i) => i.seq).filter((s) => !unproven.includes(s)));
+  add(
+    "merkle proofs",
+    unproven.length === 0,
+    unproven.length
+      ? `events ${unproven.join(", ")} do not prove into their anchored root`
+      : `${proven.size} of ${events.length} events proven against an anchor; the rest, and the totals, rest on the signature`,
+  );
 
   return { ok: checks.every((c) => c.ok), checks };
 }
 
+/** A RegisterData transaction as the chain reports it, or null when there is none. */
+export type AnchorRead = { data: Uint8Array; sender: string } | null;
+
 /**
- * Reads the anchor transaction back from Concordium and compares it with the report. `read`
- * returns the RegisterData bytes, or null when the transaction is not found.
+ * Reads every anchor the report relies on back from Concordium and compares it with the report.
+ * Each must be a RegisterData sent by `anchorAccount`, Byline's operator: anyone can register
+ * data that looks like a Byline anchor.
  */
-export async function checkReportAnchor(
+export async function checkReportAnchors(
   report: StandingReport,
-  read: (txHash: string) => Promise<Uint8Array | null>,
+  anchorAccount: string | undefined,
+  read: (txHash: string) => Promise<AnchorRead>,
 ): Promise<ReportCheck> {
-  const inc = report.inclusion;
-  if (!inc) return { name: "anchor on chain", ok: true, detail: "nothing to check" };
-  const data = await read(inc.anchorTx);
-  const onChain = data ? decodeAnchor(data) : null;
-  if (!onChain) {
-    return { name: "anchor on chain", ok: false, detail: `${inc.anchorTx} is not a Byline anchor` };
+  const name = "anchors on chain";
+  const inclusions = reportInclusions(report);
+  if (!inclusions.length) return { name, ok: true, detail: "no event is anchored yet" };
+  if (!anchorAccount) {
+    return { name, ok: false, detail: "no anchor account pinned, so anyone could have sent it" };
   }
-  for (const k of ["root", "fromSeq", "toSeq", "headHash"] as const) {
-    if (onChain[k] !== inc[k]) {
-      return {
-        name: "anchor on chain",
-        ok: false,
-        detail: `${k} on chain differs from the report`,
-      };
+  const txs = [...new Set(inclusions.map((i) => i.anchorTx))];
+  for (const tx of txs) {
+    const got = await read(tx);
+    const onChain = got ? decodeAnchor(got.data) : null;
+    if (!got || !onChain) return { name, ok: false, detail: `${tx} is not a Byline anchor` };
+    if (got.sender !== anchorAccount) {
+      return { name, ok: false, detail: `${tx} was sent by ${got.sender}, not ${anchorAccount}` };
+    }
+    for (const inc of inclusions.filter((i) => i.anchorTx === tx)) {
+      for (const k of ["root", "fromSeq", "toSeq", "headHash"] as const) {
+        if (onChain[k] !== inc[k]) {
+          return { name, ok: false, detail: `${k} of ${tx} on chain differs from the report` };
+        }
+      }
     }
   }
-  return { name: "anchor on chain", ok: true, detail: `${inc.anchorTx} carries root ${inc.root}` };
+  return {
+    name,
+    ok: true,
+    detail: `${txs.length} anchor${txs.length === 1 ? "" : "s"} sent by ${anchorAccount} match`,
+  };
 }
 
 function withoutHash(e: LogEvent): Omit<LogEvent, "hash"> {

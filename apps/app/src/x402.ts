@@ -155,7 +155,14 @@ export function localFacilitator(network: Network, sponsorExport: string): Facil
   };
 }
 
-export type X402Setup = { gate: Gate; issuer: ReportIssuer; price: string; payTo: string };
+export type X402Setup = {
+  gate: Gate;
+  issuer: ReportIssuer;
+  price: string;
+  payTo: string;
+  /** The operator account that sends Byline's anchors, so buyers can tell them from look alikes. */
+  anchorAccount?: string;
+};
 
 /**
  * From the environment: REPORT_SIGNING_KEY (32 byte hex Ed25519 seed) turns it on. X402_PRICE
@@ -196,6 +203,9 @@ export async function x402FromEnv(
     issuer: { url, network, seedHex, publicKey: reportPublicKey(seedHex) },
     price: priceText,
     payTo,
+    ...(env.OPERATOR_WALLET_EXPORT
+      ? { anchorAccount: loadWalletFile(env.OPERATOR_WALLET_EXPORT).address }
+      : {}),
   };
 }
 
@@ -253,6 +263,7 @@ export function x402Handler(getStore: () => Store, getSetup: () => Promise<X402S
         price: setup.price,
         payTo: setup.payTo,
         network: setup.issuer.network,
+        ...(setup.anchorAccount ? { anchorAccount: setup.anchorAccount } : {}),
       });
     }
 
@@ -283,20 +294,31 @@ export function x402Handler(getStore: () => Store, getSetup: () => Promise<X402S
       throw err;
     }
     const { payTo, amount, asset } = paid.requirements;
-    const report = sellReport(
-      getStore(),
-      badge,
-      {
-        txHash: paid.txHash,
-        payer: paid.payer,
-        payTo,
-        amount,
-        asset,
-      },
-      setup.issuer,
-    );
-    return send(res, 200, report, {
-      "PAYMENT-RESPONSE": encodePaymentResponseHeader(paid.settle),
-    });
+    const paidHeader = { "PAYMENT-RESPONSE": encodePaymentResponseHeader(paid.settle) };
+    let report: ReturnType<typeof sellReport>;
+    try {
+      report = sellReport(
+        getStore(),
+        badge,
+        { txHash: paid.txHash, payer: paid.payer, payTo, amount, asset },
+        setup.issuer,
+      );
+    } catch (err) {
+      console.error("x402: paid but the report failed", paid.txHash, err);
+      report = null;
+    }
+    // The money has moved, so say so: the buyer keeps the transaction as proof of payment.
+    if (!report) {
+      return send(
+        res,
+        500,
+        {
+          error: "the payment went through but the report could not be built",
+          paidTx: paid.txHash,
+        },
+        paidHeader,
+      );
+    }
+    return send(res, 200, report, paidHeader);
   };
 }

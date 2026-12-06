@@ -1,4 +1,4 @@
-import { REPORT_TYPE, type StandingReport, signReport } from "@byline/core";
+import { type Inclusion, REPORT_TYPE, type StandingReport, signReport } from "@byline/core";
 import { anchorOf } from "./anchoring.ts";
 import { agentStanding } from "./standing.ts";
 import type { Store, StoredEvent } from "./store.ts";
@@ -117,22 +117,28 @@ export function buildReport(
         }
       : { status: "none" },
     events: recent,
-    inclusion: anchored
-      ? {
-          seq: anchored.event.seq,
-          anchorTx: anchored.anchor.batch.txHash,
-          root: anchored.anchor.batch.root,
-          fromSeq: anchored.anchor.batch.fromSeq,
-          toSeq: anchored.anchor.batch.toSeq,
-          headHash: anchored.anchor.batch.headHash,
-          proof: anchored.anchor.proof,
-        }
-      : null,
+    inclusion: anchored ? inclusionOf(anchored.event, anchored.anchor) : null,
+    inclusions: recent.flatMap((e) => {
+      const a = anchorOf(store, e);
+      return a ? [inclusionOf(e, a)] : [];
+    }),
     log: {
       length: s.log.length,
       ...(s.log.head ? { head: s.log.head } : {}),
       intact: s.log.intact,
     },
     payment,
+  };
+}
+
+function inclusionOf(event: StoredEvent, a: NonNullable<ReturnType<typeof anchorOf>>): Inclusion {
+  return {
+    seq: event.seq,
+    anchorTx: a.batch.txHash,
+    root: a.batch.root,
+    fromSeq: a.batch.fromSeq,
+    toSeq: a.batch.toSeq,
+    headHash: a.batch.headHash,
+    proof: a.proof,
   };
 }

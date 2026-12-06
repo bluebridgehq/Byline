@@ -4,7 +4,7 @@ import { reportPublicKey, verifyReport } from "@byline/core";
 import { decodePaymentRequiredHeader, encodePaymentSignatureHeader } from "@x402/core/http";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { PaymentRequired, PaymentRequirements } from "@x402/core/types";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { anchorPending } from "../src/anchoring.ts";
 import { buildReport, sellReport } from "../src/paid-report.ts";
 import { Store } from "../src/store.ts";
@@ -91,6 +91,8 @@ const issuer = {
   publicKey: reportPublicKey(SEED),
 };
 
+const OPERATOR = "4n3gia6rMtmPnmrBCx5aTzqEP8UZSKRmdS2C3xAimN9pNPxxuS";
+
 function setup(calls: string[]): X402Setup {
   return {
     gate: createGate(
@@ -100,6 +102,7 @@ function setup(calls: string[]): X402Setup {
     issuer,
     price: "0.1 EUDemo",
     payTo: PAY_TO,
+    anchorAccount: OPERATOR,
   };
 }
 
@@ -248,6 +251,20 @@ describe("x402 standing endpoint", () => {
     expect(verifyReport(r.json, issuer.publicKey).ok).toBe(true);
   });
 
+  it("says the payment went through when the report fails after it", async () => {
+    const first = await call(store, s, `/api/x402/standing/${BADGE}`);
+    const header = pay(first.json as PaymentRequired);
+    vi.spyOn(store, "appendEvent").mockImplementation(() => {
+      throw new Error("disk full");
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await call(store, s, `/api/x402/standing/${BADGE}`, { "payment-signature": header });
+    expect(r.status).toBe(500);
+    expect(r.json).toMatchObject({ paidTx: TX });
+    expect(r.headers?.["PAYMENT-RESPONSE"]).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
   it("asks again when the payment does not verify", async () => {
     const first = await call(store, s, `/api/x402/standing/${BADGE}`);
     const r = await call(store, s, `/api/x402/standing/${BADGE}`, {
@@ -284,6 +301,7 @@ describe("x402 standing endpoint", () => {
       algorithm: "ed25519",
       publicKey: issuer.publicKey,
       payTo: PAY_TO,
+      anchorAccount: OPERATOR,
     });
     expect((await call(store, null, "/api/x402/key")).status).toBe(503);
     expect((await call(store, s, "/api/agents/x")).handled).toBe(false);
@@ -291,7 +309,7 @@ describe("x402 standing endpoint", () => {
 });
 
 describe("report", () => {
-  it("proves the latest anchored event against its batch", async () => {
+  it("proves every anchored event against its batch", async () => {
     const store = new Store();
     seed(store);
     const anchorer = new MockAnchorer();
@@ -303,8 +321,11 @@ describe("report", () => {
       issuer,
     );
     expect(report?.inclusion).toMatchObject({ seq: 3, fromSeq: 1, toSeq: 3 });
+    const anchoredSeqs = report?.events.filter((e) => e.seq <= 3).map((e) => e.seq);
+    expect(report?.inclusions?.map((i) => i.seq)).toEqual(anchoredSeqs);
+    expect(anchoredSeqs?.length).toBeGreaterThan(1);
     const v = verifyReport(report, issuer.publicKey);
-    expect(v.checks.find((c) => c.name === "merkle proof")).toMatchObject({ ok: true });
+    expect(v.checks.find((c) => c.name === "merkle proofs")).toMatchObject({ ok: true });
     expect(v.ok).toBe(true);
   });
 
