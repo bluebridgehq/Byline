@@ -70,6 +70,33 @@ The first deposit on v3 came from a live run on 6 Dec, [PR 30](https://github.co
 | Deposit | [07f35ccd](https://ccdexplorer.io/testnet/transaction/07f35ccd5e3c74ffb3186b0e8bcf342882a1ecd82ba2e4140c49bdcc32fe7a50): the contract calls `CIS-8004.agentOf` on `<12802,0>` for token 1646 inside the same transaction, then holds 10 CCD |
 | Forfeit | [da8dcda2](https://ccdexplorer.io/testnet/transaction/da8dcda23319739f19fb7f84c5fa27b308c796b2635cb9072d7efc6f8ec0bc79): the verdict names no recipient, and the contract pays 10 CCD to `4TptvmHb…gamK8`, the account fixed at deposit     |
 
+### Audit of v3 and test transactions, 6 Dec
+
+A second audit of v3 found no way to move a deposit anywhere the contract does not allow. It found gaps in the app around the contract, all fixed without a redeploy: the proof page now accepts a deposit the maintainer handed back or the agent reclaimed, the check explains a deposit that cannot count (wrong terms, or the PR already had one) instead of printing a command the contract would reject, the check takes a deposit only if its forfeit account is exactly the repo's `maintainer_account`, and the MCP tools pay only from the agent owner's wallet. Two limits stay by design: the contract takes one deposit per PR and paying account for good, and it does not check that the forfeit account exists (a forfeit to a missing account fails, and the deposit stays refundable).
+
+Each call below was sent to `<13264,0>` for real on 6 Dec and read back after finalization. The rejected ones cost only the fee.
+
+| Call                                                                                 | Result                          | Transaction                                                                                                             |
+| ------------------------------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Deposit naming an agent token that does not exist                                    | rejected, `AgentNotFound`       | [6713c167](https://ccdexplorer.io/testnet/transaction/6713c1672463cddddbec87c6c30dfd224aee1b6ee80ad5ed328170e452e2d6de) |
+| Deposit as token 1646 from an account that does not own it                           | rejected, `NotAgentOwner`       | [7e5e3d94](https://ccdexplorer.io/testnet/transaction/7e5e3d94afd3aad2be3c359988010205e950e9ba9f583d4ef423bf2f5d528de6) |
+| Deposit whose forfeit would pay the depositor                                        | rejected, `ForfeitToDepositor`  | [518fa4c6](https://ccdexplorer.io/testnet/transaction/518fa4c65fc9c3d6b85fec6397ee224e68a105f501e8ca729b45f4885d0b7c90) |
+| Deposit of 0 CCD                                                                     | rejected, `ZeroDeposit`         | [b5cb740f](https://ccdexplorer.io/testnet/transaction/b5cb740fc2162b7eae46b12ab347b8bf919953946ccc2a188ccdd83bbef39a98) |
+| Deposit with an empty PR key                                                         | rejected, `InvalidPrKey`        | [93a7596b](https://ccdexplorer.io/testnet/transaction/93a7596b03d87ebcd55ad50d8605d9ab46d74504c83f391567f0079efab9080a) |
+| 1 CCD deposit by the owner of token 1646 on `byline-demo#9001`, via `byline deposit` | held                            | [05893fea](https://ccdexplorer.io/testnet/transaction/05893fea646b1937c4348355e0a9492b0f7c163e18ec46a29d9eea5710eeb9b9) |
+| Second deposit on the same PR                                                        | rejected, `AlreadyDeposited`    | [0fd35738](https://ccdexplorer.io/testnet/transaction/0fd35738d4b93264dae21ab264e1b87c67e36e969de446a20e6637b3e9d204ce) |
+| Reclaim before 30 days                                                               | rejected, `TooEarly`            | [addbd94c](https://ccdexplorer.io/testnet/transaction/addbd94c9aaed87464eb96d38f3547cb5a196a7d106819451a6b1ed2417dd685) |
+| Waive by the depositor                                                               | rejected, `NotForfeitRecipient` | [c5db5a47](https://ccdexplorer.io/testnet/transaction/c5db5a471372ca7dee7006a7dcc154090ace4553751eb45f689288a09cefa5aa) |
+| Forfeit signed with the wrong key                                                    | rejected, `InvalidSignature`    | [38f04ef7](https://ccdexplorer.io/testnet/transaction/38f04ef770f97948c8b8cfdb679dd00852aada1f24e5cbd33ed39ad299819da4) |
+| Forfeit verdict sent to `release`                                                    | rejected, `WrongAction`         | [ae40d47f](https://ccdexplorer.io/testnet/transaction/ae40d47f5e900b5239230cc1047a6962cf0e1be93d3d1c43a76d0a55eb4b8fbd) |
+| Waive by the maintainer account, via `byline waive`                                  | 1 CCD paid back to the owner    | [6420dca3](https://ccdexplorer.io/testnet/transaction/6420dca3dcca95a0700ea0b7d7fb6aecb4b188f55c706efc7b20018c3c524bf3) |
+| Second waive                                                                         | rejected, `DepositNotHeld`      | [44030478](https://ccdexplorer.io/testnet/transaction/44030478fdd4074b435ecec8a0e505cdf8a84d45f456e33baf8adf10398bd5f0) |
+| New deposit on the settled PR                                                        | rejected, `AlreadyDeposited`    | [f2d5ecce](https://ccdexplorer.io/testnet/transaction/f2d5ecce98ab9b77e87932c6174595ab56f37cfa53b5ab24ae79113f44c7117a) |
+| Reclaim after the waive                                                              | rejected, `DepositNotHeld`      | [80aa0a90](https://ccdexplorer.io/testnet/transaction/80aa0a90d75d107dae93c0c59135ce3d070f24dfe0075bb5acab8eca8789e226) |
+| Waive of a deposit that never existed                                                | rejected, `DepositNotFound`     | [aecf730d](https://ccdexplorer.io/testnet/transaction/aecf730db01cfc60b0ee1370f148632308d998682ede2cde5d665faa2e7b79cf) |
+
+Before any of these, `byline deposit` refused on its own to pay a deposit naming a forfeit account other than the one in `byline-demo`'s `.github/byline.yml`. The contract held 0 CCD again at the end.
+
 The second contract, `<13255,0>` (module `b92d4a81`, deploy [e8677ef6](https://ccdexplorer.io/testnet/transaction/e8677ef6f7064d683441a72918b205294c8685477a071ad20d2c5f6f592c69bc), init [3eae235f](https://ccdexplorer.io/testnet/transaction/3eae235fe4eb687bcf1508afab1a35a6e77393745d06bb584d026987b93dfe81)), held every deposit up to 6 Dec and holds none now. The proof page still checks the deposits made there.
 
 ## Earlier runs
