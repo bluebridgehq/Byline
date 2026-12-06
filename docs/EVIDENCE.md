@@ -94,6 +94,24 @@ Each call below was sent to `<13265,0>` for real and read back after finalizatio
 | Verdict key set by the admin (to the same key)                                       | key set                           | [723abd89](https://ccdexplorer.io/testnet/transaction/723abd8958a1a5e4cd09179ca4655dab33456a03b14b3770ae06ba6c78fa1295) |
 | Accept admin with no proposal                                                        | rejected, `NotPendingAdmin`       | [34829b18](https://ccdexplorer.io/testnet/transaction/34829b18d74ce1f553cfecf183d0b73be140dea31fb815b1d3a59dec4679ebf3) |
 
+### Deposits from an agent wallet, 6 Dec
+
+An agent in the CIS-8004 registry can have an agent wallet, an account apart from its owner, and v4 takes a deposit from either. To test that path without touching the demo agents, a fresh test agent was registered, given an agent wallet, used once, and revoked:
+
+| Call                                                                                                             | Result                                       | Transaction                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Register a fresh test agent, token 1801, owned by the maintainer account                                         | registered                                   | [b2d90c0f](https://ccdexplorer.io/testnet/transaction/b2d90c0f0d3a4b5e297243d014db670b170d4da09fc2846849c93897e87d6c50) |
+| Set its agent wallet to `4STiUSkz…LisqZa`, a separate account that signs the registry's `setAgentWallet` message | agent wallet set                             | [9e8e0c97](https://ccdexplorer.io/testnet/transaction/9e8e0c97a64fe6d0261f022f4de652585acb8c9a4eb85dc2329c686f8cd561cc) |
+| Deposit from the agent wallet whose forfeit would pay the agent's owner                                          | rejected, `ForfeitToAgent`                   | [004bc41a](https://ccdexplorer.io/testnet/transaction/004bc41ac683df71dc61015194fe44b5e8fc0b97cdbbb04387b1d55621af4266) |
+| 1 CCD deposit from the agent wallet on `byline-demo#9201`, forfeit to a third account                            | held, round 1, depositor is the agent wallet | [62c9e455](https://ccdexplorer.io/testnet/transaction/62c9e4556f3ca37c0917ac757024e6cb1cbf38bb1732d7794a97cb146805e368) |
+| Release verdict for round 1                                                                                      | 1 CCD refunded to the agent wallet           | [689dc07f](https://ccdexplorer.io/testnet/transaction/689dc07fbd0d3243175a8225cd7fe8497749df2ba9b72d2fab2a1b70de7cf251) |
+| Revoke the test agent                                                                                            | revoked                                      | [ac7d344c](https://ccdexplorer.io/testnet/transaction/ac7d344cb16c8c41d7bdf62b3eafba1967edbce20fcd04eff9d2c5b7c6ffc972) |
+| Deposit for the revoked agent                                                                                    | rejected, `AgentNotActive`                   | [11c55afe](https://ccdexplorer.io/testnet/transaction/11c55afe2c954d372b5f6bb453ca65ad2a7fe751dd59dcd8c41a97235c0bf5bc) |
+
+The contract asked the registry inside each deposit transaction and found the agent wallet there. It held 0 CCD at the end.
+
+### First live run on v4, 6 Dec
+
 The first real deposit on v4 came from a live run on 6 Dec, [PR 31](https://github.com/bluebridgehq/byline-demo/pull/31), started from the judges page right after the hosted app moved to `<13265,0>` and merged by the judge:
 
 | Step    | What the chain shows                                                                                                                                                                                                |
