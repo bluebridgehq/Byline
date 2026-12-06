@@ -443,26 +443,47 @@ describe("Byline app", () => {
       expect(sent.check?.actions).toBeUndefined();
     });
 
-    it.each([
-      ["dust", OWNER, 1n, TERMS],
-      [
-        "someone else's deposit",
-        "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST",
-        10_000_000n,
-        TERMS,
-      ],
-      ["a deposit for another agent", OWNER, 10_000_000n, { ...TERMS, agentToken: "7" }],
-      [
-        "a deposit a forfeit would pay to someone else",
-        OWNER,
-        10_000_000n,
-        { ...TERMS, forfeitTo: "4Ayv" },
-      ],
-    ])("does not accept %s", async (_, depositor, amount, terms) => {
-      mock.hold(KEY, depositor, amount, terms);
+    it("still asks the owner when only someone else deposited", async () => {
+      mock.hold(KEY, "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST", 10_000_000n, TERMS);
       verifiedWithPolicy();
       await run(healthyRegistry());
       expect(sent.check?.conclusion).toBe("action_required");
+      expect(output().title).toBe("Verified agent, deposit needed");
+    });
+
+    // The contract takes one deposit per PR and account, so these must not print a command.
+    it.each([
+      ["dust", { amount: 1n, terms: TERMS }, "below this repo's minimum of 10 CCD"],
+      [
+        "a deposit for another agent",
+        { amount: 10_000_000n, terms: { ...TERMS, agentToken: "7" } },
+        "vouches for agent token 7, not for this PR's agent (token 1567)",
+      ],
+      [
+        "a deposit a forfeit would pay to someone else",
+        { amount: 10_000_000n, terms: { ...TERMS, forfeitTo: "4Ayv" } },
+        `a forfeit would pay \`4Ayv\`, but this repo's \`maintainer_account\` is \`${MAINTAINER}\``,
+      ],
+    ])("explains why %s held by the owner cannot count", async (_, { amount, terms }, why) => {
+      mock.hold(KEY, OWNER, amount, terms);
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+      expect(sent.check?.conclusion).toBe("action_required");
+      expect(output().title).toBe("Verified agent, deposit cannot count");
+      expect(output().summary).toContain(why);
+      expect(output().summary).toContain("Closing the PR refunds it");
+      expect(output().summary).not.toContain("byline deposit");
+    });
+
+    it("explains that a PR whose deposit was already settled cannot take another", async () => {
+      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      await mock.release(KEY, OWNER);
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+      expect(output().title).toBe("Verified agent, deposit cannot count");
+      expect(output().summary).toContain("already paid a deposit for this PR, and it was refunded");
+      expect(output().summary).toContain("Open a new PR");
+      expect(output().summary).not.toContain("byline deposit");
     });
 
     it("does not ask an agent that already has a merged PR", async () => {

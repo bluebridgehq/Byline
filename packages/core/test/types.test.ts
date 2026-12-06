@@ -60,7 +60,9 @@ describe("depositSatisfies", () => {
     expect(depositSatisfies(held({ forfeitTo: null }), req)).toBe(false);
   });
 
-  it("takes any recipient when the repo names no maintainer account", () => {
+  it("takes only a deposit with no recipient when the repo names no maintainer account", () => {
     expect(depositSatisfies(held({ forfeitTo: null }), { ...req, forfeitTo: null })).toBe(true);
+    // Otherwise a forfeit could pay an account the agent picked.
+    expect(depositSatisfies(held(), { ...req, forfeitTo: null })).toBe(false);
   });
 });
