@@ -45,6 +45,7 @@ Set the variables with `railway variable set NAME --stdin`, so secrets never sit
 - `VERDICT_SIGNING_KEY`, `DEPOSIT_CONTRACT`, `ANCHOR_INTERVAL_SEC`
 - `OPERATOR_WALLET_EXPORT` and `BOUNTY_WALLET_EXPORT`: the export's JSON itself, since the host has no files. A path still works locally.
 - `REPORT_SIGNING_KEY` turns on paid standing reports over x402: a 32 byte hex seed, separate from `VERDICT_SIGNING_KEY`. `X402_PRICE` (default `0.1 EUDemo`) and `X402_PAY_TO` (default: the bounty account) are optional. The fee is paid by `SPONSOR_WALLET_EXPORT`, or the operator. `/api/x402/key` and `/api/log` also publish the operator account, which buyers use to check that an anchor came from Byline. The payee must be on the EUDemo allow list. Each address may make six paid attempts a minute; the app reads it from `X-Real-IP`, or the last `X-Forwarded-For` entry, which the host's proxy adds.
+- `MAINNET_READS=off` stops Byline from looking up keys and badges on Concordium mainnet. Left out, mainnet agents are recognised, read only.
 - `PUBLIC_URL`: the Railway domain, for links to the standing page.
 - `BOUNTY_REPOS`: the repos the bounty account pays on, as `owner/name`, comma separated. Set it before making the GitHub App public, or anyone who installs the app could turn on bounties in their own repo and pay them from this account. Left empty, every repo can.
 - `DEMO_VIDEO_URL`: the demo video, shown as the first step on `/judges`.

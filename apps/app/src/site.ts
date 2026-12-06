@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type CardDetails, cardDetails, type Registry, RegistryUnreachable } from "@byline/core";
+import {
+  type CardDetails,
+  cardDetails,
+  networkOfBadge,
+  type Registry,
+  RegistryUnreachable,
+} from "@byline/core";
 import { cardUri } from "./cards.ts";
 import { agentStanding } from "./standing.ts";
 import type { OwnerProofRecord, Store } from "./store.ts";
@@ -22,6 +28,8 @@ export type CardSummary = CardDetails & {
 /** What Concordium says about an agent right now, plus its Agent Card in readable form. */
 export type AgentProfile = {
   badge: string;
+  /** The network whose Agent Registry minted the badge. */
+  network: "testnet" | "mainnet";
   tokenId: string;
   ownerAccount: string;
   status: string;
@@ -99,6 +107,7 @@ export async function agentProfile(
 
   return {
     badge,
+    network: networkOfBadge(badge) ?? "testnet",
     tokenId: agent.tokenId,
     ownerAccount: agent.ownerAccount,
     status: agent.status,

@@ -251,4 +251,24 @@ describe("decide with the real client and recorded testnet responses", () => {
       "/bluebridgehq/byline-agents/main/good-agent.json",
     ]);
   });
+
+  it("looks a key up on mainnet when no testnet agent uses it, and marks the agent", async () => {
+    const commits = [signed()];
+    const testnet = world({ agent: null, reg: null });
+    const v = await decide({ commits, prAuthor: AUTHOR }, testnet, { mainnet: world() });
+    expect(v).toMatchObject({ kind: "verified", agent: { network: "mainnet", tokenId: "1449" } });
+
+    const nowhere = await decide({ commits, prAuthor: AUTHOR }, testnet, {
+      mainnet: world({ agent: null, reg: null }),
+    });
+    expect(nowhere).toEqual({ kind: "unknown_key", pubKeyHex: KEY });
+
+    const home = await decide({ commits, prAuthor: AUTHOR }, world(), { mainnet: world() });
+    expect(home.kind === "verified" && home.agent.network).toBeUndefined();
+
+    const down = await decide({ commits, prAuthor: AUTHOR }, testnet, {
+      mainnet: world({ fail: "agentByKey" }),
+    });
+    expect(down.kind).toBe("registry_unreachable");
+  });
 });

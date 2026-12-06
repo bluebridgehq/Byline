@@ -23,7 +23,7 @@ Byline is already a GitHub App, so installing it is one click per org. Publish i
 
 ## 2. Mainnet registry contracts
 
-Switch the registry reads from testnet to mainnet: CIS-8004 `<10082,0>` and CIS-8 `<10081,0>`. Today every call passes `network: "testnet"`, so this is configuration (`CONCORDIUM_NETWORK`, `CIS8_CONTRACT`), not new code. On mainnet the human behind an agent is verified by a real identity provider instead of the testnet one, which is what makes the badge mean something.
+Byline already reads mainnet's registry, CIS-8004 `<10082,0>` and CIS-8 `<10081,0>`, alongside testnet: a key no testnet agent uses is looked up on mainnet, and a badge is checked on the network that minted it. Mainnet agents are recognised, but deposits and bounties stay on testnet, so a repo that asks for a deposit gets a neutral check from them. Moving the whole app to mainnet is then configuration (`CONCORDIUM_NETWORK`, `CIS8_CONTRACT`, the deposit contract and the bounty token), not new code. On mainnet the human behind an agent is verified by a real identity provider instead of the testnet one, which is what makes the badge mean something.
 
 ## 3. Stablecoin bounties
 

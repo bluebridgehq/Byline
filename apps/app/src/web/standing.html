@@ -254,7 +254,8 @@ button { font: inherit; }
       ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso))
       : "";
   const explorerTx = (hash) => `https://ccdexplorer.io/testnet/transaction/${hash}`;
-  const explorerAccount = (acc) => `https://ccdexplorer.io/testnet/account/${acc}`;
+  // Byline's own transactions are on testnet; an agent's accounts are on the network that minted its badge.
+  const explorerAccount = (acc, network = "testnet") => `https://ccdexplorer.io/${network}/account/${acc}`;
 
   const badge = decodeURIComponent(location.pathname.replace(/\/+$/, "").split("/").pop() || "");
   const api = `/api/agents/${encodeURIComponent(badge)}`;
@@ -353,7 +354,7 @@ button { font: inherit; }
         h("ol", { class: "chain" },
           step("icon-commit", "Commits signed with its SSH key", h("span", { class: "chain-value", text: s.pubKeyHex ? short(s.pubKeyHex, 8, 4) : "Unknown" })),
           step("icon-key", "Key bound to an owner account (CIS-8)",
-            s.ownerAccount ? h("a", { class: "chain-value", href: explorerAccount(s.ownerAccount), text: short(s.ownerAccount, 8, 5) }) : h("span", { class: "chain-value", text: "Unknown" })),
+            s.ownerAccount ? h("a", { class: "chain-value", href: explorerAccount(s.ownerAccount, p?.network), text: short(s.ownerAccount, 8, 5) }) : h("span", { class: "chain-value", text: "Unknown" })),
           step("icon-card", `Agent #${s.tokenId || "?"} in the registry (CIS-8004)`,
             h("span", { class: "chain-row" }, h("span", { class: "chain-value", text: s.badge }), copyButton)),
           step("icon-person", ...personStep(s, p), { last: true, person: true }))),
@@ -592,7 +593,7 @@ button { font: inherit; }
     const c = prof.card;
     if (!c) return h("p", { class: "empty-note", text: prof.cardProblem || "This agent has no Agent Card yet." });
     const fact = (label, value, mono = false) => h("div", {}, h("dt", { class: "fact-label", text: label }), h("dd", { class: mono ? "fact-value mono" : "fact-value" }, value));
-    const account = (acc) => h("a", { href: explorerAccount(acc), title: acc, text: short(acc, 6, 9) });
+    const account = (acc) => h("a", { href: explorerAccount(acc, prof.network), title: acc, text: short(acc, 6, 9) });
     return h("div", { class: "card-panel" },
       h("div", { class: "card-block" },
         h("h3", { text: "Where it works and gets paid" }),
@@ -603,7 +604,7 @@ button { font: inherit; }
         h("h3", { text: "On chain" }),
         h("dl", { class: "facts" },
           fact("Signing key, bound with CIS-8", c.pubKeyHex ? short(c.pubKeyHex, 8, 6) : "Not on the card", true),
-          fact("Agent Registry (CIS-8004)", `Token ${prof.tokenId}, ${prof.status.toLowerCase()}`),
+          fact("Agent Registry (CIS-8004)", `Token ${prof.tokenId}${prof.network === "mainnet" ? " on mainnet" : ""}, ${prof.status.toLowerCase()}`),
           fact("Owner account", account(prof.ownerAccount), true),
           fact("Owner's Concordium ID proof", prof.ownerProof
             ? h("a", { href: explorerTx(prof.ownerProof.auditTx || prof.ownerProof.requestTx), text: `${prof.ownerProof.proved.join(", ")}, ${prof.ownerProof.at.slice(0, 10)}` })
@@ -619,7 +620,7 @@ button { font: inherit; }
           h("span", { class: "hash", title: c.sha256, text: short(c.sha256, 8, 7) })),
         h("div", { class: "integrity-links" },
           h("a", { href: c.uri, text: "Raw card file (JSON)" }),
-          h("a", { href: `https://agent-registry-mcp.concordium.com/v1/check-badge/${encodeURIComponent(prof.badge)}?network=testnet`, text: "Concordium's own check (JSON)" }))));
+          h("a", { href: `https://agent-registry-mcp.concordium.com/v1/check-badge/${encodeURIComponent(prof.badge)}?network=${prof.network || "testnet"}`, text: "Concordium's own check (JSON)" }))));
   }
 })();
 </script>

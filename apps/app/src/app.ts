@@ -22,6 +22,8 @@ import {
   decide,
   depositSatisfies,
   isGithubMerge,
+  MAINNET,
+  NetworkRegistry,
   prKey,
   type Registry,
   RegistryClient,
@@ -75,6 +77,8 @@ type PrInfo = {
 
 export type AppDeps = {
   registry?: Registry;
+  /** Mainnet's registry, read only. null: off. Left out: from the environment, or off when registry is given. */
+  mainnet?: Registry | null;
   store?: Store;
   queue?: KeyedQueue;
   /** null: no deposit contract. Left out: built from the environment on first use. */
@@ -166,8 +170,26 @@ export function bountyReposFromEnv(env: NodeJS.ProcessEnv = process.env): string
   return repos.length ? repos : null;
 }
 
+/**
+ * Mainnet's Agent Registry, so agents registered there are recognised. Byline only reads it.
+ * Off with MAINNET_READS=off, or when Byline itself already runs on mainnet.
+ */
+export function mainnetRegistryFromEnv(env: NodeJS.ProcessEnv = process.env): Registry | null {
+  const home = registryConfigFromEnv(env);
+  if (env.MAINNET_READS === "off" || home.network === "mainnet") return null;
+  return new RegistryClient({ ...MAINNET, baseUrl: home.baseUrl, namespace: home.namespace });
+}
+
+type JudgeDeps = {
+  registry: Registry;
+  mainnet?: Registry | null;
+  store: Store;
+  deposits: DepositClient | null;
+};
+
 export function createApp(deps: AppDeps = {}) {
   let registry = deps.registry;
+  let mainnet = deps.mainnet !== undefined ? deps.mainnet : deps.registry ? null : undefined;
   let store = deps.store;
   let deposits = deps.deposits;
   let anchorer = deps.anchorer;
@@ -188,6 +210,15 @@ export function createApp(deps: AppDeps = {}) {
       registry ??= cachedRegistry(new RegistryClient(registryConfigFromEnv()));
       return registry;
     };
+    const getMainnet = () => {
+      if (mainnet === undefined) {
+        const client = mainnetRegistryFromEnv();
+        mainnet = client && cachedRegistry(client);
+      }
+      return mainnet;
+    };
+    // Badge reads go to the network that minted the badge.
+    const reader = (home: Registry) => new NetworkRegistry(home, getMainnet());
     const getDeposits = () => {
       if (deposits === undefined) deposits = depositClientFromEnv();
       return deposits;
@@ -234,7 +265,12 @@ export function createApp(deps: AppDeps = {}) {
     // Public standing API. Only a real server has addHandler; tests call the handler directly.
     try {
       options?.addHandler(
-        standingHandler(getStore, getRegistry, getAnchorer, () => operatorAccount),
+        standingHandler(
+          getStore,
+          () => reader(getRegistry()),
+          getAnchorer,
+          () => operatorAccount,
+        ),
       );
       let x402: Promise<X402Setup | null> | undefined;
       const getX402 = () => {
@@ -254,7 +290,7 @@ export function createApp(deps: AppDeps = {}) {
       // Card hosting reads the chain fresh: a cached entry could still hold the old hash.
       const publicUrl = process.env.PUBLIC_URL;
       const fresh = () => new RegistryClient(registryConfigFromEnv());
-      options?.addHandler(siteHandler(getStore, fresh, publicUrl));
+      options?.addHandler(siteHandler(getStore, () => reader(fresh()), publicUrl));
       if (options?.addHandler) {
         const [index = 13265, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13265,0")
           .split(",")
@@ -262,7 +298,7 @@ export function createApp(deps: AppDeps = {}) {
         const chain = new ConcordiumReader({ index, subindex });
         const proof = new ProofRunner(
           () => storeInputs(getStore(), publicUrl, operatorAccount),
-          () => ({ chain, checkBadge: (b) => fresh().checkBadge(b) }),
+          () => ({ chain, checkBadge: (b) => reader(fresh()).checkBadge(b) }),
           app.log,
         );
         options.addHandler(proofHandler(getStore, proof, operatorAccount));
@@ -294,6 +330,7 @@ export function createApp(deps: AppDeps = {}) {
 
     const judgeDeps = () => ({
       registry: getRegistry(),
+      mainnet: getMainnet(),
       store: getStore(),
       deposits: getDeposits(),
     });
@@ -411,7 +448,7 @@ async function recheck(
   gh: Gh,
   loadPolicyFile: () => Promise<Policy>,
   delivery: string,
-  deps: { registry: Registry; store: Store; deposits: DepositClient | null },
+  deps: JudgeDeps,
 ): Promise<void> {
   const { data: pr } = await gh.octokit.rest.pulls.get({
     owner: gh.owner,
@@ -516,7 +553,7 @@ async function judge(
   pr: PrInfo,
   loadPolicyFile: () => Promise<Policy>,
   delivery: string,
-  deps: { registry: Registry; store: Store; deposits: DepositClient | null },
+  deps: JudgeDeps,
 ): Promise<void> {
   const { octokit, owner, repo } = gh;
   const key = prKey(owner, repo, pr.number);
@@ -532,7 +569,9 @@ async function judge(
       : checkCommit(c.sha, c.commit.verification),
   );
   const policy = await loadPolicyFile();
-  let verdict = await decide({ commits: signatures, prAuthor: pr.author }, deps.registry);
+  let verdict = await decide({ commits: signatures, prAuthor: pr.author }, deps.registry, {
+    mainnet: deps.mainnet ?? undefined,
+  });
   if (
     verdict.kind === "verified" &&
     policy.requireOwnerProof &&
@@ -551,7 +590,9 @@ async function judge(
     outcome === "verified" &&
     verdict.kind === "verified" &&
     depositRequired(policy, deps.store, verdict.agent.badge)
-      ? await depositState(verdict, key, policy, deps.deposits)
+      ? verdict.agent.network === "mainnet"
+        ? { state: "mainnet" }
+        : await depositState(verdict, key, policy, deps.deposits)
       : { state: "not_required" };
   const conclusion = conclusionOf(outcome, deposit);
   const offerRecheck =
@@ -956,6 +997,12 @@ async function payBounty(
   }
   if (store.eventsForPr(repoFull, number).some((e) => e.kind === "bounty")) {
     return say("a bounty was already paid for this pull request.");
+  }
+
+  if (verdict.agent.network === "mainnet") {
+    return say(
+      "this agent is registered on Concordium mainnet. Byline only reads mainnet so far and pays bounties on testnet, so it cannot pay this agent here.",
+    );
   }
 
   // The payout wallet is read live from the agent's card, so the owner can change it.

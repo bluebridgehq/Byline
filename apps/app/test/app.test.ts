@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fixture from "../../../packages/core/test/fixtures/ssh-signed-commit.json" with {
   type: "json",
 };
-import { bountyReposFromEnv, CHECK_NAME, createApp } from "../src/app.ts";
+import { bountyReposFromEnv, CHECK_NAME, createApp, mainnetRegistryFromEnv } from "../src/app.ts";
 import { KeyedQueue } from "../src/queue.ts";
 import { COMMENT_MARKER } from "../src/report.ts";
 import { Store } from "../src/store.ts";
@@ -39,6 +39,26 @@ function healthyRegistry(): Registry {
     fetchCard: async () => ({ sha256Hex: "ab".repeat(32), githubLogin: AGENT }),
   };
 }
+
+// No testnet agent uses the key.
+const emptyRegistry = (): Registry => ({
+  ...healthyRegistry(),
+  ownerOfKey: async () => null,
+  agentByKey: async () => null,
+});
+
+// The same healthy agent, registered on mainnet with a mainnet badge.
+const mainnetRegistry = (): Registry => ({
+  ...healthyRegistry(),
+  agentByKey: async () => ({
+    tokenAddress: "Mf22oZ563NoeetRU9TVFn",
+    tokenId: "3",
+    ownerAccount: "4Ayv",
+    agentUri: "https://example.com/card.json",
+    metadataHashHex: "ab".repeat(32),
+    status: "Active",
+  }),
+});
 
 const downRegistry = (): Registry => {
   const down = () => Promise.reject(new RegistryUnreachable("down"));
@@ -93,6 +113,7 @@ describe("Byline app", () => {
   let store: Store;
   let errors: unknown[];
   let deposits: DepositClient | null;
+  let mainnet: Registry | null;
 
   const run = async (
     registry: Registry,
@@ -105,7 +126,7 @@ describe("Byline app", () => {
       Octokit: ProbotOctokit.defaults({ retry: { enabled: false }, throttle: { enabled: false } }),
     });
     const queue = new KeyedQueue((_, err) => errors.push(err));
-    probot.load(createApp({ registry, store, queue, deposits }));
+    probot.load(createApp({ registry, mainnet, store, queue, deposits }));
     // biome-ignore lint/suspicious/noExplicitAny: minimal webhook payload for the test
     await probot.receive({ id: deliveryId, name: name as "pull_request", payload: event as any });
     await queue.idle();
@@ -116,6 +137,7 @@ describe("Byline app", () => {
     store = new Store();
     errors = [];
     deposits = null;
+    mainnet = null;
     nock.disableNetConnect();
   });
 
@@ -537,6 +559,33 @@ describe("Byline app", () => {
       await run(healthyRegistry());
       expect(sent.check?.conclusion).toBe("neutral");
       expect(output().title).toMatch(/deposits not set up/);
+    });
+
+    it("recognises a mainnet agent but stays neutral, since deposits run on testnet", async () => {
+      mainnet = mainnetRegistry();
+      const github = verifiedWithPolicy();
+      await run(emptyRegistry());
+
+      expect(github.isDone()).toBe(true);
+      expect(sent.check?.conclusion).toBe("neutral");
+      expect(output().title).toBe("Verified mainnet agent, deposits run on testnet only");
+      expect(output().summary).toContain("Signed by Concordium mainnet agent");
+      expect(output().summary).toContain("Mf22oZ563NoeetRU9TVFn?network=mainnet");
+      expect(sent.check?.actions).toBeUndefined();
+      expect(await statusOf("3")).toBe("none");
+    });
+
+    it("passes a mainnet agent when the repo asks for no deposit", async () => {
+      mainnet = mainnetRegistry();
+      const github = verifiedWithPolicy(null);
+      await run(emptyRegistry());
+
+      expect(github.isDone()).toBe(true);
+      expect(sent.check?.conclusion).toBe("success");
+      expect(output().title).toBe("Verified agent");
+      expect(store.events().at(-1)?.body).toMatchObject({
+        verdict: { agent: { badge: "Mf22oZ563NoeetRU9TVFn", network: "mainnet" } },
+      });
     });
 
     it("re-checks when the maintainer or agent presses the button", async () => {
@@ -1110,6 +1159,35 @@ describe("Byline app", () => {
       });
     });
 
+    it("pays no bounty to a mainnet agent, since bounties run on testnet", async () => {
+      store.appendEvent({
+        kind: "verdict",
+        repo: "bluebridgehq/byline-demo",
+        pr: 1,
+        headSha: "head124",
+        body: {
+          verdict: {
+            kind: "verified",
+            agent: {
+              badge: "Mf22oZ563NoeetRU9TVFn",
+              pubKeyHex: "28".repeat(32),
+              ownerAccount: "4Ayv",
+              tokenId: "3",
+              network: "mainnet",
+            },
+          },
+        },
+      });
+      writer()
+        .get(`${REPO}/pulls/1`)
+        .reply(200, { number: 1, merged: true })
+        .post(`${REPO}/issues/1/comments`, capture("comment"))
+        .reply(201, {});
+      await runBounty("/byline bounty 5", "b8");
+      expect(paid).toEqual([]);
+      expect(sent.comment?.body).toMatch(/registered on Concordium mainnet/);
+    });
+
     it("refuses a PR that is not merged", async () => {
       writer()
         .get(`${REPO}/pulls/1`)
@@ -1195,6 +1273,12 @@ describe("Byline app", () => {
         "a/b",
       ]);
       expect(bountyReposFromEnv({})).toBeNull();
+    });
+
+    it("reads mainnet unless MAINNET_READS is off or Byline already runs on mainnet", () => {
+      expect(mainnetRegistryFromEnv({})).not.toBeNull();
+      expect(mainnetRegistryFromEnv({ MAINNET_READS: "off" })).toBeNull();
+      expect(mainnetRegistryFromEnv({ CONCORDIUM_NETWORK: "mainnet" })).toBeNull();
     });
 
     it("ignores someone without write access", async () => {
