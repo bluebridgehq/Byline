@@ -3,7 +3,8 @@
 // recheck. The wallet, the key and the limits come from the person who starts the server, never
 // from the agent: the agent can only pay what Byline's check asks, on its own PRs, under the cap.
 import type { BadgeCheck, KeyRegistration } from "@byline/core";
-import { isPrKey } from "@byline/core";
+import { isPrKey, reportInclusions } from "@byline/core";
+import type { Bought } from "./x402.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
 export const DEFAULT_APP_SLUG = "byline-by-bluebridgehq";
@@ -23,7 +24,11 @@ export type McpConfig = {
   canPay: boolean;
   /** The account that wallet pays from. */
   walletAddress?: string;
+  /** How many standing reports the agent may try to buy while this server runs. */
+  maxReports?: number;
 };
+
+export const DEFAULT_MAX_REPORTS = 5;
 
 export type CheckRun = {
   appSlug: string;
@@ -55,6 +60,8 @@ export type McpDeps = {
     contract: string,
     terms: { agentToken: string; forfeitTo: string | null },
   ) => Promise<{ txHash: string }>;
+  /** Buys another agent's signed standing over x402, from the owner's wallet, under the caps. */
+  buyStanding: (badge: string) => Promise<Bought>;
 };
 
 export type DepositAsk = {
@@ -118,6 +125,7 @@ export class ToolError extends Error {}
 
 export function bylineTools(cfg: McpConfig, deps: McpDeps) {
   let login: string | undefined = cfg.githubLogin;
+  let reportsBought = 0;
 
   async function me() {
     const agent = await deps.agentByKey(cfg.pubKeyHex);
@@ -268,6 +276,37 @@ export function bylineTools(cfg: McpConfig, deps: McpDeps) {
         txHash,
         explorer: explorer(txHash),
         next: "The deposit is final on chain. Call byline_recheck so Byline looks again.",
+      };
+    },
+
+    async checkAgent(badge: string) {
+      if (!cfg.canPay) {
+        throw new ToolError("No wallet was given to this server, so it cannot pay. Ask the owner.");
+      }
+      const limit = cfg.maxReports ?? DEFAULT_MAX_REPORTS;
+      if (reportsBought >= limit) {
+        throw new ToolError(
+          `This server may buy ${limit} reports and has bought them all. Ask the owner to restart it with a higher --max-reports.`,
+        );
+      }
+      reportsBought++;
+      const { report, verification, paid } = await deps.buyStanding(badge.trim());
+      return {
+        // Whether the report is genuine, not whether the agent is any good: read `record` for that.
+        reportVerified: verification.ok,
+        agent: report.agent,
+        record: report.record,
+        ownerProof: report.ownerProof,
+        provenEvents: reportInclusions(report).map((i) => ({
+          seq: i.seq,
+          anchorTx: explorer(i.anchorTx),
+        })),
+        checks: verification.checks,
+        paid: { ...paid, explorer: paid.txHash ? explorer(paid.txHash) : null },
+        page: `${cfg.bylineUrl}/a/${report.agent.badge}`,
+        next: verification.ok
+          ? "The report is genuine: Byline signed it and its anchored events are on chain. The totals are Byline's word. Weigh the record yourself before trusting the agent."
+          : "Some checks failed: do not rely on this report.",
       };
     },
 

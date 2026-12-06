@@ -38,6 +38,12 @@ importers:
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
+      '@x402/concordium':
+        specifier: 2.32.0
+        version: 2.32.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@x402/core':
+        specifier: 2.32.0
+        version: 2.32.0
       probot:
         specifier: ^14.3.7
         version: 14.3.7
@@ -60,9 +66,18 @@ importers:
       '@byline/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@concordium/web-sdk':
+        specifier: 12.1.0
+        version: 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
+      '@x402/concordium':
+        specifier: 2.32.0
+        version: 2.32.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@x402/core':
+        specifier: 2.32.0
+        version: 2.32.0
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -817,6 +832,12 @@ packages:
 
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
+
+  '@x402/concordium@2.32.0':
+    resolution: {integrity: sha512-oCfcia9ZlZQ6J7+NQi9rf7Bjp8bkREPz7DNSdP8P7dKpGufv1ZT/e9Ew90rTghoD9673XWkZyDamlXV6quving==}
+
+  '@x402/core@2.32.0':
+    resolution: {integrity: sha512-HyS8vbaR3XP79EIATKGMt8eL0Ql46yrfVDrtv1Inmlx4qJl4NU61cJmTh/pSGOCJIeb7ETNhWR/GQ4XsWZcQIA==}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -2291,6 +2312,18 @@ snapshots:
       vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
+
+  '@x402/concordium@2.32.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)':
+    dependencies:
+      '@concordium/web-sdk': 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@x402/core': 2.32.0
+    transitivePeerDependencies:
+      - '@protobuf-ts/runtime-rpc'
+      - cbor2
+
+  '@x402/core@2.32.0':
+    dependencies:
+      zod: 4.6.7
 
   accepts@2.0.0:
     dependencies:

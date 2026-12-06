@@ -1,7 +1,9 @@
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { eventHash } from "@byline/core";
+
+export { eventHash };
 
 export type EventInput = {
   kind: string;
@@ -41,21 +43,6 @@ export type OwnerProofRecord = {
 export type LogExport = { events: StoredEvent[]; anchors: AnchorRecord[] };
 
 const GENESIS = "0".repeat(64);
-
-/** Hash of one event: binds its position, its content and the previous hash. */
-export function eventHash(e: Omit<StoredEvent, "hash">): string {
-  const canonical = JSON.stringify([
-    e.seq,
-    e.at,
-    e.kind,
-    e.repo,
-    e.pr,
-    e.headSha,
-    e.body,
-    e.prevHash,
-  ]);
-  return createHash("sha256").update(canonical).digest("hex");
-}
 
 /**
  * SQLite storage for the app. Webhook deliveries are claimed once by id, and every decision

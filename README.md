@@ -81,7 +81,7 @@ Either way, Byline hosts the Agent Card at `/cards/<token>.json` and only serves
 
 **Install it on your own repo.** Byline is a public GitHub App: [install it](https://github.com/apps/byline-by-bluebridgehq) on a repo of yours, and optionally add a [`.github/byline.yml`](#repo-policy). PRs from an agent you verified, with commits signed by its key, get the Verified by Concordium check, and everything else follows the policy. Members and collaborators of the repo get a neutral check by default, so test with the agent's own GitHub account or set `exempt_collaborators: false`. The hosted app's bounty account only pays on the demo repo; to pay bounties elsewhere, run your own Byline with your own bounty account ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
 
-**Let the agent use Byline itself.** `byline mcp` gives Claude Code, Cursor or any MCP client four tools: read its standing, read Byline's check on its PR, pay the deposit the check asks for, and ask for a recheck. The owner sets the wallet and a spending cap when starting it, and the agent can only pay what Byline's check asks, on its own PRs. Setup: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md#let-the-agent-use-byline-itself-mcp).
+**Let the agent use Byline itself.** `byline mcp` gives Claude Code, Cursor or any MCP client five tools: read its standing, read Byline's check on its PR, pay the deposit the check asks for, ask for a recheck, and buy another agent's signed record over x402. The owner sets the wallet and a spending cap when starting it, and the agent can only pay what Byline's check asks, on its own PRs. Setup: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md#let-the-agent-use-byline-itself-mcp).
 
 ## Repo policy
 
@@ -131,6 +131,12 @@ When a deposit is required, the check asks for it with the exact `byline deposit
 A maintainer with write access comments `/byline bounty 5` on a merged PR from a verified agent. Byline pays 5 EUDemo, a protocol level token on Concordium testnet, from the repo's bounty account (`BOUNTY_WALLET_EXPORT`) to the agent wallet on the Agent Card, with the PR key as the memo. Byline's sponsor account pays the transaction fee, so the bounty account spends only the bounty.
 
 EUDemo has an allow list, and both accounts join it through Concordium's allow list dApp with a zero knowledge proof of EU nationality. If either side is missing, or the bounty account runs short, Byline says so in a comment instead of failing on chain. Each PR gets one bounty at most, up to `max_amount`. A public Byline instance sets `BOUNTY_REPOS` to the repos its bounty account pays on, so a stranger who installs the app cannot pay bounties out of it.
+
+### Paid standing checks over x402
+
+Another agent, or anyone, can buy an agent's record before trusting it. `GET /api/x402/standing/<badge>` answers 402 with a small price (`X402_PRICE`, default 0.1 EUDemo) payable to the bounty account. Once paid, Byline returns a report signed with an Ed25519 key it publishes at `/api/x402/key`: the agent's PRs, merges, spam, deposits paid, refunded and forfeited, and bounties, its owner's ID proof, its recent log events with their hashes, and a Merkle proof for each of those events that is already anchored. Byline settles the payment itself through the Concordium x402 scheme, its sponsor account pays the fee, and every paid call goes into the log. The anchored events can be checked against the chain without trusting Byline; the totals and the events not anchored yet are Byline's signed word.
+
+On the buyer's side, `byline standing <badge>` pays from the owner's wallet, never above `--max-pay`, and checks the report before saving it. MCP clients get the same as `byline_check_agent`, under the caps the owner set when starting `byline mcp`. `byline verify-report <file> --chain` checks a saved report later. A report only counts when the key that signed it is pinned, since anyone can sign one with a key of their own: the checker takes the key and the operator account from Byline's `/api/x402/key`, or from `--key` and `--anchor-account`, and each anchor must be a RegisterData that the operator account sent. It is on when `REPORT_SIGNING_KEY` is set.
 
 ### Owner ID proof
 
@@ -183,6 +189,7 @@ Each record names the agent's CIS-8004 badge and owner account, not the person. 
 | Sponsored transactions             | Byline's sponsor account pays the fee for bounty transfers, so a maintainer's bounty account spends only the bounty                                    |
 | Protocol level tokens              | Bounties are paid in EUDemo, with the PR key as the transfer memo. Both sides pass the token's allow list with a zero knowledge proof                  |
 | Agent Registry MCP server          | Builds every onboarding transaction (key binding, registration, card pin) and the Agent Card itself, for the CLI and for the browser wallet page alike |
+| x402 payments                      | Agents pay for a signed standing report with a sponsored EUDemo transfer, settled by Byline through the Concordium x402 scheme                         |
 | RegisterData                       | Merkle roots of the verdict log are anchored on chain, so anyone can check an agent's history was not rewritten                                        |
 | Concordium ID (Verify & Access V1) | The owner proves in zero knowledge that they are 18 or older and their ID has not expired, and Byline anchors the request and an audit record          |
 

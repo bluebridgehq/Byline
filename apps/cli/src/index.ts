@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import {
   bindKeyOnChain,
   buildAgentCardJson,
+  ConcordiumAnchorer,
   DEFAULT_CIS8_NAMESPACE,
   loadWalletFile,
   parseOpenSshEd25519PrivateKey,
@@ -17,7 +18,7 @@ import {
   submitReclaim,
   submitWaive,
 } from "@byline/chain";
-import { isPrKey, RegistryClient, TESTNET } from "@byline/core";
+import { checkReportAnchors, isPrKey, RegistryClient, TESTNET, verifyReport } from "@byline/core";
 import {
   getBoolFlag,
   getStringFlag,
@@ -27,9 +28,10 @@ import {
   resolvePath,
 } from "./args.ts";
 import { helpText, isCommand } from "./commands.ts";
-import { bylineTools, checkForfeitTo, DEFAULT_APP_SLUG } from "./mcp.ts";
+import { bylineTools, checkForfeitTo, DEFAULT_APP_SLUG, DEFAULT_MAX_REPORTS } from "./mcp.ts";
 import { githubDeps, serveMcp } from "./mcp-server.ts";
 import { DEFAULT_BYLINE_URL, runSetup } from "./setup.ts";
+import { buyStanding, chainDecimals, fetchIssuerKeys, parseCaps, walletScheme } from "./x402.ts";
 
 const DEFAULT_KEY_PATH = "~/.ssh/byline_agent_ed25519";
 
@@ -441,6 +443,14 @@ async function cmdMcp(argv: string[]): Promise<number> {
     throw new Error(`Invalid --max-deposit "${maxDepositCcd}"`);
   }
 
+  // Reports have their own cap, apart from deposits: by default 0.1 EUDemo and no CCD at all.
+  const payCaps = parseCaps(getStringFlag(flags, "max-pay") ?? "0.1 EUDemo");
+  const maxReports = Number(getStringFlag(flags, "max-reports") ?? DEFAULT_MAX_REPORTS);
+  if (!Number.isInteger(maxReports) || maxReports < 0) {
+    throw new Error(`Invalid --max-reports "${maxReports}"`);
+  }
+  const anchors = new ConcordiumAnchorer(null);
+
   const tools = bylineTools(
     {
       pubKeyHex: resolvePubKeyHex(flags),
@@ -451,6 +461,7 @@ async function cmdMcp(argv: string[]): Promise<number> {
       appSlug: getStringFlag(flags, "app") ?? DEFAULT_APP_SLUG,
       canPay: Boolean(agentWallet),
       walletAddress: agentWallet?.address,
+      maxReports,
     },
     {
       ownerOfKey: (k) => registry.ownerOfKey(k),
@@ -463,6 +474,15 @@ async function cmdMcp(argv: string[]): Promise<number> {
         return res.json();
       },
       ...githubDeps(process.env.GH_TOKEN),
+      buyStanding: (badge) => {
+        if (!agentWallet) throw new Error("no wallet");
+        return buyStanding(bylineUrl, badge, payCaps, {
+          fetch,
+          decimalsOf: chainDecimals,
+          scheme: walletScheme(agentWallet),
+          readAnchor: (tx) => anchors.readWithSender(tx),
+        });
+      },
       deposit: async (prKey, amountCcd, contractRaw, terms) => {
         if (!agentWallet) throw new Error("no wallet");
         const [index, subindex] = contractRaw.split(",").map(Number) as [number, number];
@@ -480,6 +500,82 @@ async function cmdMcp(argv: string[]): Promise<number> {
   // The server runs until the client closes stdin.
   await new Promise<void>((resolve) => process.stdin.on("close", resolve));
   return 0;
+}
+
+/** Buys an agent's signed standing from Byline over x402 and checks it. */
+async function cmdStanding(argv: string[]): Promise<number> {
+  const { flags, positional } = parseFlags(argv);
+  const badge = positional[0];
+  if (!badge)
+    throw new Error('Usage: byline standing <badge> --wallet <export> [--max-pay "0.1 EUDemo"]');
+  const wallet = loadWalletFile(resolvePath(requireStringFlag(flags, "wallet")));
+  const bylineUrl = getStringFlag(flags, "byline") ?? process.env.BYLINE_URL ?? DEFAULT_BYLINE_URL;
+  const caps = parseCaps(getStringFlag(flags, "max-pay") ?? "0.1 EUDemo, 1 CCD");
+  console.log(
+    `Buying the standing of ${badge} from ${bylineUrl}, paying from ${wallet.address}...`,
+  );
+  const anchors = new ConcordiumAnchorer(null);
+  const { report, verification, paid } = await buyStanding(bylineUrl, badge, caps, {
+    fetch,
+    decimalsOf: chainDecimals,
+    scheme: walletScheme(wallet),
+    readAnchor: (tx) => anchors.readWithSender(tx),
+  });
+  console.log(`Paid ${paid.amount} to ${paid.payTo}`);
+  console.log(`  tx https://ccdexplorer.io/testnet/transaction/${paid.txHash}`);
+  console.log("record:", JSON.stringify(report.record));
+  console.log("owner ID proof:", report.ownerProof.status);
+  printChecks(verification.checks);
+  const out = resolvePath(getStringFlag(flags, "out") ?? `standing-${badge}.json`);
+  writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+  console.log(
+    `Saved the signed report to ${out}. Check it any time with: byline verify-report ${out}`,
+  );
+  return verification.ok ? 0 : 1;
+}
+
+/**
+ * Checks a saved report against the key and anchor account Byline publishes, or the ones given
+ * with --key and --anchor-account. --chain also reads every anchor back from Concordium.
+ */
+async function cmdVerifyReport(argv: string[]): Promise<number> {
+  const { flags, positional } = parseFlags(argv, new Set(["chain"]));
+  const file = positional[0];
+  if (!file) {
+    throw new Error(
+      "Usage: byline verify-report <file> [--key <hex>] [--anchor-account <address>] [--chain]",
+    );
+  }
+  const report = JSON.parse(readFileSync(resolvePath(file), "utf8"));
+  let key = getStringFlag(flags, "key");
+  let anchorAccount = getStringFlag(flags, "anchor-account");
+  if (!key || !anchorAccount) {
+    const bylineUrl =
+      getStringFlag(flags, "byline") ?? process.env.BYLINE_URL ?? DEFAULT_BYLINE_URL;
+    const published = await fetchIssuerKeys(bylineUrl).catch(() => ({
+      publicKey: undefined,
+      anchorAccount: undefined,
+    }));
+    key ??= published.publicKey;
+    anchorAccount ??= published.anchorAccount;
+    if (!key) console.log(`  ${bylineUrl} publishes no report key; pass --key to pin one`);
+  }
+  const verification = verifyReport(report, key);
+  if (getBoolFlag(flags, "chain") && verification.checks.every((c) => c.name !== "format")) {
+    const anchors = new ConcordiumAnchorer(null);
+    const check = await checkReportAnchors(report, anchorAccount, (tx) =>
+      anchors.readWithSender(tx),
+    );
+    verification.checks.push(check);
+    verification.ok = verification.ok && check.ok;
+  }
+  printChecks(verification.checks);
+  console.log(verification.ok ? "Report checks out." : "Report does NOT check out.");
+  return verification.ok ? 0 : 1;
+}
+
+function printChecks(checks: { name: string; ok: boolean; detail: string }[]): void {
+  for (const c of checks) console.log(`  ${c.ok ? "ok  " : "FAIL"} ${c.name}: ${c.detail}`);
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -516,6 +612,10 @@ export async function main(argv: string[]): Promise<number> {
         return await cmdStatus(rest);
       case "mcp":
         return await cmdMcp(rest);
+      case "standing":
+        return await cmdStanding(rest);
+      case "verify-report":
+        return await cmdVerifyReport(rest);
       default:
         console.error(`"byline ${cmd}" is not implemented yet`);
         return 2;

@@ -149,5 +149,21 @@ export function createMcpServer(tools: BylineTools): McpServer {
     },
     ({ repo, pr }) => run(() => tools.recheck(repo, pr)),
   );
+  server.registerTool(
+    "byline_check_agent",
+    {
+      title: "Buy another agent's standing",
+      description:
+        "Pays Byline over x402 (a Concordium transfer from the owner's wallet, fee sponsored by Byline, capped by the owner) for a signed report on any agent's record: PRs judged, merged, spam, deposits, bounties, its owner's ID proof, and a Merkle proof against an anchor on chain. Checks the report before returning it.",
+      inputSchema: {
+        badge: z
+          .string()
+          .describe(
+            "The agent's badge: the last part of its Agent Registry address, e.g. JyP9VxpeoFM1HvSeQCfY9",
+          ),
+      },
+    },
+    ({ badge }) => run(() => tools.checkAgent(badge)),
+  );
   return server;
 }

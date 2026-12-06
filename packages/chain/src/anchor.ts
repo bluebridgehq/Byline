@@ -45,6 +45,11 @@ export class ConcordiumAnchorer implements Anchorer {
   }
 
   async read(txHash: string): Promise<Uint8Array | null> {
+    return (await this.readWithSender(txHash))?.data ?? null;
+  }
+
+  /** The registered data and the account that sent it, so a reader can tell Byline's anchors apart. */
+  async readWithSender(txHash: string): Promise<{ data: Uint8Array; sender: string } | null> {
     let status: Awaited<ReturnType<ConcordiumGRPCNodeClient["getBlockItemStatus"]>>;
     try {
       status = await this.client.getBlockItemStatus(TransactionHash.fromHexString(txHash));
@@ -55,9 +60,13 @@ export class ConcordiumAnchorer implements Anchorer {
     if (status.status !== "finalized") return null;
     const summary = status.outcome.summary as {
       transactionType?: string;
+      sender?: AccountAddress.Type;
       dataRegistered?: { data: string };
     };
     if (summary.transactionType !== "registerData" || !summary.dataRegistered) return null;
-    return new Uint8Array(Buffer.from(summary.dataRegistered.data, "hex"));
+    return {
+      data: new Uint8Array(Buffer.from(summary.dataRegistered.data, "hex")),
+      sender: summary.sender ? AccountAddress.toBase58(summary.sender) : "",
+    };
   }
 }
