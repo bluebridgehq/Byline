@@ -36,11 +36,17 @@ const registry: Registry = {
 
 /** A fake Concordium side: the presentation text names the account and whether the proof holds. */
 function fakeProofs(opts: { anchorFails?: boolean } = {}) {
-  const calls = { requests: [] as { resourceId: string; contextString: string }[], anchors: 0 };
+  const calls = {
+    requests: [] as { resourceId: string; contextString: string; statements: readonly string[] }[],
+    anchors: 0,
+  };
   const proofs: IdProofs<{ connectionId: string }, { account: string; ok: boolean }> = {
-    statements: ["18 or older", "ID document not expired"],
     createRequest: async (o) => {
-      calls.requests.push({ resourceId: o.resourceId, contextString: o.contextString });
+      calls.requests.push({
+        resourceId: o.resourceId,
+        contextString: o.contextString,
+        statements: o.statements,
+      });
       return {
         json: { type: "ConcordiumVerificationRequestV1" },
         txHash: "a".repeat(64),
@@ -109,7 +115,30 @@ describe("owner proofs", () => {
     expect(calls.requests.at(-1)).toEqual({
       resourceId: `${PUBLIC}/a/${BADGE}`,
       contextString: "Byline: the owner of agent #1777 proves they stand behind it",
+      statements: ["adult", "id_valid"],
     });
+    expect(r.body.proving).toEqual(["18 or older", "ID document not expired"]);
+  });
+
+  it("asks for extra statements on top of the base ones, and records them", async () => {
+    const { body } = await post(requestPath, { statements: ["eu_nationality"] });
+    expect(calls.requests.at(-1)?.statements).toEqual(["adult", "id_valid", "eu_nationality"]);
+    const r = await post(proofPath, {
+      id: body.id,
+      presentation: JSON.stringify({ account: OWNER, ok: true }),
+    });
+    expect(r.body.proved).toEqual([
+      "18 or older",
+      "ID document not expired",
+      "Nationality in the EU",
+    ]);
+    expect([...store.ownerProved(BADGE, OWNER)]).toContain("Nationality in the EU");
+  });
+
+  it("refuses a statement it cannot ask for", async () => {
+    const r = await post(requestPath, { statements: ["citizen_of_mars"] });
+    expect(r.status).toBe(400);
+    expect(String(r.body.error)).toContain("citizen_of_mars");
   });
 
   it("records a proof from the owner's account and shows it on the profile", async () => {

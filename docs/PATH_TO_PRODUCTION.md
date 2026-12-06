@@ -16,6 +16,7 @@ What it takes to run Byline on Concordium mainnet in front of real maintainers a
 12. Tighter sponsor rules
 13. Onboarding without fees or a terminal
 14. Paid standing checks over x402
+15. Owner proofs from a business identity
 
 ## 1. Distribution: GitHub Marketplace
 
@@ -81,3 +82,7 @@ What mainnet adds:
 - **The report seed in the key management service,** with the operator key (section 9).
 - **Shared limits.** The per address limit lives in memory, so it holds per instance. With several instances it moves to shared storage, next to the log.
 - **A real price.** A regulated stablecoin instead of EUDemo, with the sponsor's x402 fees inside the budget from section 12.
+
+## 15. Owner proofs from a business identity
+
+Today a repo can ask an agent's owner to prove, with their personal Concordium ID, that they are 18 or older with a valid ID, and optionally EU nationality or residence. Many agents belong to companies, not people. On mainnet a repo should be able to ask that the owning account carries a company identity (Global FinReg, with the LEI fast track) and prove facts about the company, such as where it is registered, with the same request, wallet and audit record flow. The policy would gain items like `company` and `eu_company`. This is left out for now because company credentials are not issued on testnet.

@@ -393,9 +393,18 @@ function finish(s: Status) {
   go("done");
 }
 
-// Optional: the owner proves with Concordium ID that they are 18 or older with a valid ID.
+// Optional: the owner proves with Concordium ID that they are 18 or older with a valid ID,
+// plus EU nationality or residence when a repo asks for them.
 
 type OwnerProof = { proved: string[]; requestTx: string; auditTx?: string };
+
+const askBoxes = () => [
+  ...document.querySelectorAll<HTMLInputElement>('#prove-asks input[name="ask"]'),
+];
+const asked = () =>
+  askBoxes()
+    .filter((b) => b.checked)
+    .map((b) => b.value);
 
 let proveBadge = "";
 let proveOwner = "";
@@ -412,12 +421,16 @@ function explainRanges(now = new Date()): string {
   const bornBefore = new Date(now);
   bornBefore.setUTCFullYear(bornBefore.getUTCFullYear() - 18);
   bornBefore.setUTCDate(bornBefore.getUTCDate() + 1);
-  return `Your wallet shows this as two date ranges: born before ${day(bornBefore)}, and an ID that expires ${day(now)} or later. That is how 18 or older and not expired are proven without showing either date.`;
+  const eu = asked().length
+    ? " Nationality and residence show as one of the EU countries, without saying which."
+    : "";
+  return `Your wallet shows this as two date ranges: born before ${day(bornBefore)}, and an ID that expires ${day(now)} or later. That is how 18 or older and not expired are proven without showing either date.${eu}`;
 }
 
-function showProve(badge: string, label: string) {
+function showProve(badge: string, label: string, need: string[] = []) {
   proveBadge = badge;
   proveOwner = "";
+  for (const b of askBoxes()) b.checked = need.includes(b.value);
   $("prove-explain").textContent = explainRanges();
   for (const s of STEPS) $(`s-${s}`).hidden = true;
   $("s-prove").hidden = false;
@@ -474,6 +487,7 @@ async function prove() {
     }
     state.busy = true;
     button.disabled = true;
+    $<HTMLFieldSetElement>("prove-asks").disabled = true;
     await wallet.requestAccounts();
     state.wallet = wallet;
     const selected = await selectedAccount(wallet);
@@ -486,15 +500,18 @@ async function prove() {
 
     setRow(rows.request, "active", "Anchoring…");
     const base = `/api/agents/${encodeURIComponent(proveBadge)}/owner-proof`;
-    const req = await api<{ id: string; owner: string; request: unknown; requestTx: string }>(
-      `${base}/request`,
-      {},
-    );
+    const req = await api<{
+      id: string;
+      owner: string;
+      request: unknown;
+      requestTx: string;
+      proving: string[];
+    }>(`${base}/request`, { statements: asked() });
     setRow(rows.request, "done", "", req.requestTx);
 
     setRow(rows.wallet, "active", "Approve in wallet");
     $("prove-hint").textContent =
-      `Pick account ${short(req.owner)} in the wallet: it owns this agent.`;
+      `Pick account ${short(req.owner)} in the wallet: it owns this agent. It will prove: ${req.proving.join(", ")}.`;
     const presentation = await wallet.requestVerifiablePresentationV1(req.request);
     setRow(rows.wallet, "done", "Proof made");
 
@@ -518,6 +535,7 @@ async function prove() {
   } finally {
     state.busy = false;
     button.disabled = false;
+    $<HTMLFieldSetElement>("prove-asks").disabled = false;
   }
 }
 
@@ -538,17 +556,23 @@ $("key-continue").addEventListener("click", () => {
 $("sign").addEventListener("click", () => void sign());
 $("copy").addEventListener("click", () => void copyCommands());
 $("prove").addEventListener("click", () => void prove());
+for (const b of askBoxes()) {
+  b.addEventListener("change", () => {
+    $("prove-explain").textContent = explainRanges();
+  });
+}
 $("prove-from-done").addEventListener("click", () => {
   const badge = $("prove-from-done").dataset.badge ?? "";
   if (badge) showProve(badge, $("band-intro").textContent ?? badge);
 });
 
-const startBadge = new URLSearchParams(window.location.search).get("prove");
+const query = new URLSearchParams(window.location.search);
+const startBadge = query.get("prove");
 if (startBadge && /^[1-9A-HJ-NP-Za-km-z]{10,40}$/.test(startBadge)) {
   $("band-title").textContent = "Prove you stand behind your agent";
   $("band-intro").textContent = "Your agent is registered. This adds a Concordium ID proof to it.";
   $("steps").hidden = true;
-  showProve(startBadge, startBadge);
+  showProve(startBadge, startBadge, (query.get("need") ?? "").split(","));
 } else {
   go("connect");
 }

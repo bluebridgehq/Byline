@@ -298,6 +298,62 @@ describe("Byline app", () => {
     expect(sent.check?.conclusion).toBe("success");
   });
 
+  it("asks only for the proofs the owner is missing when the repo wants EU nationality", async () => {
+    process.env.PUBLIC_URL = "https://byline.example";
+    const proof = (proved: string[]) =>
+      store.saveOwnerProof({
+        badge: "JyP9UUMcDCwgk4fy8a9dH",
+        account: "4Ayv",
+        proved,
+        issuer: "did:ccd:testnet:idp:0",
+        credId: "c".repeat(96),
+        requestTx: "a".repeat(64),
+        at: new Date().toISOString(),
+      });
+    proof(["18 or older", "ID document not expired"]);
+    const firstRun = policy(
+      nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(200, [signed]),
+      "require_owner_proof: [eu_nationality]\n",
+    )
+      .post(`${REPO}/check-runs`, capture("check"))
+      .reply(201, {})
+      .post(`${REPO}/issues/1/labels`)
+      .reply(200, [])
+      .get(`${REPO}/issues/1/comments`)
+      .query(true)
+      .reply(200, [])
+      .post(`${REPO}/issues/1/comments`, capture("comment"))
+      .reply(201, {});
+    await run(healthyRegistry(), prEvent({ action: "opened" }), "eu-1");
+    delete process.env.PUBLIC_URL;
+
+    expect(firstRun.isDone()).toBe(true);
+    expect(sent.check?.conclusion).toBe("failure");
+    expect(output().summary).toContain(
+      "Concordium ID: Nationality in the EU. They have not proved this yet",
+    );
+    expect(output().summary).toContain(
+      "https://byline.example/verify?prove=JyP9UUMcDCwgk4fy8a9dH&need=eu_nationality",
+    );
+
+    proof(["18 or older", "ID document not expired", "Nationality in the EU"]);
+    const secondRun = policy(
+      nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(200, [signed]),
+      "require_owner_proof: [eu_nationality]\n",
+    )
+      .post(`${REPO}/check-runs`, capture("check"))
+      .reply(201, {})
+      .post(`${REPO}/issues/1/labels`)
+      .reply(200, [])
+      .get(`${REPO}/issues/1/comments`)
+      .query(true)
+      .reply(200, []);
+    await run(healthyRegistry(), prEvent({ action: "synchronize" }), "eu-2");
+
+    expect(secondRun.isDone()).toBe(true);
+    expect(sent.check?.conclusion).toBe("success");
+  });
+
   it("does not enforce on a collaborator's unsigned PR", async () => {
     const github = policy(
       nock(API).get(`${REPO}/pulls/1/commits`).query(true).reply(200, [unsigned]),

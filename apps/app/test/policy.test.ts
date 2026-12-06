@@ -29,7 +29,7 @@ describe("parsePolicy", () => {
       maintainerAccount: "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t",
       vouch: { enabled: true, file: "trust/VOUCHED.td" },
       bounty: { enabled: true, maxAmount: 25 },
-      requireOwnerProof: true,
+      ownerProof: ["adult", "id_valid"],
     });
   });
 
@@ -47,6 +47,20 @@ describe("parsePolicy", () => {
       }),
     ).toEqual(DEFAULT_POLICY);
     expect(parsePolicy("on_unverified: close")).toEqual(DEFAULT_POLICY);
+  });
+
+  it("reads a list of owner proofs on top of 18 or older with a valid ID", () => {
+    const proof = (v: unknown) => parsePolicy({ require_owner_proof: v }).ownerProof;
+    expect(proof(["eu_nationality"])).toEqual(["adult", "id_valid", "eu_nationality"]);
+    expect(proof(["eu_residence", "eu_nationality", "eu_nationality"])).toEqual([
+      "adult",
+      "id_valid",
+      "eu_nationality",
+      "eu_residence",
+    ]);
+    expect(proof(["citizen_of_mars", 7])).toEqual(["adult", "id_valid"]);
+    expect(proof([])).toEqual(["adult", "id_valid"]);
+    expect(proof(false)).toEqual([]);
   });
 
   it("only takes a vouch file path inside the repo", () => {
