@@ -18,6 +18,7 @@ import {
   cachedRegistry,
   checkCommit,
   type DepositClient,
+  type DepositInfo,
   decide,
   depositSatisfies,
   isGithubMerge,
@@ -441,6 +442,16 @@ async function depositState(
       forfeitTo: policy.maintainerAccount ?? null,
     };
     if (depositSatisfies(info, req)) return { state: "held", amountMicroCcd: info.amountMicroCcd };
+    if (info.status === "released" || info.status === "forfeited") {
+      const how = info.status === "released" ? "refunded" : "forfeited";
+      return {
+        state: "blocked",
+        why: `The agent owner already paid a deposit for this PR, and it was ${how}.`,
+      };
+    }
+    if (info.status === "held") {
+      return { state: "blocked", why: heldMismatch(info, req) };
+    }
     return {
       state: "missing",
       prKey: key,
@@ -452,6 +463,31 @@ async function depositState(
   } catch {
     return { state: "unreachable" };
   }
+}
+
+/** Why a held deposit does not count, so the check never asks for one the contract would reject. */
+function heldMismatch(
+  info: DepositInfo,
+  req: { minMicroCcd: bigint; agentToken: string; forfeitTo: string | null },
+): string {
+  const named = (a: string | null) => (a ? `\`${a}\`` : "no account");
+  const why: string[] = [];
+  if (info.amountMicroCcd < req.minMicroCcd) {
+    why.push(
+      `it is ${ccd(info.amountMicroCcd)}, below this repo's minimum of ${ccd(req.minMicroCcd)}`,
+    );
+  }
+  if (info.agentToken !== req.agentToken) {
+    why.push(
+      `it vouches for agent token ${info.agentToken}, not for this PR's agent (token ${req.agentToken})`,
+    );
+  }
+  if (info.forfeitTo !== req.forfeitTo) {
+    why.push(
+      `a forfeit would pay ${named(info.forfeitTo)}, but this repo's \`maintainer_account\` is ${named(req.forfeitTo)}`,
+    );
+  }
+  return `A deposit is held for this PR, but it does not count: ${why.join("; ")}. Closing the PR refunds it.`;
 }
 
 async function judge(
@@ -497,7 +533,8 @@ async function judge(
       ? await depositState(verdict, key, policy, deps.deposits)
       : { state: "not_required" };
   const conclusion = conclusionOf(outcome, deposit);
-  const offerRecheck = deposit.state === "missing" || deposit.state === "unreachable";
+  const offerRecheck =
+    deposit.state === "missing" || deposit.state === "blocked" || deposit.state === "unreachable";
 
   await octokit.rest.checks.create({
     owner,

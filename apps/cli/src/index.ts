@@ -443,6 +443,7 @@ async function cmdMcp(argv: string[]): Promise<number> {
       contracts,
       appSlug: getStringFlag(flags, "app") ?? DEFAULT_APP_SLUG,
       canPay: Boolean(agentWallet),
+      walletAddress: agentWallet?.address,
     },
     {
       ownerOfKey: (k) => registry.ownerOfKey(k),

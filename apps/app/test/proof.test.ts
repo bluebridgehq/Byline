@@ -226,6 +226,21 @@ describe("runProof", () => {
     expect(c.problem).toContain("the contract says forfeited, the log says held");
   });
 
+  it("accepts a held deposit returned to its depositor outside Byline", async () => {
+    chain.deposits.set(`${V3}|o/r#1|${OWNER_A}`, {
+      ...none,
+      status: "released",
+      depositor: OWNER_A,
+      amountMicroCcd: 1_000_000n,
+    });
+    chain.balances.set(V3, 0n);
+    const c = await claim("deposits");
+    expect(c.status).toBe("pass");
+    expect(c.evidence.find((e) => e.label.startsWith("o/r#1"))?.note).toContain(
+      "returned to the depositor outside Byline",
+    );
+  });
+
   it("fails when the contract balance differs from the held deposits", async () => {
     chain.balances.set(V3, 3_000_000n);
     const c = await claim("deposits");

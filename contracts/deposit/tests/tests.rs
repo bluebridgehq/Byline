@@ -1225,3 +1225,37 @@ fn view_deposit_bytes_match_the_typescript_client() {
         )
     );
 }
+
+#[test]
+fn a_forfeit_to_an_account_that_does_not_exist_fails_and_leaves_the_deposit_refundable() {
+    let (mut chain, contract, _, sk, _) = setup();
+    let pr = "bluebridgehq/byline-demo#47";
+    // A valid address shape that no account on chain has.
+    let nobody = AccountAddress([77; 32]);
+    let params = DepositParams {
+        pr_key: pr.into(),
+        agent_token: TOKEN_AGENT,
+        forfeit_to: Some(nobody),
+    };
+    do_deposit_with(&mut chain, contract, AGENT, params, Amount::from_ccd(10)).unwrap();
+
+    let forf = Verdict {
+        contract,
+        pr_key: pr.into(),
+        depositor: AGENT,
+        action: VerdictAction::Forfeit,
+    };
+    let err = call_verdict(&mut chain, contract, ADMIN, "forfeit", forf.clone(), sign_verdict(&sk, &forf));
+    assert_eq!(error_of(err), ContractError::TransferFailed);
+    assert_eq!(query_status(&chain, contract, pr), DepositStatus::Held);
+
+    // The money is not stuck: a release still pays the depositor back.
+    let rel = Verdict {
+        action: VerdictAction::Release,
+        ..forf
+    };
+    let before = chain.account_balance_available(AGENT).unwrap();
+    call_verdict(&mut chain, contract, ADMIN, "release", rel.clone(), sign_verdict(&sk, &rel)).unwrap();
+    assert_eq!(chain.account_balance_available(AGENT).unwrap(), before + Amount::from_ccd(10));
+    assert_eq!(query_status(&chain, contract, pr), DepositStatus::Released);
+}

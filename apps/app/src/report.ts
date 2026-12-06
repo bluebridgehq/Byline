@@ -18,6 +18,8 @@ export type DepositState =
       forfeitTo: string | null;
       contract?: string;
     }
+  /** The contract takes one deposit per PR and account, and the one it has cannot count. */
+  | { state: "blocked"; why: string }
   | { state: "unconfigured" }
   | { state: "unreachable" };
 
@@ -69,7 +71,7 @@ export function outcomeOf(v: Verdict, exempt: boolean): Outcome {
 export function conclusionOf(o: Outcome, d: DepositState = { state: "not_required" }): Conclusion {
   if (o === "enforced") return "failure";
   if (o !== "verified") return "neutral";
-  if (d.state === "missing") return "action_required";
+  if (d.state === "missing" || d.state === "blocked") return "action_required";
   // Fail closed: if Byline cannot see the deposit, the PR is not green.
   if (d.state === "unconfigured" || d.state === "unreachable") return "neutral";
   return "success";
@@ -79,6 +81,7 @@ const DEPOSIT_TITLES: Record<DepositState["state"], string> = {
   not_required: "Verified agent",
   held: "Verified agent, deposit held",
   missing: "Verified agent, deposit needed",
+  blocked: "Verified agent, deposit cannot count",
   unconfigured: "Verified agent, deposits not set up",
   unreachable: "Verified agent, could not check the deposit",
 };
@@ -103,6 +106,11 @@ function depositText(d: DepositState): string[] {
         "```",
         "",
         "Then press **Re-check deposit** above, or comment `/byline recheck` on this PR.",
+      ];
+    case "blocked":
+      return [
+        d.why,
+        "The deposit contract takes one deposit per PR and paying account, so this PR cannot take another. Open a new PR to pay a deposit there.",
       ];
     case "unconfigured":
       return [

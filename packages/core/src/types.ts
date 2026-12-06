@@ -41,7 +41,8 @@ export type DepositInfo = {
 
 /**
  * A deposit only counts when the agent's own owner paid at least the repo's minimum, for this
- * agent, and (when the repo names a maintainer account) a forfeit would pay that account.
+ * agent, and a forfeit would pay exactly the repo's maintainer account (or nobody, when the repo
+ * names none, so a forfeit can never pay an account of the agent's choosing).
  */
 export function depositSatisfies(
   info: DepositInfo,
@@ -57,7 +58,7 @@ export function depositSatisfies(
     info.depositor === req.ownerAccount &&
     info.amountMicroCcd >= req.minMicroCcd &&
     info.agentToken === req.agentToken &&
-    (req.forfeitTo === null || info.forfeitTo === req.forfeitTo)
+    info.forfeitTo === req.forfeitTo
   );
 }
 
