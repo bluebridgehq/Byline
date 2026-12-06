@@ -12,7 +12,7 @@ export const COMMANDS = {
   status: "Show the agent's key binding, registry entry and badge check",
   standing: "Buy an agent's signed standing from Byline over x402 and check it",
   "verify-report":
-    "Check a saved standing report: signature, log hashes, Merkle proof (--chain: the anchor)",
+    "Check a saved standing report against Byline's published key (--chain: its anchors too)",
   mcp: "Serve the agent's side of Byline as MCP tools for Claude Code, Cursor or any MCP client",
 } as const;
 

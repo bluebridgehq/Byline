@@ -1,7 +1,13 @@
 // Buying an agent's standing from Byline over x402. The owner's wallet pays, never more than the
 // cap the owner set for that asset, and the report is checked before it is handed back.
 import { createGrpcClient, type LoadedWallet } from "@byline/chain";
-import { type ReportVerification, type SignedStandingReport, verifyReport } from "@byline/core";
+import {
+  type AnchorRead,
+  checkReportAnchors,
+  type ReportVerification,
+  type SignedStandingReport,
+  verifyReport,
+} from "@byline/core";
 import { AccountAddress, buildAccountSigner, TokenId } from "@concordium/web-sdk";
 import { CONCORDIUM_TESTNET_CAIP2 } from "@x402/concordium";
 import { ExactConcordiumScheme } from "@x402/concordium/exact/client";
@@ -48,7 +54,22 @@ export type BuyDeps = {
   decimalsOf: (asset: string) => Promise<number>;
   /** The x402 scheme that builds and signs the payer's half of the transfer. */
   scheme: SchemeNetworkClient;
+  /** Reads an anchor transaction from chain; when given, every anchor in the report is checked. */
+  readAnchor?: (txHash: string) => Promise<AnchorRead>;
 };
+
+/** What Byline publishes at /api/x402/key: the key that signs reports and who sends its anchors. */
+export type IssuerKeys = { publicKey?: string; anchorAccount?: string };
+
+export async function fetchIssuerKeys(
+  bylineUrl: string,
+  fetchFn: typeof globalThis.fetch = fetch,
+): Promise<IssuerKeys> {
+  const res = await fetchFn(`${bylineUrl.replace(/\/$/, "")}/api/x402/key`);
+  if (!res.ok) return {};
+  const body = (await res.json()) as IssuerKeys;
+  return { publicKey: body.publicKey, anchorAccount: body.anchorAccount };
+}
 
 export type Bought = {
   report: SignedStandingReport;
@@ -132,9 +153,13 @@ export async function buyStanding(
   const txHash = settled ? decodePaymentResponseHeader(settled).transaction : "";
   const report = (await paidRes.json()) as SignedStandingReport;
 
-  const keyRes = await deps.fetch(`${base}/api/x402/key`);
-  const key = keyRes.ok ? ((await keyRes.json()) as { publicKey?: string }).publicKey : undefined;
-  const verification = verifyReport(report, key);
+  const keys = await fetchIssuerKeys(base, deps.fetch);
+  const verification = verifyReport(report, keys.publicKey);
+  if (deps.readAnchor) {
+    const check = await checkReportAnchors(report, keys.anchorAccount, deps.readAnchor);
+    verification.checks.push(check);
+    verification.ok = verification.ok && check.ok;
+  }
   const matches =
     report.agent?.badge === badge &&
     report.payment?.payTo === offer.payTo &&

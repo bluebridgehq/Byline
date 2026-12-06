@@ -321,11 +321,19 @@ describe("checkAgent", () => {
     const out = await tools.checkAgent(` ${BADGE} `);
     expect(calls.bought).toEqual([BADGE]);
     expect(out).toMatchObject({
-      trustworthy: true,
+      reportVerified: true,
       record: { prs: 3, merged: 2 },
-      anchoredEvent: { seq: 4 },
+      provenEvents: [{ seq: 4 }],
       paid: { amount: "0.1 EUDemo", explorer: expect.stringContaining("e".repeat(64)) },
     });
+  });
+
+  it("stops after the number of reports the owner allowed", async () => {
+    const { tools, calls } = setup({ cfg: { maxReports: 2 } });
+    await tools.checkAgent(BADGE);
+    await tools.checkAgent(BADGE);
+    await expect(tools.checkAgent(BADGE)).rejects.toThrow(/may buy 2 reports/);
+    expect(calls.bought).toEqual([BADGE, BADGE]);
   });
 
   it("refuses without a wallet", async () => {

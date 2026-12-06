@@ -20,6 +20,7 @@ const PAY_TO = "4AyviNdwpaUvdaRNVenfK1kEFk1vm2oWcZSqyrE6LRbMBBdg9v";
 const SPONSOR = "4Vrg5rkHN7m2STNTgYAqrxHE1jMAhkeZZ3rfifmtattD9PE5dK";
 const SEED = "05".repeat(32);
 const TX = "ab".repeat(32);
+const OPERATOR = "4n3gia6rMtmPnmrBCx5aTzqEP8UZSKRmdS2C3xAimN9pNPxxuS";
 
 const required: PaymentRequired = {
   x402Version: 2,
@@ -89,12 +90,15 @@ function report(over: Partial<SignedStandingReport> = {}): SignedStandingReport 
 }
 
 /** A Byline that charges 0.1 EUDemo, plus a scheme that records whether it was asked to sign. */
-function fake(opts: { body?: SignedStandingReport; refuse?: boolean; status?: number } = {}) {
+function fake(
+  opts: { body?: SignedStandingReport; refuse?: boolean; status?: number; noKey?: boolean } = {},
+) {
   const seen = { signed: 0, paidHeaders: [] as string[] };
   const fetch = (async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith("/api/x402/key")) {
-      return Response.json({ publicKey: reportPublicKey(SEED) });
+      if (opts.noKey) return Response.json({ error: "off" }, { status: 503 });
+      return Response.json({ publicKey: reportPublicKey(SEED), anchorAccount: OPERATOR });
     }
     if (opts.status) return new Response("{}", { status: opts.status });
     const header = new Headers(init?.headers).get("PAYMENT-SIGNATURE");
@@ -169,6 +173,37 @@ describe("buyStanding", () => {
     const other = report({ agent: { badge: "JyP9X5PpNatg3zfjCcn3S" } });
     const b = await buyStanding(BYLINE, BADGE, { EUDemo: 1 }, fake({ body: other }).deps);
     expect(b.verification.checks.find((c) => c.name === "what was bought")?.ok).toBe(false);
+  });
+
+  it("does not trust a report when Byline publishes no key", async () => {
+    const r = await buyStanding(BYLINE, BADGE, { EUDemo: 1 }, fake({ noKey: true }).deps);
+    expect(r.verification.ok).toBe(false);
+    expect(r.verification.checks.find((c) => c.name === "issuer")?.ok).toBe(false);
+  });
+
+  it("checks the anchors on chain against Byline's operator account", async () => {
+    const inclusion = {
+      seq: 9,
+      anchorTx: "cd".repeat(32),
+      root: "11".repeat(32),
+      fromSeq: 9,
+      toSeq: 9,
+      headHash: "11".repeat(32),
+      proof: [],
+    };
+    const body = report({ inclusion, inclusions: [inclusion] });
+    const senders: string[] = [];
+    const deps = {
+      ...fake({ body }).deps,
+      readAnchor: async (tx: string) => {
+        senders.push(tx);
+        return { data: new Uint8Array(1), sender: "someone" };
+      },
+    };
+    const r = await buyStanding(BYLINE, BADGE, { EUDemo: 1 }, deps);
+    expect(senders).toEqual(["cd".repeat(32)]);
+    expect(r.verification.checks.find((c) => c.name === "anchors on chain")?.ok).toBe(false);
+    expect(r.verification.ok).toBe(false);
   });
 
   it("explains a refused payment, an unknown agent and a bad badge", async () => {
