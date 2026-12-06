@@ -94,6 +94,15 @@ Each call below was sent to `<13265,0>` for real and read back after finalizatio
 | Verdict key set by the admin (to the same key)                                       | key set                           | [723abd89](https://ccdexplorer.io/testnet/transaction/723abd8958a1a5e4cd09179ca4655dab33456a03b14b3770ae06ba6c78fa1295) |
 | Accept admin with no proposal                                                        | rejected, `NotPendingAdmin`       | [34829b18](https://ccdexplorer.io/testnet/transaction/34829b18d74ce1f553cfecf183d0b73be140dea31fb815b1d3a59dec4679ebf3) |
 
+The first real deposit on v4 came from a live run on 6 Dec, [PR 31](https://github.com/bluebridgehq/byline-demo/pull/31), started from the judges page right after the hosted app moved to `<13265,0>` and merged by the judge:
+
+| Step    | What the chain shows                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deposit | [275c354d](https://ccdexplorer.io/testnet/transaction/275c354d369ea1399d219b472dedf8424ba7fc5708bb03d7270b3188e028fcaa): 10 CCD held for `byline-demo#31` and token 1646, round 1, forfeit account `4TptvmHb…gamK8` |
+| Refund  | [90bc94da](https://ccdexplorer.io/testnet/transaction/90bc94da5a36d67de37493d08acabb94bfb70fd9cd400f06d8c9170a3da22f94): the round 1 release verdict pays the 10 CCD back to the account that paid it               |
+
+Reading the record back shows round 1, released. `pnpm check:live` then passed 8 of 8 against the hosted app, with 0 CCD held across all deposit contracts.
+
 ### v3
 
 The third contract (v3, 6 Dec) kept both fixes and closed two more gaps. On every deposit it asks the CIS-8004 Agent Registry `<12802,0>`, contract to contract, that the agent token exists, is Active, and belongs to the account paying. It fixes the account a forfeit pays when the deposit is made, so a verdict carries no recipient and even a stolen verdict key cannot send a deposit anywhere else. That account can also hand a deposit back on its own (`waive`).
