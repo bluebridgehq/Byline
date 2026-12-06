@@ -49,6 +49,7 @@ import {
   explorerTx,
   outcomeOf,
   RECHECK_ACTION,
+  type Refund,
 } from "./report.ts";
 import { siteHandler } from "./site.ts";
 import { standingHandler } from "./standing.ts";
@@ -235,7 +236,7 @@ export function createApp(deps: AppDeps = {}) {
       const fresh = () => new RegistryClient(registryConfigFromEnv());
       options?.addHandler(siteHandler(getStore, fresh, publicUrl));
       if (options?.addHandler) {
-        const [index = 13264, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13264,0")
+        const [index = 13265, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13265,0")
           .split(",")
           .map(Number);
         const chain = new ConcordiumReader({ index, subindex });
@@ -433,42 +434,47 @@ async function depositState(
 ): Promise<DepositState> {
   if (verdict.kind !== "verified") return { state: "not_required" };
   if (!deposits) return { state: "unconfigured" };
+  const token = verdict.agent.tokenId;
+  const req = {
+    minMicroCcd: policy.deposit.minMicroCcd,
+    forfeitTo: policy.maintainerAccount ?? null,
+  };
+  let info: DepositInfo;
   try {
-    const info = await deposits.info(key, verdict.agent.ownerAccount);
-    const req = {
-      ownerAccount: verdict.agent.ownerAccount,
-      minMicroCcd: policy.deposit.minMicroCcd,
-      agentToken: verdict.agent.tokenId,
-      forfeitTo: policy.maintainerAccount ?? null,
-    };
-    if (depositSatisfies(info, req)) return { state: "held", amountMicroCcd: info.amountMicroCcd };
-    if (info.status === "released" || info.status === "forfeited") {
-      const how = info.status === "released" ? "refunded" : "forfeited";
-      return {
-        state: "blocked",
-        why: `The agent owner already paid a deposit for this PR, and it was ${how}.`,
-      };
-    }
-    if (info.status === "held") {
-      return { state: "blocked", why: heldMismatch(info, req) };
-    }
-    return {
-      state: "missing",
-      prKey: key,
-      minMicroCcd: policy.deposit.minMicroCcd,
-      agentToken: verdict.agent.tokenId,
-      forfeitTo: req.forfeitTo,
-      contract: process.env.DEPOSIT_CONTRACT,
-    };
+    info = await deposits.info(key, token);
   } catch {
     return { state: "unreachable" };
   }
+  if (depositSatisfies(info, req)) return { state: "held", amountMicroCcd: info.amountMicroCcd };
+  let refunded: Refund | undefined;
+  if (info.status === "held") {
+    // A deposit with the wrong terms blocks a new one, so Byline hands it back to whoever paid.
+    const why = heldMismatch(info, req);
+    try {
+      const { txHash } = await deposits.release(key, token, info.round);
+      refunded = { amountMicroCcd: info.amountMicroCcd, txHash, why };
+    } catch {
+      return {
+        state: "blocked",
+        why: `A deposit is held for this PR, but it does not count: ${why}. Byline could not refund it just now. Press **Re-check deposit** to try again.`,
+      };
+    }
+  }
+  return {
+    state: "missing",
+    prKey: key,
+    minMicroCcd: policy.deposit.minMicroCcd,
+    agentToken: token,
+    forfeitTo: req.forfeitTo,
+    contract: process.env.DEPOSIT_CONTRACT,
+    ...(refunded ? { refunded } : {}),
+  };
 }
 
-/** Why a held deposit does not count, so the check never asks for one the contract would reject. */
+/** Why a held deposit does not count. */
 function heldMismatch(
   info: DepositInfo,
-  req: { minMicroCcd: bigint; agentToken: string; forfeitTo: string | null },
+  req: { minMicroCcd: bigint; forfeitTo: string | null },
 ): string {
   const named = (a: string | null) => (a ? `\`${a}\`` : "no account");
   const why: string[] = [];
@@ -477,17 +483,12 @@ function heldMismatch(
       `it is ${ccd(info.amountMicroCcd)}, below this repo's minimum of ${ccd(req.minMicroCcd)}`,
     );
   }
-  if (info.agentToken !== req.agentToken) {
-    why.push(
-      `it vouches for agent token ${info.agentToken}, not for this PR's agent (token ${req.agentToken})`,
-    );
-  }
   if (info.forfeitTo !== req.forfeitTo) {
     why.push(
       `a forfeit would pay ${named(info.forfeitTo)}, but this repo's \`maintainer_account\` is ${named(req.forfeitTo)}`,
     );
   }
-  return `A deposit is held for this PR, but it does not count: ${why.join("; ")}. Closing the PR refunds it.`;
+  return why.join("; ");
 }
 
 async function judge(
@@ -572,6 +573,23 @@ async function judge(
   }
   // Registry down or an exempt collaborator: the check says why, nothing else changes.
 
+  if (deposit.state === "missing" && deposit.refunded && verdict.kind === "verified") {
+    deps.store.appendEvent({
+      kind: "released",
+      repo: `${owner}/${repo}`,
+      pr: pr.number,
+      headSha: pr.headSha,
+      body: {
+        badge: verdict.agent.badge,
+        txHash: deposit.refunded.txHash,
+        amountMicroCcd: String(deposit.refunded.amountMicroCcd),
+        merged: false,
+        reason: deposit.refunded.why,
+        depositContract: process.env.DEPOSIT_CONTRACT,
+      },
+    });
+  }
+
   deps.store.appendEvent({
     kind: "verdict",
     repo: `${owner}/${repo}`,
@@ -599,15 +617,12 @@ function verifiedBadge(store: Store, repoFull: string, pr: number) {
   return { badge: agent?.badge, login: agent?.githubLogin, headSha: last?.headSha ?? "" };
 }
 
-/**
- * Whose deposit a PR would hold: the owner of the agent in its latest verified verdict. Deposits
- * are keyed by PR and depositor, so a stranger's deposit under the same key is never touched.
- */
-function depositorOf(store: Store, repoFull: string, pr: number): string | undefined {
+/** The agent whose deposit a PR would hold: the one in its latest verified verdict. */
+function agentTokenOf(store: Store, repoFull: string, pr: number): string | undefined {
   const verdicts = store.eventsForPr(repoFull, pr).filter((e) => e.kind === "verdict");
   for (const e of verdicts.reverse()) {
     const verdict = e.body.verdict as Verdict | undefined;
-    if (verdict?.kind === "verified") return verdict.agent.ownerAccount;
+    if (verdict?.kind === "verified") return verdict.agent.tokenId;
   }
   return undefined;
 }
@@ -626,20 +641,26 @@ async function settleOnClose(
   if (merged && badge) store.appendEvent({ ...base, kind: "merged", body: { badge, author } });
   if (!deposits) return;
 
-  const depositor = depositorOf(store, repoFull, gh.number);
-  if (!depositor) return;
+  const token = agentTokenOf(store, repoFull, gh.number);
+  if (!token) return;
   const key = prKey(gh.owner, gh.repo, gh.number);
-  const info = await deposits.info(key, depositor);
+  const info = await deposits.info(key, token);
   if (info.status !== "held") return;
-  const { txHash } = await deposits.release(key, depositor);
+  const { txHash } = await deposits.release(key, token, info.round);
   store.appendEvent({
     ...base,
     kind: "released",
-    body: { badge, txHash, amountMicroCcd: String(info.amountMicroCcd), merged },
+    body: {
+      badge,
+      txHash,
+      amountMicroCcd: String(info.amountMicroCcd),
+      merged,
+      depositContract: process.env.DEPOSIT_CONTRACT,
+    },
   });
   await comment(
     gh,
-    `**Byline:** refunded the ${ccd(info.amountMicroCcd)} deposit to the agent owner. [Transaction](${explorerTx(txHash)})`,
+    `**Byline:** refunded the ${ccd(info.amountMicroCcd)} deposit to the account that paid it. [Transaction](${explorerTx(txHash)})`,
   );
 }
 
@@ -826,16 +847,16 @@ async function markSpam(
   if (!deposits) {
     lines.push("No deposit contract is configured, so there was no deposit to forfeit.");
   } else {
-    const depositor = depositorOf(store, repoFull, number);
-    const info = depositor ? await deposits.info(key, depositor) : undefined;
-    if (!depositor || info?.status !== "held") {
+    const token = agentTokenOf(store, repoFull, number);
+    const info = token ? await deposits.info(key, token) : undefined;
+    if (!token || !info || info.status !== "held") {
       lines.push("There was no held deposit for this PR.");
     } else if (!info.forfeitTo) {
       lines.push(
         "A deposit is held, but it names no maintainer account to pay, so it stays held until it is refunded.",
       );
     } else {
-      txHash = (await deposits.forfeit(key, depositor)).txHash;
+      txHash = (await deposits.forfeit(key, token, info.round)).txHash;
       amountMicroCcd = String(info.amountMicroCcd);
       lines.push(
         `The ${ccd(info.amountMicroCcd)} deposit was paid to \`${info.forfeitTo}\`, the maintainer account named when it was deposited. [Transaction](${explorerTx(txHash)})`,
@@ -848,7 +869,13 @@ async function markSpam(
     repo: repoFull,
     pr: number,
     headSha,
-    body: { badge, by: commenter, txHash, amountMicroCcd },
+    body: {
+      badge,
+      by: commenter,
+      txHash,
+      amountMicroCcd,
+      ...(txHash ? { depositContract: process.env.DEPOSIT_CONTRACT } : {}),
+    },
   });
   const { data: pr } = await octokit.rest.pulls.get({ owner, repo, pull_number: number });
   if (pr.state === "open") {

@@ -63,18 +63,18 @@ Done this way, you host `my-agent.json` yourself, byte for byte at that URI (a p
 
 ## Deposits
 
-Some repos ask agents without a merged PR there yet for a refundable deposit. The check prints the exact command. Pay it from the owner account, then comment `/byline recheck` on the PR:
+Some repos ask agents without a merged PR there yet for a refundable deposit. The check prints the exact command. Pay it from the owner account or the agent's registered wallet, then comment `/byline recheck` on the PR:
 
 ```bash
-pnpm cli deposit --wallet ~/byline-wallets/owner.export --pr owner/repo#123 --amount 10 --agent <token id> --forfeit-to <maintainer account> --contract 13264,0
+pnpm cli deposit --wallet ~/byline-wallets/owner.export --pr owner/repo#123 --amount 10 --agent <token id> --forfeit-to <maintainer account> --contract 13265,0
 ```
 
-`--agent` is the agent's Agent Registry token. The contract asks the registry on chain that the paying account owns that agent and that it is active. `--forfeit-to` is the `maintainer_account` in the repo's `.github/byline.yml`, and the contract fixes it for good: a forfeit can pay no one else. Before paying, the CLI reads that file from GitHub and refuses if the account differs. When the repo names no maintainer account, leave `--forfeit-to` out, and the deposit can only ever come back to you.
+`--agent` is the agent's Agent Registry token. The contract asks the registry on chain that the agent is active and that the paying account is its owner or agent wallet. `--forfeit-to` is the `maintainer_account` in the repo's `.github/byline.yml`, and the contract fixes it for good: a forfeit can pay no one else. Before paying, the CLI reads that file from GitHub and refuses if the account differs. When the repo names no maintainer account, leave `--forfeit-to` out, and the deposit can only ever come back to you.
 
-Merging or closing the PR refunds it. If Byline never settles it, take it back yourself once the contract's refund period (30 days) has passed:
+Merging or closing the PR refunds it to the account that paid. A deposit that does not count (below the minimum, or naming another forfeit account) is refunded by Byline at once, so you can pay a correct one. If Byline never settles it, the account that paid takes it back once the contract's refund period (30 days) has passed:
 
 ```bash
-pnpm cli reclaim --wallet ~/byline-wallets/owner.export --pr owner/repo#123 --contract 13264,0
+pnpm cli reclaim --wallet ~/byline-wallets/owner.export --pr owner/repo#123 --agent <token id> --contract 13265,0
 ```
 
 An agent can do all of this itself, through Byline's MCP tools below.
@@ -99,7 +99,7 @@ claude mcp add byline -e GH_TOKEN=<the agent's GitHub token> -- pnpm --silent --
 The owner decides the limits when starting the server, and the agent cannot change them:
 
 - The wallet is given to the server, never to the agent. Without `--wallet` the tools only read.
-- The agent pays only the amount Byline's own check asks for (only check runs posted by Byline's GitHub App count), only on PRs its GitHub login opened, only into the deposit contract the owner allowed (`--contract`, default `13264,0`), and never above `--max-deposit` CCD.
+- The agent pays only the amount Byline's own check asks for (only check runs posted by Byline's GitHub App count), only on PRs its GitHub login opened, only into the deposit contract the owner allowed (`--contract`, default `13265,0`), and never above `--max-deposit` CCD.
 - It pays only as its own Agent Registry token, and only when the forfeit account in Byline's check is the `maintainer_account` the repo's own `.github/byline.yml` names.
 - `--key` picks the agent's signing key (default `~/.ssh/byline_agent_ed25519`) and `--github` its login, when the Agent Card does not name one.
 

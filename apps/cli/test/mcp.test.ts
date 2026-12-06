@@ -189,12 +189,10 @@ describe("byline_pay_deposit", () => {
     expect(r.explorer).toContain("ccdexplorer.io/testnet/transaction/");
   });
 
-  it("refuses to pay from a wallet that is not the agent's owner", async () => {
-    const { tools, calls } = setup({ cfg: { walletAddress: MAINTAINER } });
-    await expect(tools.payDeposit(REPO, 7)).rejects.toThrow(
-      /only counts a deposit from the agent's owner/,
-    );
-    expect(calls.deposits).toHaveLength(0);
+  it("pays from the agent's own wallet too, which the contract accepts", async () => {
+    const { tools, calls } = setup({ cfg: { walletAddress: "4".repeat(50) } });
+    await expect(tools.payDeposit(REPO, 7)).resolves.toMatchObject({ agentToken: "1777" });
+    expect(calls.deposits).toHaveLength(1);
   });
 
   it("refuses a deposit as another agent's token", async () => {

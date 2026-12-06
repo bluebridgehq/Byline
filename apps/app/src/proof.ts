@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ChainReader } from "@byline/chain";
+import { type ChainReader, isLegacyDepositContract } from "@byline/chain";
 import { type BadgeCheck, cardDetails, type Verdict } from "@byline/core";
 import { checkBatch } from "./anchoring.ts";
 import { cardUri } from "./cards.ts";
@@ -240,7 +240,10 @@ function freshnessClaim(ctx: Ctx): ClaimResult {
 
 type ExpectedDeposit = {
   key: string;
+  /** The verified agent's owner: how earlier contracts keyed a deposit. */
   depositor: string;
+  /** The verified agent's token: how the current contract keys a deposit. */
+  agentToken: string;
   /** "index,subindex" of the deposit contract. */
   contract: string;
   expect: "held" | "released" | "forfeited";
@@ -248,7 +251,11 @@ type ExpectedDeposit = {
   amountMicroCcd?: string;
 };
 
-/** What the log says about every deposit it knows: still held, refunded or forfeited. */
+/**
+ * What the log says about every deposit it knows: still held, refunded or forfeited. A PR can
+ * take a new deposit after one is settled, so the last thing the log says about a PR wins, the
+ * same way the contract keeps only the latest round.
+ */
 export function depositsInLog(store: Store): ExpectedDeposit[] {
   const prs = new Map<string, ReturnType<Store["events"]>>();
   for (const e of store.events()) {
@@ -257,36 +264,31 @@ export function depositsInLog(store: Store): ExpectedDeposit[] {
   }
   const out: ExpectedDeposit[] = [];
   for (const [key, events] of prs) {
-    let depositor: string | undefined;
-    let held = false;
+    let agent: { depositor: string; agentToken: string } | undefined;
+    let last: Omit<ExpectedDeposit, "key" | "depositor" | "agentToken"> | undefined;
     let contract = V2_DEPOSIT_CONTRACT;
     for (const e of events) {
-      if (e.kind !== "verdict") continue;
-      const v = e.body.verdict as Verdict | undefined;
-      if (v?.kind === "verified") depositor = v.agent.ownerAccount;
-      if (e.body.deposit === "held") {
-        held = true;
-        if (typeof e.body.depositContract === "string") contract = e.body.depositContract;
+      const c = e.body.depositContract;
+      if (e.kind === "verdict") {
+        const v = e.body.verdict as Verdict | undefined;
+        if (v?.kind === "verified") {
+          agent = { depositor: v.agent.ownerAccount, agentToken: v.agent.tokenId };
+        }
+        if (e.body.deposit === "held") {
+          if (typeof c === "string") contract = c;
+          last = { contract, expect: "held" };
+        }
+      } else if ((e.kind === "released" || e.kind === "spam") && e.body.txHash) {
+        if (typeof c === "string") contract = c;
+        last = {
+          contract,
+          expect: e.kind === "released" ? "released" : "forfeited",
+          tx: String(e.body.txHash),
+          ...(e.body.amountMicroCcd ? { amountMicroCcd: String(e.body.amountMicroCcd) } : {}),
+        };
       }
     }
-    if (!depositor) continue;
-    const released = events.find((e) => e.kind === "released" && e.body.txHash);
-    const forfeited = events.find((e) => e.kind === "spam" && e.body.txHash);
-    const settled = released ?? forfeited;
-    if (settled) {
-      out.push({
-        key,
-        depositor,
-        contract,
-        expect: released ? "released" : "forfeited",
-        tx: String(settled.body.txHash),
-        ...(settled.body.amountMicroCcd
-          ? { amountMicroCcd: String(settled.body.amountMicroCcd) }
-          : {}),
-      });
-    } else if (held) {
-      out.push({ key, depositor, contract, expect: "held" });
-    }
+    if (agent && last) out.push({ key, ...agent, ...last });
   }
   return out;
 }
@@ -306,14 +308,20 @@ async function depositsClaim(ctx: Ctx): Promise<ClaimResult> {
   const contracts = [...new Set([...expected.map((d) => d.contract), current])];
   const heldTotal = new Map<string, bigint>(contracts.map((c) => [c, 0n]));
   for (const d of expected) {
+    const ref = contractRef(d.contract);
     const info = await ctx.call(
-      chain.depositInfo(d.key, d.depositor, contractRef(d.contract)),
+      chain.depositInfo(d.key, { depositor: d.depositor, agentToken: d.agentToken }, ref),
       "The deposit contract",
     );
     const words = { held: "held", released: "refunded", forfeited: "forfeited" } as const;
     const problems: string[] = [];
     // A waive or a reclaim settles a deposit without Byline, and only ever pays the depositor.
-    const returned = d.expect === "held" && info.status === "released";
+    // Earlier contracts recorded both as released.
+    const returned =
+      d.expect === "held" &&
+      (info.status === "waived" ||
+        info.status === "reclaimed" ||
+        (isLegacyDepositContract(ref) && info.status === "released"));
     if (info.status !== d.expect && !returned)
       problems.push(`the contract says ${info.status}, the log says ${words[d.expect]}`);
     if (d.amountMicroCcd && info.amountMicroCcd !== BigInt(d.amountMicroCcd)) {

@@ -26,7 +26,7 @@ export type Verdict =
   | { kind: "owner_unproven"; agent: AgentIdentity; proveUrl?: string }
   | { kind: "registry_unreachable" };
 
-export type DepositStatus = "none" | "held" | "released" | "forfeited";
+export type DepositStatus = "none" | "held" | "released" | "forfeited" | "waived" | "reclaimed";
 
 /** Full on-chain record for a PR's deposit. depositor is null when nothing was deposited. */
 export type DepositInfo = {
@@ -37,27 +37,23 @@ export type DepositInfo = {
   agentToken: string | null;
   /** Who a forfeit pays, fixed at deposit time. null when nobody can be paid. */
   forfeitTo: string | null;
+  /** Which deposit on this PR and agent it is, from 1. 0 when nothing was deposited. */
+  round: number;
 };
 
 /**
- * A deposit only counts when the agent's own owner paid at least the repo's minimum, for this
- * agent, and a forfeit would pay exactly the repo's maintainer account (or nobody, when the repo
- * names none, so a forfeit can never pay an account of the agent's choosing).
+ * A deposit only counts when it is held, at least the repo's minimum, and a forfeit would pay
+ * exactly the repo's maintainer account (or nobody, when the repo names none, so a forfeit can
+ * never pay an account of the agent's choosing). The contract already guarantees the depositor
+ * is the agent's owner or agent wallet.
  */
 export function depositSatisfies(
   info: DepositInfo,
-  req: {
-    ownerAccount: string;
-    minMicroCcd: bigint;
-    agentToken: string;
-    forfeitTo: string | null;
-  },
+  req: { minMicroCcd: bigint; forfeitTo: string | null },
 ): boolean {
   return (
     info.status === "held" &&
-    info.depositor === req.ownerAccount &&
     info.amountMicroCcd >= req.minMicroCcd &&
-    info.agentToken === req.agentToken &&
     info.forfeitTo === req.forfeitTo
   );
 }
@@ -65,15 +61,15 @@ export function depositSatisfies(
 export type TxResult = { txHash: string };
 
 /**
- * Implemented in packages/chain, called by apps/app. Deposits are keyed by PR and depositor, so
- * a stranger's deposit under the same PR key can never block or stand in for the owner's.
+ * Implemented in packages/chain, called by apps/app. Deposits are keyed by PR and agent token:
+ * only the agent's owner or agent wallet can deposit under a token, so nobody can squat it. A
+ * verdict names the deposit's round, so it can only settle the deposit it was signed for.
  */
 export interface DepositClient {
-  status(prKey: string, depositor: string): Promise<DepositStatus>;
-  info(prKey: string, depositor: string): Promise<DepositInfo>;
-  release(prKey: string, depositor: string): Promise<TxResult>;
+  info(prKey: string, agentToken: string): Promise<DepositInfo>;
+  release(prKey: string, agentToken: string, round: number): Promise<TxResult>;
   /** Pays the `forfeit_to` account the depositor named when depositing. */
-  forfeit(prKey: string, depositor: string): Promise<TxResult>;
+  forfeit(prKey: string, agentToken: string, round: number): Promise<TxResult>;
 }
 
 /** Posts a Byline anchor (see anchor.ts) on chain with RegisterData, and reads one back. */

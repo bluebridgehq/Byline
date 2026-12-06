@@ -18,58 +18,60 @@ const fakeTx = (...parts: string[]): TxResult => ({
 export class MockDepositClient implements DepositClient {
   private readonly deposits = new Map<string, DepositInfo>();
 
-  /** Test helper: pretend `depositor` paid a deposit for this PR. */
+  /** Test helper: pretend `depositor` paid a deposit for agent `agentToken` on this PR. */
   hold(
     prKey: string,
-    depositor = "mock-owner",
+    agentToken = "1",
     amountMicroCcd = 10_000_000n,
-    terms: { agentToken?: string; forfeitTo?: string | null } = {},
+    terms: { depositor?: string; forfeitTo?: string | null } = {},
   ): void {
-    this.deposits.set(slot(prKey, depositor), {
+    const prev = this.deposits.get(slot(prKey, agentToken));
+    if (prev?.status === "held") throw new Error(`a deposit is already held for ${prKey}`);
+    this.deposits.set(slot(prKey, agentToken), {
       status: "held",
-      depositor,
+      depositor: terms.depositor ?? "mock-owner",
       amountMicroCcd,
-      agentToken: terms.agentToken ?? "1",
+      agentToken,
       forfeitTo: terms.forfeitTo === undefined ? "mock-maintainer" : terms.forfeitTo,
+      round: (prev?.round ?? 0) + 1,
     });
   }
 
-  async status(prKey: string, depositor: string): Promise<DepositStatus> {
-    return (await this.info(prKey, depositor)).status;
-  }
-
-  async info(prKey: string, depositor: string): Promise<DepositInfo> {
+  async info(prKey: string, agentToken: string): Promise<DepositInfo> {
     return (
-      this.deposits.get(slot(prKey, depositor)) ?? {
+      this.deposits.get(slot(prKey, agentToken)) ?? {
         status: "none",
         depositor: null,
         amountMicroCcd: 0n,
         agentToken: null,
         forfeitTo: null,
+        round: 0,
       }
     );
   }
 
-  async release(prKey: string, depositor: string): Promise<TxResult> {
-    this.settle(prKey, depositor, "released");
-    return fakeTx("release", prKey, depositor);
+  async release(prKey: string, agentToken: string, round: number): Promise<TxResult> {
+    this.settle(prKey, agentToken, round, "released");
+    return fakeTx("release", prKey, agentToken, String(round));
   }
 
-  async forfeit(prKey: string, depositor: string): Promise<TxResult> {
-    const to = (await this.info(prKey, depositor)).forfeitTo;
+  async forfeit(prKey: string, agentToken: string, round: number): Promise<TxResult> {
+    const to = (await this.info(prKey, agentToken)).forfeitTo;
     if (!to) throw new Error(`deposit for ${prKey} names no forfeit recipient`);
-    this.settle(prKey, depositor, "forfeited");
-    return fakeTx("forfeit", prKey, depositor, to);
+    this.settle(prKey, agentToken, round, "forfeited");
+    return fakeTx("forfeit", prKey, agentToken, String(round), to);
   }
 
-  private settle(prKey: string, depositor: string, next: DepositStatus): void {
-    const d = this.deposits.get(slot(prKey, depositor));
+  private settle(prKey: string, agentToken: string, round: number, next: DepositStatus): void {
+    const d = this.deposits.get(slot(prKey, agentToken));
     if (d?.status !== "held") throw new Error(`no held deposit for ${prKey}`);
-    this.deposits.set(slot(prKey, depositor), { ...d, status: next });
+    if (d.round !== round)
+      throw new Error(`deposit for ${prKey} is round ${d.round}, not ${round}`);
+    this.deposits.set(slot(prKey, agentToken), { ...d, status: next });
   }
 }
 
-const slot = (prKey: string, depositor: string) => `${prKey}|${depositor}`;
+const slot = (prKey: string, agentToken: string) => `${prKey}|${agentToken}`;
 
 export class MockAnchorer implements Anchorer {
   readonly posted = new Map<string, Uint8Array>();

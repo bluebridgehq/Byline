@@ -18,44 +18,33 @@ describe("isPrKey", () => {
 describe("depositSatisfies", () => {
   const OWNER = "4AyviNdwpaUvdaRNVenfK1kEFk1vm2oWcZSqyrE6LRbMBBdg9v";
   const MAINTAINER = "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST";
-  const req = {
-    ownerAccount: OWNER,
-    minMicroCcd: 10_000_000n,
-    agentToken: "1646",
-    forfeitTo: MAINTAINER,
-  };
+  const req = { minMicroCcd: 10_000_000n, forfeitTo: MAINTAINER };
   const held = (over: Partial<DepositInfo> = {}): DepositInfo => ({
     status: "held",
     depositor: OWNER,
     amountMicroCcd: 10_000_000n,
     agentToken: "1646",
     forfeitTo: MAINTAINER,
+    round: 1,
     ...over,
   });
 
-  it("accepts the owner's own deposit of at least the minimum", () => {
+  it("accepts a held deposit of at least the minimum, from the owner or the agent wallet", () => {
     expect(depositSatisfies(held(), req)).toBe(true);
+    // The contract only takes deposits from the agent's owner or its agent wallet.
+    expect(depositSatisfies(held({ depositor: MAINTAINER }), req)).toBe(true);
+    expect(depositSatisfies(held({ round: 4 }), req)).toBe(true);
   });
 
-  it("rejects dust, someone else's deposit, and settled or missing deposits", () => {
+  it.each(["released", "forfeited", "waived", "reclaimed", "none"] as const)(
+    "rejects a deposit that is %s",
+    (status) => {
+      expect(depositSatisfies(held({ status }), req)).toBe(false);
+    },
+  );
+
+  it("rejects dust, and one a forfeit would pay to someone else", () => {
     expect(depositSatisfies(held({ amountMicroCcd: 1n }), req)).toBe(false);
-    expect(
-      depositSatisfies(
-        held({ depositor: "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST" }),
-        req,
-      ),
-    ).toBe(false);
-    expect(depositSatisfies(held({ status: "released" }), req)).toBe(false);
-    expect(
-      depositSatisfies(
-        { status: "none", depositor: null, amountMicroCcd: 0n, agentToken: null, forfeitTo: null },
-        req,
-      ),
-    ).toBe(false);
-  });
-
-  it("rejects a deposit for another agent or one a forfeit would pay to someone else", () => {
-    expect(depositSatisfies(held({ agentToken: "7" }), req)).toBe(false);
     expect(depositSatisfies(held({ forfeitTo: OWNER }), req)).toBe(false);
     expect(depositSatisfies(held({ forfeitTo: null }), req)).toBe(false);
   });
