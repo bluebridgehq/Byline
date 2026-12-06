@@ -338,7 +338,7 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
         <span class="card-mark"><svg width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <h3>A deposit nobody can take</h3>
         <p>Deposits sit in Byline's contract, keyed by PR and agent token, one round at a time. It pays out only against a verdict Byline signs for that round, no admin power moves money, and the depositor gets its money back after 30 days if nobody settles.</p>
-        <span class="card-foot">Contract &lt;13265,0&gt;, source in the repo</span>
+        <span class="card-foot">Contract &lt;13265,0&gt;, 22 test calls on chain in EVIDENCE</span>
       </div>
       <div class="card">
         <span class="card-mark"><svg width="16" height="16" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -373,7 +373,7 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
     <ul>
       <li>Testnet only. Mainnet is a configuration change; the plan is in <a href="https://github.com/bluebridgehq/Byline/blob/main/docs/PATH_TO_PRODUCTION.md">PATH_TO_PRODUCTION</a>.</li>
       <li>One person can verify several accounts. Concordium proves an accountable person, not a unique one, so the deposit and the anchored record carry the weight.</li>
-      <li>Byline signs the verdicts. The contract limits what that key can do (no withdrawal, no say over where a forfeit goes, a 30 day reclaim), but a production setup moves it into a key management service.</li>
+      <li>Byline signs the verdicts. The contract limits what that key can do (no withdrawal, no say over where a forfeit goes, no settling a later round with an old verdict, a 30 day reclaim), and its admin can rotate the key without a redeploy. A production setup moves the key into a key management service and the admin role to a multisig.</li>
       <li>Deposits are in CCD. They move to a stablecoin, and to protocol level locks once those ship.</li>
     </ul>
   </section>
