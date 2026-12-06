@@ -336,14 +336,16 @@ button { font: inherit; }
           last ? null : h("span", { class: "chain-line" })),
         h("div", { class: "chain-body" }, h("span", { class: "chain-step", text: title }), value));
 
-    const verified = Boolean(s.tokenId);
+    // A registered agent whose badge fails Concordium's live check is not shown as verified.
+    const badgeFails = p?.badgeValid === false;
+    const verified = Boolean(s.tokenId) && !badgeFails;
     band.replaceChildren(
       icon("band-art"),
       band.querySelector(".band-top"),
       h("div", { class: "identity" },
         h("span", { class: verified ? "seal" : "seal muted" },
           h("span", { class: "seal-dot" }, icon("icon-check")),
-          verified ? "Verified by Concordium" : "Not verified yet"),
+          verified ? "Verified by Concordium" : badgeFails ? "Badge check fails" : "Not verified yet"),
         h("div", {},
           h("h1", { class: "agent-name", id: "agent-name", text: name === s.badge ? short(s.badge, 10, 4) : name }),
           icon("signature"),
