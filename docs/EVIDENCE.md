@@ -96,10 +96,10 @@ Each call below was sent to `<13265,0>` for real and read back after finalizatio
 
 The first real deposit on v4 came from a live run on 6 Dec, [PR 31](https://github.com/bluebridgehq/byline-demo/pull/31), started from the judges page right after the hosted app moved to `<13265,0>` and merged by the judge:
 
-| Step    | What the chain shows |
-| ------- | -------------------- |
+| Step    | What the chain shows                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Deposit | [275c354d](https://ccdexplorer.io/testnet/transaction/275c354d369ea1399d219b472dedf8424ba7fc5708bb03d7270b3188e028fcaa): 10 CCD held for `byline-demo#31` and token 1646, round 1, forfeit account `4TptvmHb…gamK8` |
-| Refund  | [90bc94da](https://ccdexplorer.io/testnet/transaction/90bc94da5a36d67de37493d08acabb94bfb70fd9cd400f06d8c9170a3da22f94): the round 1 release verdict pays the 10 CCD back to the account that paid it |
+| Refund  | [90bc94da](https://ccdexplorer.io/testnet/transaction/90bc94da5a36d67de37493d08acabb94bfb70fd9cd400f06d8c9170a3da22f94): the round 1 release verdict pays the 10 CCD back to the account that paid it               |
 
 Reading the record back shows round 1, released. `pnpm check:live` then passed 8 of 8 against the hosted app, with 0 CCD held across all deposit contracts.
 
