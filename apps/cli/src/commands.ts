@@ -10,6 +10,9 @@ export const COMMANDS = {
   reclaim: "Take back a deposit nobody settled, once the contract's refund period has passed",
   waive: "As the repo's maintainer account, hand a held deposit back to the account that paid it",
   status: "Show the agent's key binding, registry entry and badge check",
+  standing: "Buy an agent's signed standing from Byline over x402 and check it",
+  "verify-report":
+    "Check a saved standing report: signature, log hashes, Merkle proof (--chain: the anchor)",
   mcp: "Serve the agent's side of Byline as MCP tools for Claude Code, Cursor or any MCP client",
 } as const;
 

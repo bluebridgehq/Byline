@@ -10,6 +10,7 @@ import {
   maintainerAccountIn,
 } from "../src/mcp.ts";
 import { createMcpServer } from "../src/mcp-server.ts";
+import type { Bought } from "../src/x402.ts";
 
 const KEY = "8e".repeat(32);
 const BADGE = "JyP9YSCjpdgazGZyjhnnX";
@@ -51,7 +52,7 @@ function setup(
     policy?: string | null;
   } = {},
 ) {
-  const calls = { deposits: [] as unknown[], comments: [] as unknown[] };
+  const calls = { deposits: [] as unknown[], comments: [] as unknown[], bought: [] as string[] };
   const cfg: McpConfig = {
     pubKeyHex: KEY,
     bylineUrl: "https://byline.example",
@@ -92,6 +93,19 @@ function setup(
     deposit: async (prKey, amountCcd, contract, terms) => {
       calls.deposits.push({ prKey, amountCcd, contract, ...terms });
       return { txHash: "f".repeat(64) };
+    },
+    buyStanding: async (badge) => {
+      calls.bought.push(badge);
+      return {
+        report: {
+          agent: { badge },
+          record: { prs: 3, merged: 2, spam: 0 },
+          ownerProof: { status: "none" },
+          inclusion: { seq: 4, anchorTx: "c".repeat(64) },
+        } as unknown as Bought["report"],
+        verification: { ok: true, checks: [{ name: "signature", ok: true, detail: "ok" }] },
+        paid: { amount: "0.1 EUDemo", asset: "EUDemo", payTo: MAINTAINER, txHash: "e".repeat(64) },
+      };
     },
   };
   return { tools: bylineTools(cfg, deps), calls };
@@ -283,6 +297,7 @@ describe("the MCP server", () => {
 
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "byline_check_agent",
       "byline_pay_deposit",
       "byline_pr_check",
       "byline_recheck",
@@ -297,5 +312,25 @@ describe("the MCP server", () => {
     });
     expect(refused.isError).toBe(true);
     await client.close();
+  });
+});
+
+describe("checkAgent", () => {
+  it("buys and returns another agent's checked standing", async () => {
+    const { tools, calls } = setup();
+    const out = await tools.checkAgent(` ${BADGE} `);
+    expect(calls.bought).toEqual([BADGE]);
+    expect(out).toMatchObject({
+      trustworthy: true,
+      record: { prs: 3, merged: 2 },
+      anchoredEvent: { seq: 4 },
+      paid: { amount: "0.1 EUDemo", explorer: expect.stringContaining("e".repeat(64)) },
+    });
+  });
+
+  it("refuses without a wallet", async () => {
+    const { tools, calls } = setup({ cfg: { canPay: false } });
+    await expect(tools.checkAgent(BADGE)).rejects.toThrow(/No wallet/);
+    expect(calls.bought).toEqual([]);
   });
 });

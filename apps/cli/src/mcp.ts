@@ -4,6 +4,7 @@
 // from the agent: the agent can only pay what Byline's check asks, on its own PRs, under the cap.
 import type { BadgeCheck, KeyRegistration } from "@byline/core";
 import { isPrKey } from "@byline/core";
+import type { Bought } from "./x402.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
 export const DEFAULT_APP_SLUG = "byline-by-bluebridgehq";
@@ -55,6 +56,8 @@ export type McpDeps = {
     contract: string,
     terms: { agentToken: string; forfeitTo: string | null },
   ) => Promise<{ txHash: string }>;
+  /** Buys another agent's signed standing over x402, from the owner's wallet, under the caps. */
+  buyStanding: (badge: string) => Promise<Bought>;
 };
 
 export type DepositAsk = {
@@ -268,6 +271,28 @@ export function bylineTools(cfg: McpConfig, deps: McpDeps) {
         txHash,
         explorer: explorer(txHash),
         next: "The deposit is final on chain. Call byline_recheck so Byline looks again.",
+      };
+    },
+
+    async checkAgent(badge: string) {
+      if (!cfg.canPay) {
+        throw new ToolError("No wallet was given to this server, so it cannot pay. Ask the owner.");
+      }
+      const { report, verification, paid } = await deps.buyStanding(badge.trim());
+      return {
+        trustworthy: verification.ok,
+        agent: report.agent,
+        record: report.record,
+        ownerProof: report.ownerProof,
+        anchoredEvent: report.inclusion
+          ? { seq: report.inclusion.seq, anchorTx: explorer(report.inclusion.anchorTx) }
+          : null,
+        checks: verification.checks,
+        paid: { ...paid, explorer: paid.txHash ? explorer(paid.txHash) : null },
+        page: `${cfg.bylineUrl}/a/${report.agent.badge}`,
+        next: verification.ok
+          ? "The report is signed by Byline and its events check out. Weigh the record yourself."
+          : "Some checks failed: do not rely on this report.",
       };
     },
 

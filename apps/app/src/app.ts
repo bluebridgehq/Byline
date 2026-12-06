@@ -55,6 +55,7 @@ import { siteHandler } from "./site.ts";
 import { standingHandler } from "./standing.ts";
 import { openStore, type Store } from "./store.ts";
 import { addVouch, findEntry, isGithubLogin, VOUCH_FILES } from "./vouch.ts";
+import { type X402Setup, x402FromEnv, x402Handler } from "./x402.ts";
 
 export const CHECK_NAME = "Verified by Concordium";
 
@@ -231,6 +232,21 @@ export function createApp(deps: AppDeps = {}) {
     // Public standing API. Only a real server has addHandler; tests call the handler directly.
     try {
       options?.addHandler(standingHandler(getStore, getRegistry, getAnchorer));
+      let x402: Promise<X402Setup | null> | undefined;
+      const getX402 = () => {
+        x402 ??= x402FromEnv()
+          .then((s) => {
+            if ("disabled" in s) app.log.info(`x402 standing is off: ${s.disabled}`);
+            return "disabled" in s ? null : s;
+          })
+          .catch((err) => {
+            app.log.error({ err }, "x402 setup failed, will retry");
+            x402 = undefined;
+            return null;
+          });
+        return x402;
+      };
+      options?.addHandler(x402Handler(getStore, getX402));
       // Card hosting reads the chain fresh: a cached entry could still hold the old hash.
       const publicUrl = process.env.PUBLIC_URL;
       const fresh = () => new RegistryClient(registryConfigFromEnv());

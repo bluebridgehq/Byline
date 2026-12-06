@@ -11,7 +11,10 @@
   "dependencies": {
     "@byline/chain": "workspace:*",
     "@byline/core": "workspace:*",
+    "@concordium/web-sdk": "12.1.0",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@x402/concordium": "2.32.0",
+    "@x402/core": "2.32.0",
     "zod": "4.6.7"
   }
 }
