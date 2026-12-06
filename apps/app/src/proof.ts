@@ -312,7 +312,9 @@ async function depositsClaim(ctx: Ctx): Promise<ClaimResult> {
     );
     const words = { held: "held", released: "refunded", forfeited: "forfeited" } as const;
     const problems: string[] = [];
-    if (info.status !== d.expect)
+    // A waive or a reclaim settles a deposit without Byline, and only ever pays the depositor.
+    const returned = d.expect === "held" && info.status === "released";
+    if (info.status !== d.expect && !returned)
       problems.push(`the contract says ${info.status}, the log says ${words[d.expect]}`);
     if (d.amountMicroCcd && info.amountMicroCcd !== BigInt(d.amountMicroCcd)) {
       problems.push(
@@ -330,7 +332,11 @@ async function depositsClaim(ctx: Ctx): Promise<ClaimResult> {
     evidence.push({
       label: `${d.key}, ${words[d.expect]}`,
       ok: problems.length === 0,
-      note: problems.join("; ") || `${ccd(info.amountMicroCcd)}, matches the contract`,
+      note:
+        problems.join("; ") ||
+        (returned
+          ? `${ccd(info.amountMicroCcd)}, returned to the depositor outside Byline (waived by the maintainer account or reclaimed)`
+          : `${ccd(info.amountMicroCcd)}, matches the contract`),
       ...(d.tx ? { tx: d.tx, url: explorerTx(d.tx) } : {}),
     });
   }
