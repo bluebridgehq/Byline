@@ -6,7 +6,7 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 
 | What                   | Where                                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Deposit contract       | [`<13264,0>`](https://ccdexplorer.io/testnet/instance/13264/0)                                                                                   |
+| Deposit contract       | [`<13265,0>`](https://ccdexplorer.io/testnet/instance/13265/0)                                                                                   |
 | Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                              |
 | Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                                                    |
 | Live run               | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                   |
@@ -55,7 +55,48 @@ Each owner proved with Concordium ID that they are 18 or older and their ID docu
 
 An audit on 4 Dec found two problems in the first contract: anyone could block an owner's deposit by depositing dust under the same PR first, and a lost verdict key would lock deposits for good. The second contract keyed deposits by PR and depositor, and let a depositor reclaim a deposit nobody settled after 30 days.
 
-The current contract (v3, 6 Dec) keeps both fixes and closes two more gaps. On every deposit it asks the CIS-8004 Agent Registry `<12802,0>`, contract to contract, that the agent token exists, is Active, and belongs to the account paying. It fixes the account a forfeit pays when the deposit is made, so a verdict carries no recipient and even a stolen verdict key cannot send a deposit anywhere else. That account can also hand a deposit back on its own (`waive`).
+The current contract (v4, 6 Dec) is the final one. It keys deposits by PR and agent token instead of by depositor, so Byline finds a deposit whether the agent's owner or its registered agent wallet paid it, and nobody else can pay under that token. Each new deposit on the same PR and agent after a settled one is the next round, and a verdict names its round, so an old verdict can never settle a later deposit. It also checks the PR key format on chain, requires the forfeit account to exist and to sit outside the agent's side (not the depositor, the owner or the agent wallet), records a waive and a reclaim as their own statuses, and rejects a refund window of zero at init. The admin can rotate the verdict key, move the registry address, pause new deposits (held ones still settle) and hand the role over in two steps. None of these moves money, and there is no upgrade.
+
+The app changed with it: a held deposit that does not count (below the minimum, or naming another forfeit account) is refunded by Byline at once and logged, so the agent can pay a correct one, and the MCP tools pay from the owner's wallet or the agent's own.
+
+| What     | Proof                                                                                                                   |
+| -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Instance | [`<13265,0>`](https://ccdexplorer.io/testnet/instance/13265/0), module `cdd9cefb`                                       |
+| Deploy   | [c867f75b](https://ccdexplorer.io/testnet/transaction/c867f75b4dfdfb1425a1250d76795304826ef4677ecb2d93940b64536d0b0103) |
+| Init     | [982684f7](https://ccdexplorer.io/testnet/transaction/982684f79e7e3c0ab86bca1f1d5113b982385a5b8c796c91d6a81aef513ab989) |
+
+### Test transactions on v4, 6 Dec
+
+Each call below was sent to `<13265,0>` for real and read back after finalization. The rejected ones cost only the fee. Reading the record back after the last call shows round 2, waived, and the contract held 0 CCD.
+
+| Call                                                                                 | Result                            | Transaction                                                                                                             |
+| ------------------------------------------------------------------------------------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Deposit with a PR key that has no `#number`                                          | rejected, `InvalidPrKey`          | [a9982cb4](https://ccdexplorer.io/testnet/transaction/a9982cb4fc46c754d914e04b85dac9b966bbdbba64d7027a2d0d010bd220e6de) |
+| Deposit whose forfeit would pay the depositor                                        | rejected, `ForfeitToAgent`        | [f9cc73ab](https://ccdexplorer.io/testnet/transaction/f9cc73ab7d0a094d2a60f4f9a34fc43e37d40ec4e1aa6820868af383fb47e257) |
+| Deposit whose forfeit account does not exist                                         | rejected, `ForfeitAccountMissing` | [101fa316](https://ccdexplorer.io/testnet/transaction/101fa3168a367a7a1002dcacba001ac689a803aa9ba8f9af398787aafb798a99) |
+| Deposit as token 1646 from an account that is neither its owner nor its agent wallet | rejected, `NotAgentOwner`         | [2ded5098](https://ccdexplorer.io/testnet/transaction/2ded509869ec4e929e39720b04f1c2ed5aadcdb76e7ea79775508e22927902e3) |
+| Round 1: 1 CCD deposit by the owner of token 1646 on `byline-demo#9101`              | held, round 1                     | [9ef450fc](https://ccdexplorer.io/testnet/transaction/9ef450fc5229186590d6ec328ae034b82591b16a27ee1f6d3b32dfc988f0ab23) |
+| Second deposit while round 1 is held                                                 | rejected, `AlreadyDeposited`      | [17375d8d](https://ccdexplorer.io/testnet/transaction/17375d8d797074632a041f9e6da325d27e800cb2a545cf74f0ac42f56c77d7f2) |
+| Reclaim by an account that did not pay                                               | rejected, `NotDepositor`          | [4ba9eead](https://ccdexplorer.io/testnet/transaction/4ba9eead6fc571295e2169f6c4ee22efc79754fc0fa165f18402cb2da2d12dbc) |
+| Reclaim by the depositor before 30 days                                              | rejected, `TooEarly`              | [88a3b67f](https://ccdexplorer.io/testnet/transaction/88a3b67f6a971d90e6a294e02862e458beca54282604a65a7e5a5cab0daf0d25) |
+| Release verdict for round 2 while round 1 is held                                    | rejected, `WrongRound`            | [82e49182](https://ccdexplorer.io/testnet/transaction/82e49182c8a59e1bdab1431841025c3f688d371799ec8f271373de8a514bb2d9) |
+| Release verdict signed with another key                                              | rejected, `InvalidSignature`      | [b0a77b9a](https://ccdexplorer.io/testnet/transaction/b0a77b9ab8e6d03e6009c1599d71962a794d1aa8f1fdfb94f00d51eac7560dc9) |
+| Release verdict for round 1                                                          | 1 CCD refunded to the owner       | [9526437c](https://ccdexplorer.io/testnet/transaction/9526437ce73d1ef71f770222b8d87fda2877186a6193b797545b26afa9445d6f) |
+| The same release verdict again                                                       | rejected, `DepositNotHeld`        | [430bda50](https://ccdexplorer.io/testnet/transaction/430bda50224cbb83fc7be1182b2aba1b98a86509bd6c0f1aee0021044d1b59ae) |
+| Round 2: new deposit on the same PR and agent                                        | held, round 2                     | [901acae6](https://ccdexplorer.io/testnet/transaction/901acae641c86f1e71c027e8abc074be3068e794d070f6967457ae44a0e1c01e) |
+| Old round 1 forfeit verdict sent against round 2                                     | rejected, `WrongRound`            | [e049deb0](https://ccdexplorer.io/testnet/transaction/e049deb030999e0bdbb3a13144a4e4d9be4d9699052092f54f440dd602230d8a) |
+| Pause by an account that is not the admin                                            | rejected, `NotAdmin`              | [cef23045](https://ccdexplorer.io/testnet/transaction/cef2304551769e01dbe590c194b7e79daa4c8222636cf8adec6ceef4adb7ac86) |
+| Pause new deposits, by the admin                                                     | paused                            | [03b34eeb](https://ccdexplorer.io/testnet/transaction/03b34eeb4a9bf47d05b31528ae9da2ff324ba58027e48c15fa9a9c0c876c0ac8) |
+| Deposit on another PR while paused                                                   | rejected, `DepositsPaused`        | [4e0d84c2](https://ccdexplorer.io/testnet/transaction/4e0d84c206b9418cd5b947274514aea857d8ee475d35c1adabb54f738d10e5d3) |
+| Waive of round 2 by the maintainer account, while paused                             | 1 CCD paid back to the owner      | [7b65d4f1](https://ccdexplorer.io/testnet/transaction/7b65d4f161f35898039fbb40f05a0c55d37f5793f071d310342d954450da7423) |
+| Unpause, by the admin                                                                | unpaused                          | [f63625fd](https://ccdexplorer.io/testnet/transaction/f63625fd85262bda5d5159a29c351fb8d2986a71612911a8e1a67e619af07d89) |
+| Verdict key change by an account that is not the admin                               | rejected, `NotAdmin`              | [c4d6b1ca](https://ccdexplorer.io/testnet/transaction/c4d6b1ca98f1c3d63dae0042461a7b74d7623fc51dbb54bf8df3bb3ee68b0179) |
+| Verdict key set by the admin (to the same key)                                       | key set                           | [723abd89](https://ccdexplorer.io/testnet/transaction/723abd8958a1a5e4cd09179ca4655dab33456a03b14b3770ae06ba6c78fa1295) |
+| Accept admin with no proposal                                                        | rejected, `NotPendingAdmin`       | [34829b18](https://ccdexplorer.io/testnet/transaction/34829b18d74ce1f553cfecf183d0b73be140dea31fb815b1d3a59dec4679ebf3) |
+
+### v3
+
+The third contract (v3, 6 Dec) kept both fixes and closed two more gaps. On every deposit it asks the CIS-8004 Agent Registry `<12802,0>`, contract to contract, that the agent token exists, is Active, and belongs to the account paying. It fixes the account a forfeit pays when the deposit is made, so a verdict carries no recipient and even a stolen verdict key cannot send a deposit anywhere else. That account can also hand a deposit back on its own (`waive`).
 
 | What     | Proof                                                                                                                   |
 | -------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -72,7 +113,7 @@ The first deposit on v3 came from a live run on 6 Dec, [PR 30](https://github.co
 
 ### Audit of v3 and test transactions, 6 Dec
 
-A second audit of v3 found no way to move a deposit anywhere the contract does not allow. It found gaps in the app around the contract, all fixed without a redeploy: the proof page now accepts a deposit the maintainer handed back or the agent reclaimed, the check explains a deposit that cannot count (wrong terms, or the PR already had one) instead of printing a command the contract would reject, the check takes a deposit only if its forfeit account is exactly the repo's `maintainer_account`, and the MCP tools pay only from the agent owner's wallet. Two limits stay by design: the contract takes one deposit per PR and paying account for good, and it does not check that the forfeit account exists (a forfeit to a missing account fails, and the deposit stays refundable).
+A second audit of v3 found no way to move a deposit anywhere the contract does not allow. It found gaps in the app around the contract, all fixed without a redeploy: the proof page now accepts a deposit the maintainer handed back or the agent reclaimed, the check explains a deposit that cannot count (wrong terms, or the PR already had one) instead of printing a command the contract would reject, the check takes a deposit only if its forfeit account is exactly the repo's `maintainer_account`, and the MCP tools pay only from the agent owner's wallet. Two limits stay by design: the contract takes one deposit per PR and paying account for good, and it does not check that the forfeit account exists (a forfeit to a missing account fails, and the deposit stays refundable). v4 closes both.
 
 Each call below was sent to `<13264,0>` for real on 6 Dec and read back after finalization. The rejected ones cost only the fee.
 

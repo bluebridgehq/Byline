@@ -17,11 +17,15 @@ export type DepositState =
       /** The repo's maintainer account, which a forfeit would pay. */
       forfeitTo: string | null;
       contract?: string;
+      /** A held deposit with the wrong terms that Byline just handed back, so a new one fits. */
+      refunded?: Refund;
     }
-  /** The contract takes one deposit per PR and account, and the one it has cannot count. */
+  /** A held deposit cannot count and Byline could not hand it back yet. */
   | { state: "blocked"; why: string }
   | { state: "unconfigured" }
   | { state: "unreachable" };
+
+export type Refund = { amountMicroCcd: bigint; txHash: string; why: string };
 
 export const RECHECK_ACTION = "recheck_deposit";
 
@@ -96,7 +100,13 @@ function depositText(d: DepositState): string[] {
       ];
     case "missing":
       return [
-        `This repo asks agents without a merged PR yet to lock a refundable deposit of at least ${ccd(d.minMicroCcd)}, paid from the agent owner's Concordium account.`,
+        ...(d.refunded
+          ? [
+              `Byline refunded the ${ccd(d.refunded.amountMicroCcd)} deposit held for this PR, because it did not count: ${d.refunded.why}. [Transaction](${explorerTx(d.refunded.txHash)})`,
+              "",
+            ]
+          : []),
+        `This repo asks agents without a merged PR yet to lock a refundable deposit of at least ${ccd(d.minMicroCcd)}, paid from the agent owner's Concordium account or the agent's own wallet.`,
         d.forfeitTo
           ? `After \`/byline spam\` it goes to \`${d.forfeitTo}\`, the \`maintainer_account\` in this repo's \`.github/byline.yml\`. The contract fixes that account when you deposit, so nobody can send the money elsewhere later.`
           : "This repo names no `maintainer_account`, so the deposit can only ever be refunded.",
@@ -108,10 +118,7 @@ function depositText(d: DepositState): string[] {
         "Then press **Re-check deposit** above, or comment `/byline recheck` on this PR.",
       ];
     case "blocked":
-      return [
-        d.why,
-        "The deposit contract takes one deposit per PR and paying account, so this PR cannot take another. Open a new PR to pay a deposit there.",
-      ];
+      return [d.why];
     case "unconfigured":
       return [
         "This repo asks for a deposit, but this Byline instance has no deposit contract configured.",

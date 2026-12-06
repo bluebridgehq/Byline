@@ -7,8 +7,11 @@ import {
   createGrpcClient,
   DEPOSIT_CONTRACT_NAME,
   deserializeDepositRecord,
+  deserializeLegacyDepositRecord,
+  isLegacyDepositContract,
   jsonSafe,
   serializeDepositKey,
+  serializeLegacyDepositKey,
 } from "./deposit.ts";
 import type { GrpcConfig } from "./submit.ts";
 
@@ -40,7 +43,11 @@ export interface ChainReader {
   /** Token transfers in a finalized transaction, or null when it is not finalized. */
   tokenTransfers(txHash: string): Promise<TokenTransferEvent[] | null>;
   /** A deposit in `contract`, or in the reader's own deposit contract when none is given. */
-  depositInfo(prKey: string, depositor: string, contract?: ContractRef): Promise<DepositInfo>;
+  depositInfo(
+    prKey: string,
+    who: { depositor: string; agentToken: string },
+    contract?: ContractRef,
+  ): Promise<DepositInfo>;
   /** A deposit contract's CCD balance, in microCCD. */
   contractBalance(contract?: ContractRef): Promise<bigint>;
 }
@@ -142,20 +149,30 @@ export class ConcordiumReader implements ChainReader {
     return out;
   }
 
+  /**
+   * A deposit as the contract it was made on records it. Earlier contracts key deposits by
+   * depositor, the current one by agent token.
+   */
   async depositInfo(
     prKey: string,
-    depositor: string,
+    who: { depositor: string; agentToken: string },
     contract: ContractRef = this.contract,
   ): Promise<DepositInfo> {
+    const legacy = isLegacyDepositContract(contract);
+    const key = legacy
+      ? serializeLegacyDepositKey(prKey, who.depositor)
+      : serializeDepositKey(prKey, who.agentToken);
     const res = await this.client.invokeContract({
       contract: ContractAddress.create(contract.index, contract.subindex),
       method: ReceiveName.fromString(`${DEPOSIT_CONTRACT_NAME}.view_deposit`),
-      parameter: Parameter.fromHexString(serializeDepositKey(prKey, depositor).toString("hex")),
+      parameter: Parameter.fromHexString(key.toString("hex")),
     });
     if (!res || res.tag === "failure" || !res.returnValue) {
       throw new Error(`view_deposit failed: ${res ? jsonSafe(res) : "empty response"}`);
     }
-    return deserializeDepositRecord(res.returnValue.buffer);
+    return legacy
+      ? deserializeLegacyDepositRecord(res.returnValue.buffer)
+      : deserializeDepositRecord(res.returnValue.buffer, who.agentToken);
   }
 
   async contractBalance(contract: ContractRef = this.contract): Promise<bigint> {

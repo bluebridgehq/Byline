@@ -49,7 +49,7 @@ One always on Node service, which a small container runs. On chain, anchoring co
 
 ## 9. Operator keys in a key management service
 
-On testnet the operator's key and the verdict signing seed are files on the machine running Byline. On mainnet they move to a key management service or an HSM, and the app asks it for signatures without ever holding the keys. The operator key signs anchors, refunds and forfeits, so it gets its own spending limits and alerts. The deposit contract fixes its verdict key at init and has no admin, by design, and a depositor can already reclaim a deposit nobody settled after 30 days, so a lost key never locks funds. Rotating the key means a contract version that accepts a key update signed by the current key, so there is still no admin path.
+On testnet the operator's key and the verdict signing seed are files on the machine running Byline. On mainnet they move to a key management service or an HSM, and the app asks it for signatures without ever holding the keys. The operator key signs anchors, refunds and forfeits, so it gets its own spending limits and alerts. The deposit contract's admin can rotate the verdict key without a redeploy, and a depositor can already reclaim a deposit nobody settled after 30 days, so a lost key never locks funds. On mainnet the admin role moves to a multisig through the contract's two step handover.
 
 ## 10. Maintainers sign their own bounties
 

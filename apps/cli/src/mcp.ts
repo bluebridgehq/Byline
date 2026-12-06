@@ -238,13 +238,8 @@ export function bylineTools(cfg: McpConfig, deps: McpDeps) {
       if (!isPrKey(ask.prKey) || ask.prKey !== `${repo}#${pr}`) {
         throw new ToolError(`The check asks for a deposit on ${ask.prKey}, not on ${repo}#${pr}`);
       }
-      const { tokenId, ownerAccount } = await me();
-      // Byline looks only for the owner's deposit; one from any other account would sit unseen.
-      if (cfg.walletAddress !== ownerAccount) {
-        throw new ToolError(
-          `This server's wallet is ${cfg.walletAddress ?? "unknown"}, but Byline only counts a deposit from the agent's owner, ${ownerAccount}. Start the server with the owner's wallet.`,
-        );
-      }
+      // The contract takes a deposit only from the agent's owner or its registered wallet.
+      const { tokenId } = await me();
       if (ask.agentToken !== tokenId) {
         throw new ToolError(
           `The check asks for a deposit as agent token ${ask.agentToken}, but this agent is token ${tokenId}`,

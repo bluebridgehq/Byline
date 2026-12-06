@@ -231,7 +231,7 @@ async function cmdStatus(argv: string[]): Promise<number> {
 /** The --pr and --contract flags shared by deposit, reclaim and waive. */
 function depositTarget(flags: ReturnType<typeof parseFlags>["flags"]) {
   const prKey = requireStringFlag(flags, "pr");
-  // The contract has no admin path, so a deposit under a wrong key could never be paid out.
+  // The contract rejects a malformed key, so catch it before paying the fee.
   if (!isPrKey(prKey)) {
     throw new Error(
       `Invalid --pr "${prKey}", expected "owner/repo#number", e.g. bluebridgehq/byline-demo#7`,
@@ -248,14 +248,24 @@ function depositTarget(flags: ReturnType<typeof parseFlags>["flags"]) {
   return { prKey, contract: { index: index as number, subindex: subindex as number } };
 }
 
+/** The --agent flag: deposits are keyed by PR and agent token. */
+function agentTokenFlag(flags: ReturnType<typeof parseFlags>["flags"]): string {
+  const agentToken = requireStringFlag(flags, "agent");
+  if (!/^\d+$/.test(agentToken)) {
+    throw new Error(`Invalid --agent "${agentToken}", expected the agent's registry token id`);
+  }
+  return agentToken;
+}
+
 async function cmdReclaim(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);
   const agentWallet = loadWalletFile(resolvePath(requireStringFlag(flags, "wallet")));
   const { prKey, contract } = depositTarget(flags);
+  const agentToken = agentTokenFlag(flags);
   console.log(
-    `Reclaiming the deposit for ${prKey} from <${contract.index},${contract.subindex}>...`,
+    `Reclaiming the deposit for ${prKey}, agent ${agentToken}, from <${contract.index},${contract.subindex}>...`,
   );
-  const { txHash } = await submitReclaim({ contract, agentWallet, prKey });
+  const { txHash } = await submitReclaim({ contract, agentWallet, prKey, agentToken });
   console.log(`txHash:   ${txHash}`);
   console.log(`explorer: https://ccdexplorer.io/testnet/transaction/${txHash}`);
   return 0;
@@ -265,11 +275,11 @@ async function cmdWaive(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);
   const wallet = loadWalletFile(resolvePath(requireStringFlag(flags, "wallet")));
   const { prKey, contract } = depositTarget(flags);
-  const depositor = requireStringFlag(flags, "depositor");
+  const agentToken = agentTokenFlag(flags);
   console.log(
-    `Handing the deposit for ${prKey} back to ${depositor} from <${contract.index},${contract.subindex}>...`,
+    `Handing the deposit for ${prKey}, agent ${agentToken}, back to the account that paid it, from <${contract.index},${contract.subindex}>...`,
   );
-  const { txHash } = await submitWaive({ contract, wallet, prKey, depositor });
+  const { txHash } = await submitWaive({ contract, wallet, prKey, agentToken });
   console.log(`txHash:   ${txHash}`);
   console.log(`explorer: https://ccdexplorer.io/testnet/transaction/${txHash}`);
   return 0;
@@ -284,10 +294,7 @@ async function cmdDeposit(argv: string[]): Promise<number> {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error(`Invalid --amount "${amount}", must be > 0 CCD`);
   }
-  const agentToken = requireStringFlag(flags, "agent");
-  if (!/^\d+$/.test(agentToken)) {
-    throw new Error(`Invalid --agent "${agentToken}", expected the agent's registry token id`);
-  }
+  const agentToken = agentTokenFlag(flags);
   const forfeitTo = getStringFlag(flags, "forfeit-to") ?? null;
   // The account is fixed on chain for good, so it has to be the one the repo itself names.
   const repo = prKey.slice(0, prKey.indexOf("#"));
@@ -410,7 +417,7 @@ async function cmdSetup(argv: string[]): Promise<number> {
   return result.badgeValid ? 0 : 1;
 }
 
-const DEFAULT_DEPOSIT_CONTRACT = "13264,0";
+const DEFAULT_DEPOSIT_CONTRACT = "13265,0";
 
 async function cmdMcp(argv: string[]): Promise<number> {
   const { flags } = parseFlags(argv);

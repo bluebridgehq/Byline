@@ -56,7 +56,7 @@ function describe(e: StoredEvent): string {
     case "merged":
       return "Merged by a maintainer";
     case "released":
-      return `Refunded ${ccd(b.amountMicroCcd)} deposit to the agent owner${tx(b.txHash)}`;
+      return `Refunded ${ccd(b.amountMicroCcd)} deposit to the account that paid it${tx(b.txHash)}`;
     case "spam":
       return `Flagged as spam by ${code(b.by ?? "a maintainer")}${b.txHash ? `, ${ccd(b.amountMicroCcd)} deposit forfeited${tx(b.txHash)}` : ""}`;
     case "bounty": {

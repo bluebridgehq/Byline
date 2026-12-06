@@ -91,7 +91,7 @@ describe("evidencePack", () => {
     expect(text).toContain("| `abcdef1` | signed (SSH, Ed25519) | `SHA256:xyz` |");
     expect(text).toContain("| `1234567` | unsigned | |");
     expect(text).toContain(
-      `Refunded 10 CCD deposit to the agent owner ([transaction](https://ccdexplorer.io/testnet/transaction/${"aa".repeat(32)}))`,
+      `Refunded 10 CCD deposit to the account that paid it ([transaction](https://ccdexplorer.io/testnet/transaction/${"aa".repeat(32)}))`,
     );
     expect(text).toContain("Opened Vouch PR #9 on `.github/VOUCHED.td`");
     expect(text).toContain(`- Log head: seq 5, \`${store.head()?.hash}\``);

@@ -397,8 +397,10 @@ describe("Byline app", () => {
     const OWNER = "4Ayv"; // ownerAccount of the agent in healthyRegistry()
     const MAINTAINER = "4WAjVpdT8qMYPXNnA2vQFqBbK5mmhcf4XPVQyF8A1m5UXKXQ7t";
     const DEPOSIT_POLICY = `deposit:\n  required_for: new_agents\n  min_ccd: 10\nmaintainer_account: ${MAINTAINER}\n`;
-    /** What the deposit names: the agent in healthyRegistry() and the repo's maintainer. */
-    const TERMS = { agentToken: "1567", forfeitTo: MAINTAINER };
+    /** The agent in healthyRegistry(), and what its deposit names. */
+    const TOKEN = "1567";
+    const TERMS = { depositor: OWNER, forfeitTo: MAINTAINER };
+    const statusOf = async (token = TOKEN) => (await mock.info(KEY, token)).status;
     let mock: MockDepositClient;
 
     beforeEach(() => {
@@ -432,8 +434,8 @@ describe("Byline app", () => {
       ]);
     });
 
-    it("goes green once the agent's owner has deposited enough", async () => {
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+    it("goes green once a deposit for the agent is held", async () => {
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       const github = verifiedWithPolicy();
       await run(healthyRegistry());
 
@@ -443,47 +445,76 @@ describe("Byline app", () => {
       expect(sent.check?.actions).toBeUndefined();
     });
 
-    it("still asks the owner when only someone else deposited", async () => {
-      mock.hold(KEY, "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST", 10_000_000n, TERMS);
+    it("counts a deposit whoever paid it, since only the owner or agent wallet can", async () => {
+      mock.hold(KEY, TOKEN, 10_000_000n, { ...TERMS, depositor: "agent-wallet" });
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+      expect(sent.check?.conclusion).toBe("success");
+    });
+
+    it("still asks when only a deposit for another agent is held", async () => {
+      mock.hold(KEY, "7", 10_000_000n, TERMS);
       verifiedWithPolicy();
       await run(healthyRegistry());
       expect(sent.check?.conclusion).toBe("action_required");
       expect(output().title).toBe("Verified agent, deposit needed");
+      expect(await statusOf("7")).toBe("held");
     });
 
-    // The contract takes one deposit per PR and account, so these must not print a command.
     it.each([
       ["dust", { amount: 1n, terms: TERMS }, "below this repo's minimum of 10 CCD"],
-      [
-        "a deposit for another agent",
-        { amount: 10_000_000n, terms: { ...TERMS, agentToken: "7" } },
-        "vouches for agent token 7, not for this PR's agent (token 1567)",
-      ],
       [
         "a deposit a forfeit would pay to someone else",
         { amount: 10_000_000n, terms: { ...TERMS, forfeitTo: "4Ayv" } },
         `a forfeit would pay \`4Ayv\`, but this repo's \`maintainer_account\` is \`${MAINTAINER}\``,
       ],
-    ])("explains why %s held by the owner cannot count", async (_, { amount, terms }, why) => {
-      mock.hold(KEY, OWNER, amount, terms);
+    ])("refunds %s and asks for a new deposit", async (_, { amount, terms }, why) => {
+      mock.hold(KEY, TOKEN, amount, terms);
+      verifiedWithPolicy();
+      await run(healthyRegistry());
+
+      expect(await statusOf()).toBe("released");
+      expect(sent.check?.conclusion).toBe("action_required");
+      expect(output().title).toBe("Verified agent, deposit needed");
+      expect(output().summary).toContain("because it did not count");
+      expect(output().summary).toContain(why);
+      expect(output().summary).toContain("byline deposit --pr");
+      expect(store.events().map((e) => e.kind)).toEqual(["released", "verdict"]);
+      expect(store.events()[0]?.body).toMatchObject({
+        merged: false,
+        reason: expect.stringContaining(why),
+      });
+
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
+      verifiedWithPolicy();
+      await run(healthyRegistry(), prEvent(), "second");
+      expect(await mock.info(KEY, TOKEN)).toMatchObject({ status: "held", round: 2 });
+      expect(sent.check?.conclusion).toBe("success");
+    });
+
+    it("says so when it cannot refund a deposit that does not count", async () => {
+      const stuck = new MockDepositClient();
+      stuck.release = async () => {
+        throw new Error("node down");
+      };
+      deposits = stuck;
+      stuck.hold(KEY, TOKEN, 1n, TERMS);
       verifiedWithPolicy();
       await run(healthyRegistry());
       expect(sent.check?.conclusion).toBe("action_required");
       expect(output().title).toBe("Verified agent, deposit cannot count");
-      expect(output().summary).toContain(why);
-      expect(output().summary).toContain("Closing the PR refunds it");
+      expect(output().summary).toContain("Byline could not refund it just now");
       expect(output().summary).not.toContain("byline deposit");
     });
 
-    it("explains that a PR whose deposit was already settled cannot take another", async () => {
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
-      await mock.release(KEY, OWNER);
+    it("asks for a new round once the last deposit for this PR was refunded", async () => {
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
+      await mock.release(KEY, TOKEN, 1);
       verifiedWithPolicy();
       await run(healthyRegistry());
-      expect(output().title).toBe("Verified agent, deposit cannot count");
-      expect(output().summary).toContain("already paid a deposit for this PR, and it was refunded");
-      expect(output().summary).toContain("Open a new PR");
-      expect(output().summary).not.toContain("byline deposit");
+      expect(output().title).toBe("Verified agent, deposit needed");
+      expect(output().summary).toContain("byline deposit --pr");
+      expect(output().summary).not.toContain("Byline refunded");
     });
 
     it("does not ask an agent that already has a merged PR", async () => {
@@ -513,7 +544,7 @@ describe("Byline app", () => {
       await run(healthyRegistry(), prEvent(), "first");
       expect(sent.check?.conclusion).toBe("action_required");
 
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       const github = verifiedWithPolicy()
         .get(`${REPO}/pulls/1`)
         .reply(200, {
@@ -541,7 +572,7 @@ describe("Byline app", () => {
     });
 
     it("finds the PR for a re-check from a fork, where GitHub sends no pull_requests", async () => {
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       const github = verifiedWithPolicy()
         .get(`${REPO}/pulls`)
         .query(true)
@@ -591,20 +622,20 @@ describe("Byline app", () => {
         body: {
           verdict: {
             kind: "verified",
-            agent: { badge: "JyP9UUMcDCwgk4fy8a9dH", ownerAccount: OWNER },
+            agent: { badge: "JyP9UUMcDCwgk4fy8a9dH", ownerAccount: OWNER, tokenId: TOKEN },
           },
         },
       });
 
     it("refunds the deposit and records the merge when the PR is merged", async () => {
       seedVerdict();
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       const github = nock(API).post(`${REPO}/issues/1/comments`, capture("comment")).reply(201, {});
 
       await run(healthyRegistry(), closeEvent(true), "close", "pull_request");
 
       expect(github.isDone()).toBe(true);
-      expect(await mock.status(KEY, OWNER)).toBe("released");
+      expect(await statusOf()).toBe("released");
       expect(sent.comment?.body).toMatch(/refunded the 10 CCD deposit/);
       expect(store.events().map((e) => e.kind)).toEqual(["verdict", "merged", "released"]);
       expect(store.agentHas("merged", "JyP9UUMcDCwgk4fy8a9dH")).toBe(true);
@@ -612,10 +643,10 @@ describe("Byline app", () => {
 
     it("refunds a declined PR too, without counting it as merged", async () => {
       seedVerdict();
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       nock(API).post(`${REPO}/issues/1/comments`).reply(201, {});
       await run(healthyRegistry(), closeEvent(false), "close", "pull_request");
-      expect(await mock.status(KEY, OWNER)).toBe("released");
+      expect(await statusOf()).toBe("released");
       expect(store.agentHas("merged", "JyP9UUMcDCwgk4fy8a9dH")).toBe(false);
     });
 
@@ -628,7 +659,7 @@ describe("Byline app", () => {
 
     it("forfeits the deposit to the maintainer on /byline spam and closes the PR", async () => {
       seedVerdict();
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       // The recipient comes from the deposit on chain, so byline.yml is not read here.
       const github = nock(API)
         .get(`${REPO}/collaborators/Omoboi-dev/permission`)
@@ -643,7 +674,7 @@ describe("Byline app", () => {
       await run(healthyRegistry(), commentEvent("/byline spam"), "spam", "issue_comment");
 
       expect(github.isDone()).toBe(true);
-      expect(await mock.status(KEY, OWNER)).toBe("forfeited");
+      expect(await statusOf()).toBe("forfeited");
       expect(sent.close).toEqual({ state: "closed" });
       expect(sent.comment?.body).toContain(`was paid to \`${MAINTAINER}\`, the maintainer account`);
       expect(sent.comment?.body).not.toMatch(/@\w/);
@@ -652,7 +683,7 @@ describe("Byline app", () => {
 
     it("keeps a deposit that names no recipient held on /byline spam", async () => {
       seedVerdict();
-      mock.hold(KEY, OWNER, 10_000_000n, { ...TERMS, forfeitTo: null });
+      mock.hold(KEY, TOKEN, 10_000_000n, { ...TERMS, forfeitTo: null });
       // The recipient comes from the deposit on chain, so byline.yml is not read here.
       const github = nock(API)
         .get(`${REPO}/collaborators/Omoboi-dev/permission`)
@@ -667,7 +698,7 @@ describe("Byline app", () => {
       await run(healthyRegistry(), commentEvent("/byline spam"), "spam-none", "issue_comment");
 
       expect(github.isDone()).toBe(true);
-      expect(await mock.status(KEY, OWNER)).toBe("held");
+      expect(await statusOf()).toBe("held");
       expect(sent.comment?.body).toMatch(/names no maintainer account to pay, so it stays held/);
     });
 
@@ -679,7 +710,7 @@ describe("Byline app", () => {
     });
 
     it("re-checks when the PR author comments /byline recheck", async () => {
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       const github = verifiedWithPolicy()
         .get(`${REPO}/pulls/1`)
         .reply(200, {
@@ -708,19 +739,18 @@ describe("Byline app", () => {
       expect(store.events()).toEqual([]);
     });
 
-    it("never touches a stranger's deposit under the same PR key", async () => {
+    it("never touches another agent's deposit under the same PR key", async () => {
       seedVerdict();
-      const STRANGER = "3h1jzjv3RZTfyhhMGCtNdPpFV4nV9kHg9MPGmYDKcNgAs5SeST";
-      mock.hold(KEY, STRANGER, 1n);
-      await run(healthyRegistry(), closeEvent(false), "close-stranger", "pull_request");
+      mock.hold(KEY, "7", 1n);
+      await run(healthyRegistry(), closeEvent(false), "close-other", "pull_request");
 
       expect(errors).toEqual([]);
-      expect(await mock.status(KEY, STRANGER)).toBe("held");
+      expect(await statusOf("7")).toBe("held");
       expect(store.events().map((e) => e.kind)).toEqual(["verdict"]);
     });
 
     it("ignores /byline spam from someone without write access", async () => {
-      mock.hold(KEY, OWNER, 10_000_000n, TERMS);
+      mock.hold(KEY, TOKEN, 10_000_000n, TERMS);
       const github = nock(API)
         .get(`${REPO}/collaborators/drive-by/permission`)
         .reply(200, { permission: "read", role_name: "read" });
@@ -732,7 +762,7 @@ describe("Byline app", () => {
       );
 
       expect(github.isDone()).toBe(true);
-      expect(await mock.status(KEY, OWNER)).toBe("held");
+      expect(await statusOf()).toBe("held");
       expect(store.events()).toEqual([]);
     });
 
