@@ -12,6 +12,7 @@ import type { Registry } from "@byline/core";
 import { AccountAddress } from "@concordium/web-sdk";
 import { cardUri, Refused, readJson, sendError, sendJson } from "./cards.ts";
 import type { Store } from "./store.ts";
+import { themed } from "./theme.js";
 
 /** The MCP calls the page needs: Concordium builds each transaction, the owner's wallet signs it. */
 export type OnboardMcp = Pick<
@@ -165,7 +166,7 @@ export async function buildCard(deps: OnboardDeps, body: Record<string, unknown>
   return { cardJson: card.card_json, sha256: card.sha256_hex, tx: toTx(pin) };
 }
 
-const PAGE = readFileSync(new URL("./web/verify.html", import.meta.url), "utf8");
+const PAGE = themed(readFileSync(new URL("./web/verify.html", import.meta.url), "utf8"));
 let script: Promise<string> | undefined;
 
 /** The page's script, bundled on first use with the Concordium SDK types and Ed25519. */
@@ -194,7 +195,7 @@ function sendPage(res: ServerResponse): true {
   const csp = [
     "default-src 'none'",
     // The Concordium wallet compiles WebAssembly inside the page; this allows only that, not eval.
-    "script-src 'self' 'wasm-unsafe-eval'",
+    `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`,
     `style-src 'nonce-${nonce}' https://fonts.googleapis.com`,
     "font-src https://fonts.gstatic.com",
     "connect-src 'self'",

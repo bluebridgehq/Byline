@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type Anchorer, type Registry, RegistryUnreachable, type Verdict } from "@byline/core";
 import { checkBatch } from "./anchoring.ts";
 import type { AnchorRecord, Store, StoredEvent } from "./store.ts";
+import { themed } from "./theme.js";
 
 // An agent's standing across every repo Byline watches, built only from the hash-chained log.
 
@@ -266,7 +267,7 @@ async function verifyAnchors(
   }
 }
 
-const PAGE = readFileSync(new URL("./web/standing.html", import.meta.url), "utf8");
+const PAGE = themed(readFileSync(new URL("./web/standing.html", import.meta.url), "utf8"));
 
 /** The standing page with a fresh nonce for its one inline style and script. */
 export function standingPage(): { html: string; csp: string } {

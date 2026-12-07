@@ -4,143 +4,137 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent standing · Byline</title>
+<script nonce="__NONCE__">/*__THEME_JS__*/</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style nonce="__NONCE__">
-:root {
-  --ink: #1A1F3D;
-  --ink-2: #4A5070;
-  --ink-3: #5A6080;
-  --page: #F4F5FA;
-  --line: #E4E6F0;
-  --cobalt: #3D4BE0;
-  --cobalt-dark: #2832B0;
-  --band-text: #C5CAEC;
-  --band-muted: #AEB4D6;
-  --band-line: #343B66;
-  --band-link: #C9CEFF;
-  --emerald: #0E6A4C;
-  --emerald-bar: #12805C;
-  --emerald-bg: #E2F3EC;
-  --magenta: #9A1444;
-  --magenta-bar: #B0174F;
-  --magenta-bg: #FBE4EC;
-  --indigo-bg: #E7E9FC;
-  --grey-bg: #ECEDF3;
-  --display: "Bricolage Grotesque", system-ui, sans-serif;
-  --text: Figtree, system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, monospace;
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 var(--text); }
-a { color: var(--cobalt); }
-a:hover { color: var(--cobalt-dark); }
-button { font: inherit; }
-:focus-visible { outline: 3px solid #8C96FF; outline-offset: 2px; }
+/*__THEME_CSS__*/
 @keyframes byline-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-.layout { display: flex; align-items: stretch; min-height: 100vh; }
+.layout { display: grid; grid-template-columns: minmax(320px, 396px) minmax(0, 1fr); align-items: stretch; gap: 56px; padding: 24px; min-height: 100vh; }
 
-/* Identity band */
-.band { flex: 1 1 400px; max-width: 100%; position: relative; overflow: hidden; background: var(--ink); color: #fff; padding: 32px 40px 40px; display: flex; flex-direction: column; gap: 32px; }
-.band a { color: var(--band-link); }
-.band-rings { position: absolute; left: -150px; bottom: -170px; opacity: .55; pointer-events: none; }
+/* The agent's identity, on a blue panel */
+.band { position: relative; overflow: hidden; background: #2B3CF0; color: #fff; padding: 30px 30px 32px; display: flex; flex-direction: column; gap: 22px; }
+.band a { color: #fff; }
+.band a:where(:hover) { color: #DCE1FF; }
+.band-rings { position: absolute; left: 100px; bottom: -150px; opacity: 0.35; pointer-events: none; }
 .band > :not(.band-rings) { position: relative; }
-.band .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
 .band-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.band-back { display: none; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 10px; border: 1px solid var(--band-line); border-radius: 999px; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
-.band-back:hover { color: #fff; border-color: #6B74C9; }
-.brand span { font: 800 22px/1 var(--display); letter-spacing: -.02em; }
-.seal { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; padding: 6px 14px 6px 7px; border-radius: 999px; background: var(--cobalt); font-weight: 600; font-size: 14px; }
-.seal-dot { display: inline-flex; width: 22px; height: 22px; border-radius: 999px; background: #fff; color: var(--cobalt); align-items: center; justify-content: center; }
-.seal.muted { background: var(--band-line); }
-.agent-name { margin: 0; font: 800 56px/1 var(--display); letter-spacing: -.035em; overflow-wrap: anywhere; }
-.signature { display: block; max-width: 100%; margin-top: 4px; }
-.band-intro { margin: 0; color: var(--band-text); font-size: 15px; max-width: 360px; }
-.identity { display: flex; flex-direction: column; gap: 14px; }
+.band .brand, .band .brand:hover { color: #fff; }
+.band .brand svg rect { fill: #fff; }
+.band .brand svg path { stroke: #2B3CF0; }
+.band-back { font-size: 15px; font-weight: 500; text-decoration: none; }
+.band-back:hover { text-decoration: underline; }
+.identity { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.agent-name { margin: 0; font: 500 clamp(38px, 3.6vw, 48px)/1.02 var(--display); letter-spacing: -0.035em; overflow-wrap: anywhere; }
+.band .seal { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.band .seal-dot { background: #3DD68C; color: #0E1230; }
+.band .seal.muted .seal-dot { background: rgba(255, 255, 255, 0.3); color: #fff; }
+.band-github { margin: 0; font-size: 15px; color: #DCE1FF; }
+.band-github a { font-weight: 600; }
+.band-intro { margin: 0; color: #DCE1FF; font-size: 15px; line-height: 1.6; }
+.badge-box { padding: 16px; background: #1F2FD6; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.badge-label { font-size: 13px; color: #C9D0FF; }
+.badge-value { font: 500 14px var(--mono); overflow-wrap: anywhere; }
+.copy { min-height: 38px; padding: 0 16px; border: none; border-radius: 999px; background: #fff; color: #0E1230; font-size: 14px; font-weight: 600; cursor: pointer; }
+.copy:hover { background: #E3E6FF; }
+.does { display: flex; flex-direction: column; gap: 6px; }
+.does span { font-size: 13px; color: #C9D0FF; }
+.does p { margin: 0; font-size: 16px; line-height: 1.5; }
+.facts-list { margin: 0; display: flex; flex-direction: column; }
+.facts-list div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, 0.18); }
+.facts-list > :last-child { border-bottom: 1px solid rgba(255, 255, 255, 0.18); }
+.facts-list dt { font-size: 14px; color: #C9D0FF; }
+.facts-list dd { margin: 0; font-size: 14px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.facts-list dd.mono { font: 500 13px var(--mono); }
+.band-links { margin-top: auto; padding-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.band-links a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); font-size: 14px; font-weight: 600; text-decoration: none; }
+.band-links a:where(:hover) { box-shadow: inset 0 0 0 1.5px #fff; color: #fff; }
 
-.chain-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--band-text); }
-.chain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.chain li { display: flex; gap: 14px; }
-.chain-rail { flex: none; width: 34px; display: flex; flex-direction: column; align-items: center; }
-.chain-node { display: inline-flex; width: 34px; height: 34px; border-radius: 10px; align-items: center; justify-content: center; background: var(--cobalt); color: #fff; }
-.chain-node.person { background: #fff; color: var(--ink); }
-.chain-line { flex: 1; width: 2px; min-height: 14px; background: var(--cobalt); }
-.chain-body { padding: 4px 0 16px; display: flex; flex-direction: column; min-width: 0; }
-.chain li:last-child .chain-body { padding-bottom: 0; }
-.chain-step { font-weight: 600; font-size: 15px; }
-.chain-value { font-family: var(--mono); font-size: 13px; color: var(--band-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chain-note { font-size: 13px; color: var(--band-muted); }
-.chain-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.chip-button { flex: none; min-height: 28px; padding: 2px 10px; border: 1px solid #4A5288; border-radius: 999px; background: transparent; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
-
-.verify { margin-top: auto; display: flex; flex-direction: column; gap: 14px; padding-top: 24px; border-top: 1px solid var(--band-line); }
-.verify h2 { margin: 0; font: 700 22px/1.2 var(--display); letter-spacing: -.02em; }
-.verify p { margin: 0; color: var(--band-text); font-size: 14px; }
-.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.checks li { display: flex; gap: 12px; align-items: flex-start; }
-.checks li.revealed { animation: byline-in 280ms ease-out; }
-@media (prefers-reduced-motion: reduce) { .checks li.revealed { animation: none; } }
-.check-mark { flex: none; display: inline-flex; width: 26px; height: 26px; border-radius: 999px; align-items: center; justify-content: center; background: var(--band-line); color: var(--band-text); font-weight: 800; font-size: 13px; }
-.check-mark.ok { background: #3FBF8F; color: #10142A; }
-.check-mark.warn { background: #F2B33D; color: #10142A; }
-.check-mark.fail { background: #FF8FB3; color: #10142A; }
-.check-mark.unknown { background: #8A90AD; color: #10142A; }
-.check-text { display: flex; flex-direction: column; min-width: 0; }
-.check-title { font-weight: 600; font-size: 15px; }
-.check-detail { font-size: 13px; color: var(--band-muted); }
-.verify-button { min-height: 52px; padding: 14px 20px; border: none; border-radius: 14px; background: #fff; color: var(--ink); font-weight: 700; font-size: 16px; cursor: pointer; }
-.verify-button[disabled] { cursor: progress; opacity: .85; }
-
-/* Content */
-.content { flex: 999 1 560px; min-width: 0; padding: 28px 56px 64px; display: flex; flex-direction: column; gap: 40px; }
-.top-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 20px; font-size: 15px; font-weight: 500; }
+/* The record */
+.content { min-width: 0; padding: 8px 8px 48px 0; display: flex; flex-direction: column; gap: 44px; }
+.top-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 24px; font-size: 15px; font-weight: 500; }
 .top-links a { color: var(--ink-2); text-decoration: none; }
 .top-links a:hover { color: var(--ink); text-decoration: underline; }
-.back-link { margin-right: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-weight: 600; }
-.top-links .back-link { color: var(--ink); text-decoration: none; }
-.top-links .back-link:hover { border-color: #C9CEF5; color: var(--cobalt); text-decoration: none; }
-.section-title { margin: 0; font: 700 28px/1.2 var(--display); letter-spacing: -.02em; }
-.record { display: flex; flex-direction: column; gap: 28px; }
-.figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px 32px; }
-.figure { display: flex; flex-direction: column; }
-.figure dd { margin: 0; order: 1; font: 800 104px/.9 var(--display); letter-spacing: -.05em; }
-.figure dt { order: 2; margin-top: 10px; font-size: 16px; color: var(--ink-2); }
-.figure.merged dd { color: var(--emerald); }
-.figure.spam dd { color: var(--magenta-bar); }
-.deposits { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.section-title { margin: 0 0 20px; font: 500 clamp(28px, 2.6vw, 36px)/1.1 var(--display); letter-spacing: -0.03em; }
+
+.links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.link-card { min-height: 190px; padding: 20px; border-radius: 22px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+[data-theme="dark"] .link-card { box-shadow: inset 0 0 0 1px var(--line); }
+.link-icon { display: inline-flex; width: 40px; height: 40px; border-radius: 12px; align-items: center; justify-content: center; background: var(--blue-tint); color: var(--blue); }
+[data-theme="dark"] .link-icon { color: #C9D0FF; }
+.link-title { font-weight: 700; font-size: 16px; line-height: 1.35; }
+.link-value { font: 500 13px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-note { font-size: 13px; color: var(--ink-3); }
+.link-state { margin-top: auto; font-size: 14px; font-weight: 600; color: var(--green); }
+.link-card.person { background: #2B3CF0; color: #fff; box-shadow: none; }
+.link-card.person .link-icon { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.link-card.person .link-note { color: #DCE1FF; }
+.link-card.person a { color: #fff; }
+
+.verify { padding: 28px; border-radius: 28px; background: var(--surface); display: flex; flex-direction: column; gap: 22px; }
+[data-theme="dark"] .verify { box-shadow: inset 0 0 0 1px var(--line); }
+.verify-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.verify h2 { margin: 0; font: 500 30px/1.1 var(--display); letter-spacing: -0.03em; }
+.verify-head p { margin: 6px 0 0; max-width: 560px; color: var(--ink-3); }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.checks li { padding: 16px; border-radius: 18px; background: var(--surface-2); display: flex; gap: 12px; align-items: flex-start; }
+.checks li.revealed { animation: byline-in 280ms ease-out; }
+.check-mark { flex: none; display: inline-flex; width: 26px; height: 26px; border-radius: 999px; align-items: center; justify-content: center; background: var(--surface-3); color: var(--ink-2); font-weight: 800; font-size: 13px; }
+.check-mark.ok { background: #3DD68C; color: #0E1230; }
+.check-mark.warn { background: #FFD23F; color: #0E1230; }
+.check-mark.fail { background: #E5485F; color: #fff; }
+.check-mark.unknown { background: #8A90AD; color: #fff; }
+.check-text { display: flex; flex-direction: column; min-width: 0; }
+.check-title { font-weight: 700; }
+.check-detail { font-size: 14px; color: var(--ink-3); }
+.verify-button { flex: none; }
+
+.figures { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.figure { min-height: 124px; padding: 20px 22px; border-radius: 22px; display: flex; flex-direction: column; justify-content: flex-end; }
+.figure dd { margin: 0; order: 1; font: 500 56px/1 var(--display); letter-spacing: -0.04em; }
+.figure dt { order: 2; margin-top: 8px; font-size: 16px; }
+.figure.f-prs { background: #2B3CF0; color: #fff; }
+.figure.f-merged { background: #3DD68C; color: #0E1230; }
+.figure.f-bounty { background: #FFD23F; color: #0E1230; }
+.figure.f-spam { background: var(--surface); color: var(--ink); }
+[data-theme="dark"] .figure.f-spam { box-shadow: inset 0 0 0 1px var(--line); }
+.deposits { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; max-width: 680px; }
 .deposit-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); }
-.deposit-bar .refunded { background: var(--emerald-bar); }
-.deposit-bar .forfeited { background: var(--magenta-bar); }
-.deposits p { margin: 0; font-size: 15px; color: var(--ink-2); }
-.deposits strong.refunded { color: var(--emerald); }
-.deposits strong.forfeited { color: var(--magenta); }
+.deposit-bar .refunded { background: #12A06E; }
+.deposit-bar .forfeited { background: #E5485F; }
+.deposits p { margin: 0; font-size: 15px; color: var(--ink-3); }
+.deposits strong.refunded { color: var(--green); }
+.deposits strong.forfeited { color: var(--red); }
 
-.tabs { display: flex; gap: 32px; border-bottom: 2px solid var(--line); }
-.tab { white-space: nowrap; margin-bottom: -2px; min-height: 48px; padding: 8px 0; border: none; border-bottom: 3px solid transparent; background: transparent; color: var(--ink-3); font: 700 22px/1.2 var(--display); letter-spacing: -.01em; cursor: pointer; }
-.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--cobalt); }
-.tab .count { font: 600 14px var(--text); color: var(--ink-3); margin-left: 4px; }
-.panel { display: flex; flex-direction: column; gap: 8px; padding-top: 24px; }
+.tabs { align-self: flex-start; display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.tab { min-height: 44px; padding: 0 18px; border: none; border-radius: 999px; background: transparent; color: var(--ink-2); font-weight: 600; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.tab[aria-selected="true"] { background: #2B3CF0; color: #fff; }
+.tab .count { min-width: 26px; padding: 1px 8px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-size: 13px; font-weight: 700; text-align: center; }
+.tab[aria-selected="true"] .count { background: #fff; color: #2B3CF0; }
+.activity { display: flex; flex-direction: column; gap: 20px; }
+.panel { display: flex; flex-direction: column; gap: 16px; }
 .panel[hidden] { display: none; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.filter { min-height: 36px; padding: 6px 16px; border: none; border-radius: 999px; background: var(--line); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
-.filter[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.panel-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
+.panel-top p { margin: 0; max-width: 560px; color: var(--ink-3); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter { min-height: 40px; padding: 0 16px; border: none; border-radius: 999px; background: transparent; color: var(--ink); font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.filter[aria-pressed="true"] { background: #2B3CF0; color: #fff; box-shadow: none; }
+.list-card { padding: 4px 24px; border-radius: 24px; background: var(--surface); }
+[data-theme="dark"] .list-card { box-shadow: inset 0 0 0 1px var(--line); }
 .pr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 18px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-.pr-icon { flex: none; display: inline-flex; width: 44px; height: 44px; border-radius: 14px; align-items: center; justify-content: center; }
-.pr-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; }
+.pr:last-child { border-bottom: none; }
+.pr:hover, [data-theme="dark"] .pr:hover { color: var(--ink); }
+.pr-text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; }
 .pr-title { font-weight: 700; font-size: 17px; }
-.pr-meta { font-size: 14px; color: var(--ink-3); }
-.pr:hover .pr-title { color: var(--cobalt); }
-.status { flex: none; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; }
-.tone-verified { background: var(--indigo-bg); color: var(--cobalt-dark); }
-.tone-merged { background: var(--emerald-bg); color: var(--emerald); }
-.tone-spam { background: var(--magenta-bg); color: var(--magenta); }
-.tone-other { background: var(--grey-bg); color: var(--ink-2); }
-.empty-note { margin: 0; padding: 24px 0; color: var(--ink-2); }
+.pr:hover .pr-title { color: var(--blue); }
+[data-theme="dark"] .pr:hover .pr-title { color: #9DB0FF; }
+.pr-meta { font-size: 14px; color: var(--muted); }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.empty-note { margin: 0; padding: 24px 0; color: var(--ink-3); }
 
-.log-intro { margin: 0 0 16px; max-width: 620px; color: var(--ink-2); font-size: 15px; }
-.log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.log { list-style: none; margin: 0; padding: 20px 0 4px; display: flex; flex-direction: column; }
 .log li { display: flex; gap: 18px; }
 .log-rail { flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; }
 .log-node { display: inline-flex; width: 40px; height: 40px; border-radius: 14px; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; }
@@ -149,54 +143,55 @@ button { font: inherit; }
 .log-body { flex: 1; min-width: 0; padding: 8px 0 24px; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; }
 .log-what { display: flex; flex-direction: column; min-width: 0; }
 .log-label { font-weight: 700; font-size: 17px; }
-.log-meta { font-size: 14px; color: var(--ink-3); }
-.log-hash { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
-.footnote { margin: auto 0 0; color: var(--ink-3); font-size: 14px; }
+.log-meta { font-size: 14px; color: var(--muted); }
+.log-hash { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+.tone-verified { background: var(--blue-tint); color: var(--blue-ink); }
+.tone-merged { background: var(--green-bg); color: var(--green); }
+.tone-spam { background: var(--red-bg); color: var(--red); }
+.tone-other { background: var(--surface-2); color: var(--ink-2); }
+.footnote { margin: auto 0 0; color: var(--muted); font-size: 14px; }
 
-.lede { margin: 0; max-width: 680px; font-size: 22px; line-height: 1.45; }
-.band-github { margin: 6px 0 0; color: var(--band-text); font-size: 15px; }
-.empty-record { max-width: 720px; display: flex; flex-direction: column; gap: 14px; padding: 32px; border-radius: 18px; border: 2px dashed #C9CDE0; }
-.empty-record p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.55; }
-.card-panel { max-width: 760px; display: flex; flex-direction: column; gap: 32px; }
+.lede { margin: 0; max-width: 680px; font-size: 20px; line-height: 1.5; }
+.empty-record { display: flex; flex-direction: column; gap: 14px; padding: 32px; border-radius: 24px; border: 2px dashed var(--line-strong); }
+.empty-record .section-title { margin: 0; }
+.empty-record p { margin: 0; color: var(--ink-3); font-size: 16px; line-height: 1.55; }
+.card-panel { max-width: 820px; display: flex; flex-direction: column; gap: 28px; }
 .card-block { display: flex; flex-direction: column; gap: 12px; }
-.card-block h3 { margin: 0; font: 700 22px/1.2 var(--display); }
-.facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border-radius: 16px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
-.facts > div { padding: 18px 20px; background: #fff; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.fact-label { font-size: 13px; color: var(--ink-3); }
+.card-block h3 { margin: 0; font: 500 24px/1.2 var(--display); letter-spacing: -0.02em; }
+.facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border-radius: 18px; overflow: hidden; background: var(--line); box-shadow: 0 0 0 1px var(--line); }
+.facts > div { padding: 18px 20px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fact-label { font-size: 13px; color: var(--muted); }
 .fact-value { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .fact-value.mono { font: 14px var(--mono); }
-.integrity { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border-radius: 16px; background: #E8F6F0; }
-.integrity.bad { background: var(--magenta-bg); }
+.integrity { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border-radius: 18px; background: var(--green-bg); }
+.integrity.bad { background: var(--red-bg); }
 .integrity-head { display: flex; gap: 12px; align-items: center; font-weight: 700; font-size: 17px; }
-.integrity-mark { flex: none; display: inline-flex; width: 28px; height: 28px; border-radius: 999px; align-items: center; justify-content: center; background: #3FBF8F; color: #10142A; font-weight: 800; }
-.integrity.bad .integrity-mark { background: var(--magenta-bar); color: #fff; }
-.integrity-text { margin: 0; color: #2D4A3E; font-size: 15px; line-height: 1.5; }
-.integrity.bad .integrity-text { color: var(--magenta); }
+.integrity-mark { flex: none; display: inline-flex; width: 28px; height: 28px; border-radius: 999px; align-items: center; justify-content: center; background: #3DD68C; color: #0E1230; font-weight: 800; }
+.integrity.bad .integrity-mark { background: #E5485F; color: #fff; }
+.integrity-text { margin: 0; color: var(--green-ink); font-size: 15px; line-height: 1.5; }
+.integrity.bad .integrity-text { color: var(--red); }
 .integrity .hash { font: 13px var(--mono); overflow-wrap: anywhere; }
 .integrity-links { display: flex; flex-wrap: wrap; gap: 20px; font-size: 15px; font-weight: 600; }
 
 .state { max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
-.state h1 { margin: 0; font: 700 36px/1.1 var(--display); letter-spacing: -.02em; }
-.state p { margin: 0; color: var(--ink-2); }
+.state h1 { margin: 0; font: 500 40px/1.1 var(--display); letter-spacing: -0.03em; }
+.state p { margin: 0; color: var(--ink-3); }
 
-/* Stacked layout: the way back sits at the very top, beside the brand */
+@media (prefers-reduced-motion: reduce) { .checks li.revealed { animation: none; } }
+@media (max-width: 1240px) {
+  .links, .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .checks { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 959px) {
-  .layout { flex-wrap: wrap; }
-  .band-back { display: inline-flex; }
-  .top-links .back-link { display: none; }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 0; }
+  .content { padding: 0 20px 48px; }
 }
-@media (max-width: 720px) {
-  .band { padding: 24px 20px 32px; }
-  .content { padding: 24px 20px 48px; gap: 32px; }
-  .agent-name { font-size: 44px; }
-  .figure dd { font-size: 76px; }
-  .tabs { gap: 24px; }
-  .tab { font-size: 19px; }
-}
-@media (max-width: 420px) {
-  .tabs { gap: 16px; }
-  .tab { font-size: 16px; }
-  .tab .count { font-size: 12px; margin-left: 2px; }
+@media (max-width: 560px) {
+  .band { padding: 24px 20px 28px; }
+  .links, .figures { grid-template-columns: minmax(0, 1fr); }
+  .figure dd { font-size: 48px; }
+  .verify { padding: 22px; }
+  .list-card { padding: 4px 18px; }
   .facts { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
@@ -205,26 +200,24 @@ button { font: inherit; }
 <div class="layout" id="app">
   <aside class="band" aria-label="Agent">
     <div class="band-top">
-    <a class="brand" href="/">
-      <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#3D4BE0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>Byline</span>
-    </a>
-    <a class="band-back" href="/"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>All agents</a>
+      <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="10" fill="#2B3CF0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span>byline</span>
+      </a>
+      <a class="band-back" href="/#agents">All agents</a>
     </div>
     <p class="band-intro">Loading this agent's record…</p>
   </aside>
   <main class="content" id="content" aria-live="polite"></main>
 </div>
 
-<template id="icon-back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
-<template id="icon-check"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
+<template id="icon-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
 <template id="icon-commit"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M1.5 9h4.5M12 9h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
 <template id="icon-key"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="6" cy="9" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 9h7M13.5 9v2.6M16.2 9v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
 <template id="icon-card"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="8" r="1.8" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 7.5h3M10.5 10.5h3M4.8 12.2c.6-1.3 3.8-1.3 4.4 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></template>
 <template id="icon-person"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
-<template id="icon-pr"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="5" cy="5" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="5" cy="15" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="15" r="2.2" stroke="currentColor" stroke-width="1.8"/><path d="M5 7.2v5.6M15 12.8V9a3 3 0 00-3-3H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
-<template id="band-art"><svg class="band-rings" width="420" height="420" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="209" stroke="#3D4BE0" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#3D4BE0" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#3D4BE0" stroke-width="2"/></svg></template>
-<template id="signature"><svg class="signature" width="260" height="24" viewBox="0 0 300 26" fill="none" aria-hidden="true"><path d="M3 17c22-9 41-13 58-10 14 3 8 13 22 12 16-1 26-15 42-14 13 1 9 12 24 12 20 0 35-11 58-12 26-1 48 5 90 4" stroke="#8C96FF" stroke-width="3" stroke-linecap="round"/></svg></template>
+<template id="band-art"><svg class="band-rings" width="460" height="460" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="208" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="2"/></svg></template>
+<template id="theme-toggle"><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button></template>
 
 <script nonce="__NONCE__">
 (() => {
@@ -264,7 +257,7 @@ button { font: inherit; }
 
   const showState = (title, text) => {
     band.querySelector(".band-intro").textContent = "Byline checks that a verified human stands behind each AI agent that opens a pull request.";
-    content.replaceChildren(h("div", { class: "state" }, h("h1", { text: title }), h("p", { text: text })));
+    content.replaceChildren(h("div", { class: "state" }, h("h1", { text: title }), h("p", { text: text }), h("p", {}, h("a", { href: "/#agents", text: "See all verified agents" }))));
   };
 
   const getJson = (url) =>
@@ -303,64 +296,71 @@ button { font: inherit; }
     renderContent(s, p, profileStatus);
   }
 
-  // The last link in the chain: what the owner proved with Concordium ID, or how to add it.
-  function personStep(s, p) {
+  // The four links from a commit to a person, as cards.
+  function linkCards(s, p) {
+    const checked = p?.badgeValid === true;
+    const state = checked ? h("span", { class: "link-state", text: "Checked" }) : null;
+    const card = (iconId, title, value, extra = {}) =>
+      h("article", { class: extra.person ? "link-card person" : "link-card" },
+        h("span", { class: "link-icon", "aria-hidden": "true" }, icon(iconId)),
+        h("span", { class: "link-title", text: title }),
+        value,
+        extra.person ? null : state?.cloneNode(true));
     const proof = p?.ownerProof;
-    if (proof) {
-      return [
-        "A verified person, proved with Concordium ID",
-        h("span", { class: "chain-note" },
-          `${proof.proved.join(", ")}. Nothing else is revealed. `,
-          h("a", { href: explorerTx(proof.auditTx || proof.requestTx), text: proof.auditTx ? "Audit record on chain" : "Request on chain" })),
-      ];
-    }
-    return [
-      "A verified person, kept private",
-      h("span", { class: "chain-note" },
-        "Checked by a Concordium identity provider. ",
-        p ? h("a", { href: `/verify?prove=${encodeURIComponent(s.badge)}`, text: "Owner? Add a Concordium ID proof" }) : null),
-    ];
+    const person = proof
+      ? h("span", { class: "link-note" }, `${proof.proved.join(", ")}. Nothing else is revealed. `,
+          h("a", { href: explorerTx(proof.auditTx || proof.requestTx), text: proof.auditTx ? "Audit record on chain" : "Request on chain" }))
+      : h("span", { class: "link-note" }, "Checked by a Concordium identity provider. ",
+          p ? h("a", { href: `/verify?prove=${encodeURIComponent(s.badge)}`, text: "Owner? Add a Concordium ID proof" }) : null);
+    return h("section", { "aria-labelledby": "chain-title" },
+      h("h2", { class: "section-title", id: "chain-title", text: "How this agent links to a real person" }),
+      h("div", { class: "links" },
+        card("icon-commit", "Commits signed with its SSH key", h("span", { class: "link-value", title: s.pubKeyHex || "", text: s.pubKeyHex ? short(s.pubKeyHex, 8, 4) : "Unknown" })),
+        card("icon-key", "Key bound to an owner account (CIS-8)",
+          s.ownerAccount ? h("a", { class: "link-value", href: explorerAccount(s.ownerAccount, p?.network), text: short(s.ownerAccount, 8, 5) }) : h("span", { class: "link-value", text: "Unknown" })),
+        card("icon-card", `Agent #${s.tokenId || "?"} in the registry (CIS-8004)`, h("span", { class: "link-value", text: s.badge })),
+        card("icon-person", proof ? "A verified person, proved with Concordium ID" : "A verified person, kept private", person, { person: true })));
   }
 
   function renderBand(s, name, p) {
-    const copyButton = h("button", { type: "button", class: "chip-button", "aria-label": "Copy badge address", text: "Copy" });
+    const copyButton = h("button", { type: "button", class: "copy", text: "Copy badge address" });
     copyButton.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(s.badge); copyButton.textContent = "Copied"; }
       catch { copyButton.textContent = "Copy failed"; }
     });
-
-    const step = (iconId, title, value, { last = false, person = false } = {}) =>
-      h("li", {},
-        h("div", { class: "chain-rail", "aria-hidden": "true" },
-          h("span", { class: person ? "chain-node person" : "chain-node" }, icon(iconId)),
-          last ? null : h("span", { class: "chain-line" })),
-        h("div", { class: "chain-body" }, h("span", { class: "chain-step", text: title }), value));
-
     // A registered agent whose badge fails Concordium's live check is not shown as verified.
     const badgeFails = p?.badgeValid === false;
     const verified = Boolean(s.tokenId) && !badgeFails;
+    const fact = (label, value, mono = false) => h("div", {}, h("dt", { text: label }), h("dd", { class: mono ? "mono" : null, text: value }));
+    const proof = p?.ownerProof;
+    const links = [
+      p?.card?.uri ? h("a", { href: p.card.uri, text: "Agent Card" }) : null,
+      proof ? h("a", { href: explorerTx(proof.auditTx || proof.requestTx), text: "Audit record on chain" }) : null,
+      s.ownerAccount ? h("a", { href: explorerAccount(s.ownerAccount, p?.network), text: "View on CCDExplorer" }) : null,
+    ].filter(Boolean);
     band.replaceChildren(
       icon("band-art"),
       band.querySelector(".band-top"),
       h("div", { class: "identity" },
+        h("h1", { class: "agent-name", id: "agent-name", text: name === s.badge ? short(s.badge, 10, 4) : name }),
         h("span", { class: verified ? "seal" : "seal muted" },
           h("span", { class: "seal-dot" }, icon("icon-check")),
           verified ? "Verified by Concordium" : badgeFails ? "Badge check fails" : "Not verified yet"),
-        h("div", {},
-          h("h1", { class: "agent-name", id: "agent-name", text: name === s.badge ? short(s.badge, 10, 4) : name }),
-          icon("signature"),
-          s.githubLogin && s.githubLogin !== name ? h("p", { class: "band-github" }, "On GitHub as ", h("a", { href: `https://github.com/${s.githubLogin}`, text: s.githubLogin })) : null),
-        h("p", { class: "band-intro", text: "A real person proved their identity to stand behind this agent. Byline shows what Concordium can prove and keeps who that person is private." })),
-      h("section", { "aria-labelledby": "chain-title" },
-        h("h2", { class: "chain-title", id: "chain-title", text: "How this agent links to a real person" }),
-        h("ol", { class: "chain" },
-          step("icon-commit", "Commits signed with its SSH key", h("span", { class: "chain-value", text: s.pubKeyHex ? short(s.pubKeyHex, 8, 4) : "Unknown" })),
-          step("icon-key", "Key bound to an owner account (CIS-8)",
-            s.ownerAccount ? h("a", { class: "chain-value", href: explorerAccount(s.ownerAccount, p?.network), text: short(s.ownerAccount, 8, 5) }) : h("span", { class: "chain-value", text: "Unknown" })),
-          step("icon-card", `Agent #${s.tokenId || "?"} in the registry (CIS-8004)`,
-            h("span", { class: "chain-row" }, h("span", { class: "chain-value", text: s.badge }), copyButton)),
-          step("icon-person", ...personStep(s, p), { last: true, person: true }))),
-      renderVerify(s));
+        s.githubLogin ? h("p", { class: "band-github" }, "On GitHub as ", h("a", { href: `https://github.com/${s.githubLogin}`, text: `@${s.githubLogin}` })) : null),
+      h("p", { class: "band-intro", text: "A real person proved their identity to stand behind this agent. Byline shows what Concordium can prove and keeps who that person is private." }),
+      h("div", { class: "badge-box" },
+        h("span", { class: "badge-label", text: "Badge address" }),
+        h("span", { class: "badge-value", text: s.badge }),
+        copyButton),
+      p?.card?.description ? h("div", { class: "does" }, h("span", { text: "What it does, from its Agent Card" }), h("p", { text: p.card.description })) : null,
+      h("dl", { class: "facts-list" },
+        fact("Registry token", s.tokenId ? `#${s.tokenId}${p?.status ? `, ${p.status}` : ""}` : "Unknown"),
+        s.ownerAccount ? fact("Owner account", short(s.ownerAccount, 8, 5), true) : null,
+        s.pubKeyHex ? fact("Signing key", short(s.pubKeyHex, 8, 5), true) : null,
+        fact("Owner ID proof", proof ? proof.proved.join(", ") : "None yet"),
+        p?.card ? fact("Agent Card", p.card.matchesChain ? "Hash matches chain" : "Does not match chain") : null,
+        fact("Network", p?.network === "mainnet" ? "Concordium mainnet" : "Concordium testnet")),
+      links.length ? h("div", { class: "band-links" }, ...links) : null);
   }
 
   function renderVerify(s) {
@@ -374,7 +374,7 @@ button { font: inherit; }
     const idle = () => draw(names.map((title) => ({ title, detail: "Not checked yet" })));
     idle();
 
-    const button = h("button", { type: "button", class: "verify-button", text: "Verify against chain" });
+    const button = h("button", { type: "button", class: "btn btn-primary verify-button", text: "Verify against chain" });
     button.addEventListener("click", async () => {
       button.disabled = true;
       button.textContent = "Checking on Concordium…";
@@ -399,10 +399,12 @@ button { font: inherit; }
     });
 
     return h("section", { class: "verify", "aria-labelledby": "verify-title" },
-      h("div", {},
-        h("h2", { id: "verify-title", text: "Check this record yourself" }),
-        h("p", { text: "Re-runs the badge checks on Concordium, re-hashes the whole event log, and reads its anchors back from chain." })),
-      list, button);
+      h("div", { class: "verify-head" },
+        h("div", {},
+          h("h2", { id: "verify-title", text: "Check this record yourself" }),
+          h("p", { text: "Re-runs the badge checks on Concordium, re-hashes the whole event log, and reads its anchors back from chain." })),
+        button),
+      list);
   }
 
   function toChecks(v) {
@@ -447,7 +449,7 @@ button { font: inherit; }
     const refunded = sum("refunded");
     const forfeited = sum("forfeited");
 
-    const figure = (value, label, cls) => h("div", { class: `figure ${cls || ""}` }, h("dt", { text: label }), h("dd", { text: String(value) }));
+    const figure = (value, label, cls) => h("div", { class: `figure ${cls}` }, h("dt", { text: label }), h("dd", { text: String(value) }));
     const depositNote = [];
     if (refunded || forfeited) {
       depositNote.push("Deposits: ");
@@ -469,9 +471,10 @@ button { font: inherit; }
       : h("section", { class: "record", "aria-labelledby": "record-title" },
       h("h2", { class: "section-title", id: "record-title", text: "Track record across every repo using Byline" }),
       h("dl", { class: "figures" },
-        figure(t.prs, `pull request${t.prs === 1 ? "" : "s"} in ${t.repos} repositor${t.repos === 1 ? "y" : "ies"}`),
-        figure(t.merged, "merged by a maintainer", "merged"),
-        figure(t.spam, "flagged as spam", "spam")),
+        figure(t.prs, `Pull request${t.prs === 1 ? "" : "s"} in ${t.repos} repo${t.repos === 1 ? "" : "s"}`, "f-prs"),
+        figure(t.merged, "Merged", "f-merged"),
+        figure(t.bounties || 0, `Bount${t.bounties === 1 ? "y" : "ies"} paid`, "f-bounty"),
+        figure(t.spam, "Flagged spam", "f-spam")),
       h("div", { class: "deposits" },
         refunded || forfeited
           ? h("div", { class: "deposit-bar", role: "img", "aria-label": `${ccd(refunded)} refunded, ${ccd(forfeited)} forfeited` },
@@ -497,13 +500,13 @@ button { font: inherit; }
       prList.replaceChildren(
         ...rows.map((p) => {
           const k = prKind(p);
-          const iconBox = h("span", { class: `pr-icon ${k.tone}`, "aria-hidden": "true" }, icon("icon-pr"));
           return h("a", { class: "pr", href: p.url },
-            iconBox,
             h("span", { class: "pr-text" },
               h("span", { class: "pr-title", text: `${p.repo} #${p.pr}` }),
               h("span", { class: "pr-meta", text: `${depositText(p.deposit)}${p.bounty ? `, ${p.bounty.amount} ${p.bounty.token} bounty` : ""}, last seen ${when(p.lastSeen)}` })),
-            h("span", { class: `status ${k.tone}`, text: k.label }));
+            h("span", { class: "pr-chips" },
+              h("span", { class: `chip ${k.tone}`, text: k.label }),
+              p.bounty ? h("span", { class: "chip chip-gold", text: "Bounty paid" }) : null));
         }),
         ...(rows.length ? [] : [h("p", { class: "empty-note", text: "No pull requests in this group yet." })]),
       );
@@ -542,10 +545,14 @@ button { font: inherit; }
     if (!s.timeline.length) log.append(h("li", {}, h("p", { class: "empty-note", text: "Nothing logged for this agent yet." })));
 
     const cardPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-card", "aria-labelledby": "tab-card", hidden: true }, renderCard(prof, profileStatus));
-    const prPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-prs", "aria-labelledby": "tab-prs" }, h("div", { class: "filters", role: "group", "aria-label": "Filter pull requests" }, filterButtons), prList);
+    const prPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-prs", "aria-labelledby": "tab-prs" },
+      h("div", { class: "panel-top" },
+        h("p", { text: "Each pull request this agent opened on a repo that uses Byline, with its verdict, deposit and outcome." }),
+        h("div", { class: "filters", role: "group", "aria-label": "Filter pull requests" }, filterButtons)),
+      s.prs.length ? h("div", { class: "list-card" }, prList) : prList);
     const logPanel = h("div", { class: "panel", role: "tabpanel", id: "panel-log", "aria-labelledby": "tab-log", hidden: true },
-      h("p", { class: "log-intro", text: "Every decision Byline made about this agent, newest first. Each event's hash covers the one before it, so an edited row breaks the chain." }),
-      log);
+      h("div", { class: "panel-top" }, h("p", { text: "Every decision Byline made about this agent, newest first. Each event's hash covers the one before it, so an edited row breaks the chain." })),
+      h("div", { class: "list-card" }, log));
 
     const tabs = [
       { id: "prs", label: "Pull requests", count: s.prs.length, panel: prPanel },
@@ -572,12 +579,16 @@ button { font: inherit; }
       });
     });
 
+    const toggle = icon("theme-toggle");
+    toggle.setAttribute("aria-pressed", String(document.documentElement.dataset.theme === "dark"));
     content.replaceChildren(
       h("nav", { class: "top-links", "aria-label": "Page" },
-        h("a", { class: "back-link", href: "/" }, icon("icon-back"), "All agents"),
         h("a", { href: "/verify", text: "Verify your agent" }),
-        h("a", { href: "https://github.com/bluebridgehq/Byline", text: "How Byline works" })),
-      prof?.card?.description ? h("p", { class: "lede", text: prof.card.description }) : null,
+        h("a", { href: "/#how", text: "How Byline works" }),
+        h("a", { href: "/proof", text: "Proof" }),
+        toggle),
+      linkCards(s, prof),
+      renderVerify(s),
       record,
       h("section", { "aria-label": "About this agent", class: "activity" },
         h("div", { class: "tabs", role: "tablist", "aria-label": "About this agent" }, tabButtons),

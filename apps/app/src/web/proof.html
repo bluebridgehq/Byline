@@ -8,139 +8,98 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script nonce="__NONCE__">/*__THEME_JS__*/</script>
 <style nonce="__NONCE__">
-:root {
-  --ink: #1A1F3D;
-  --ink-2: #4A5070;
-  --ink-3: #5A6080;
-  --page: #F4F5FA;
-  --line: #E4E6F0;
-  --cobalt: #3D4BE0;
-  --cobalt-dark: #2832B0;
-  --night: #10142A;
-  --band-text: #D5D9F0;
-  --band-muted: #AEB4D6;
-  --band-line: #2E3563;
-  --emerald: #0E6A4C;
-  --mint: #3FBF8F;
-  --red: #E5485F;
-  --red-ink: #A1263A;
-  --display: "Bricolage Grotesque", system-ui, sans-serif;
-  --text: Figtree, system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, monospace;
-  --gutter: clamp(16px, 4vw, 40px);
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 var(--text); overflow-x: hidden; }
-a { color: var(--cobalt); }
-footer a { color: var(--ink-2); }
-a:hover { color: var(--cobalt-dark); }
-button { font: inherit; }
-:focus-visible { outline: 3px solid #8C96FF; outline-offset: 2px; }
-.wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
-.mono { font-family: var(--mono); }
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 700; font-size: 15px; text-decoration: none; cursor: pointer; }
-.button.light { background: #fff; color: var(--ink); border: none; }
-.button.light:hover { background: #E7E9FC; color: var(--ink); }
-.button.ghost { background: transparent; border: 1px solid #4A5288; color: #fff; font-weight: 600; }
-.button.ghost:hover { border-color: #8C96FF; }
-.button.ghost:disabled { opacity: .6; cursor: default; }
+/*__THEME_CSS__*/
+h1, h2 { margin: 0; font-family: var(--display); font-weight: 500; letter-spacing: -0.035em; }
 
-/* Hero */
-.hero { background: var(--ink); color: #fff; }
-.top { min-height: 80px; padding-top: 12px; padding-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; }
-.brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; margin-right: auto; }
-.brand:hover { color: #fff; }
-.brand span { font: 800 22px/1 var(--display); letter-spacing: -.02em; }
-.nav-links { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 15px; font-weight: 500; }
-.nav-links a { color: var(--band-text); text-decoration: none; }
-.nav-links a:hover { color: #fff; text-decoration: underline; }
-.nav-links a[aria-current="page"] { color: #fff; text-decoration: underline; text-underline-offset: 6px; }
-.hero-body { padding-top: clamp(40px, 6vw, 64px); padding-bottom: clamp(40px, 6vw, 56px); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; align-items: end; }
-.hero-copy { display: flex; flex-direction: column; gap: 20px; }
-.eyebrow { font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #8C96FF; }
-h1 { margin: 0; font: 800 clamp(40px, 5.4vw, 64px)/.98 var(--display); letter-spacing: -.045em; text-wrap: balance; }
-.lede { margin: 0; max-width: 560px; font-size: 18px; line-height: 1.55; color: var(--band-text); }
+/* The blue band with the tally */
+.band { position: relative; overflow: hidden; border-radius: 32px; background: var(--blue); color: #fff; padding: clamp(28px, 5vw, 56px); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: end; }
+.band > :not(.rings, .drop) { position: relative; }
+.rings { position: absolute; right: -150px; bottom: -190px; opacity: 0.2; pointer-events: none; }
+.drop { position: absolute; left: 52%; top: 28px; pointer-events: none; }
+.band-copy { display: flex; flex-direction: column; gap: 18px; }
+.kicker { font-weight: 600; color: var(--on-blue-2); }
+.band h1 { font-size: clamp(40px, 5.4vw, 68px); line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
+.lede { margin: 0; max-width: 560px; font-size: 18px; color: var(--on-blue); }
 
-/* The tally */
-.tally { padding: 28px; border-radius: 24px; background: var(--night); border: 1px solid var(--band-line); display: flex; flex-direction: column; gap: 18px; }
+.tally { padding: 26px; border-radius: 26px; background: var(--surface); color: var(--ink); display: flex; flex-direction: column; gap: 18px; box-shadow: var(--shadow-lift); }
+[data-theme="dark"] .tally { box-shadow: inset 0 0 0 1px var(--line), var(--shadow-lift); }
 .tally-head { display: flex; align-items: center; gap: 16px; }
-.tally-mark { flex: none; display: inline-flex; width: 52px; height: 52px; border-radius: 16px; align-items: center; justify-content: center; background: #2E3563; color: #fff; transition: background .35s ease; }
-.tally-mark.pass { background: var(--mint); color: var(--night); }
-.tally-mark.fail { background: var(--red); }
-.tally-mark .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--band-muted); animation: pulse 1.2s ease-in-out infinite; }
-.tally-count { font: 800 34px/1.05 var(--display); letter-spacing: -.03em; }
-.tally-when { margin-top: 4px; font-size: 14px; color: var(--band-muted); }
+.tally-mark { flex: none; display: inline-flex; width: 56px; height: 56px; border-radius: 999px; align-items: center; justify-content: center; background: var(--surface-3); color: #fff; transition: background 0.35s ease; }
+.tally-mark.pass { background: var(--mint); color: #0E1230; }
+.tally-mark.fail { background: #E5485F; }
+.tally-mark .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--muted); animation: pulse 1.2s ease-in-out infinite; }
+.tally-count { font: 500 32px/1.05 var(--display); letter-spacing: -0.035em; }
+.tally-when { margin-top: 4px; font-size: 14px; color: var(--muted); }
 .tally-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.tally-note { margin: 0; min-height: 20px; font-size: 13px; color: var(--band-muted); }
-.tally-note .mono { color: var(--band-text); }
+.tally-note { margin: 0; min-height: 20px; font-size: 13px; color: var(--muted); }
 
 /* Claims */
-.claims { padding-top: 56px; }
+.claims { padding-top: 64px; }
+.claims-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; padding: 0 4px 22px; }
+.claims-head h2 { font-size: clamp(30px, 3.4vw, 40px); line-height: 1.05; }
+.claims-hint { font-size: 14px; color: var(--muted); }
 .claim-list { display: flex; flex-direction: column; gap: 12px; }
-.claims-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; padding: 0 4px 20px; }
-h2 { margin: 0; font: 700 30px/1.1 var(--display); letter-spacing: -.02em; }
-.claims-hint { font-size: 14px; color: var(--ink-3); }
-.claim { background: #fff; border-radius: 18px; }
-.claim summary { list-style: none; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto 24px; align-items: center; gap: 20px; padding: 22px 26px; cursor: pointer; border-radius: 18px; }
+.claim { background: var(--surface); border-radius: 22px; }
+[data-theme="dark"] .claim { box-shadow: inset 0 0 0 1px var(--line); }
+.claim summary { list-style: none; display: grid; grid-template-columns: 112px minmax(0, 1fr) auto 24px; align-items: center; gap: 20px; padding: 22px 26px; cursor: pointer; border-radius: 22px; }
 .claim summary::-webkit-details-marker { display: none; }
-.status { display: inline-flex; align-items: center; justify-content: center; min-width: 76px; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; line-height: 1; letter-spacing: .04em; }
-.status.pass { background: #E8F6F0; color: var(--emerald); }
-.status.fail { background: #FDECEE; color: var(--red-ink); }
-.status.unchecked { background: #ECEDF3; color: var(--ink-2); }
-.claim.fail { box-shadow: inset 0 0 0 2px var(--red); }
+.status { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; line-height: 1.2; white-space: nowrap; justify-self: start; }
+.status.pass { background: var(--green-bg); color: var(--green); }
+.status.fail { background: var(--red-bg); color: var(--red); }
+.status.unchecked { background: var(--surface-2); color: var(--ink-2); }
+.claim.fail, [data-theme="dark"] .claim.fail { box-shadow: inset 0 0 0 2px #E5485F; }
 .claim-title { display: block; font-weight: 700; font-size: 18px; line-height: 1.3; }
-.claim summary:hover .claim-title { color: var(--cobalt-dark); }
-.claim-how { display: block; margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 70ch; }
-.claim-problem { display: block; margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--red-ink); font-weight: 600; }
-.claim-summary { font: 500 14px/1.4 var(--mono); text-align: right; }
-.chev { color: var(--ink-3); transition: transform .2s ease; }
+.claim summary:hover .claim-title { color: var(--blue); }
+[data-theme="dark"] .claim summary:hover .claim-title { color: #9DB0FF; }
+.claim-how { display: block; margin-top: 4px; font-size: 14px; color: var(--ink-3); max-width: 70ch; }
+.claim-problem { display: block; margin-top: 8px; font-size: 14px; color: var(--red); font-weight: 600; }
+.claim-summary { font: 500 14px/1.4 var(--mono); text-align: right; color: var(--ink-2); }
+.chev { color: var(--muted); transition: transform 0.2s ease; }
 .claim[open] .chev { transform: rotate(180deg); }
-.evidence { padding: 0 26px 18px 138px; }
-.ev { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 4px 20px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
-.ev-head { border-top: none; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.evidence { padding: 0 26px 18px 158px; }
+.ev { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 4px 20px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+.ev-head { border-top: none; font-size: 13px; font-weight: 600; color: var(--muted); }
 .ev-label { color: var(--ink); overflow-wrap: anywhere; }
 .ev-tx { font-family: var(--mono); overflow-wrap: anywhere; }
 .ev-note { overflow-wrap: anywhere; }
-.ev-note.ok { color: var(--emerald); font-weight: 600; }
-.ev-note.bad { color: var(--red-ink); font-weight: 600; }
-.ev-empty { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
-.loading { padding: 32px; border-radius: 18px; border: 2px dashed #C9CDE0; color: var(--ink-2); text-align: center; }
+.ev-note.ok { color: var(--green); font-weight: 600; }
+.ev-note.bad { color: var(--red); font-weight: 600; }
+.ev-empty { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.loading { margin: 0; padding: 32px; border-radius: 22px; border: 2px dashed var(--line-strong); color: var(--ink-2); text-align: center; }
 
 /* Run it */
-.run { padding-top: 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
-.panel { padding: 32px; border-radius: 24px; display: flex; flex-direction: column; gap: 16px; }
-.panel.dark { background: var(--ink); color: #fff; }
-.panel.light { background: #fff; }
-.panel h2 { font-size: 26px; line-height: 1.15; }
-.panel p { margin: 0; font-size: 15px; line-height: 1.55; }
-.panel.dark p { color: var(--band-text); }
-.cmd { padding: 14px 16px; border-radius: 12px; background: var(--night); border: 1px solid var(--band-line); font: 14px/1.5 var(--mono); color: var(--band-text); overflow-wrap: anywhere; }
-.panel ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
+.run { padding-top: 72px; padding-bottom: 88px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.panel { padding: 32px; border-radius: 28px; display: flex; flex-direction: column; gap: 16px; }
+.panel h2 { font-size: 30px; line-height: 1.1; }
+.panel p { margin: 0; font-size: 15px; }
+.panel-ink { background: var(--panel); color: #fff; }
+[data-theme="dark"] .panel-ink { box-shadow: inset 0 0 0 1px var(--line); }
+.panel-ink p { color: var(--panel-text); }
+.panel-plain { background: var(--surface); }
+[data-theme="dark"] .panel-plain { box-shadow: inset 0 0 0 1px var(--line); }
+.cmd { padding: 14px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); font: 14px/1.5 var(--mono); color: #E4E6F0; overflow-wrap: anywhere; }
+.panel ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; color: var(--ink-3); font-size: 15px; }
+.panel li { position: relative; padding-left: 20px; }
+.panel li::before { content: ""; position: absolute; left: 0; top: 8px; width: 8px; height: 8px; border-radius: 999px; background: var(--blue); }
 
-footer { margin-top: 72px; border-top: 1px solid var(--line); }
-footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: 14px; }
-
-@keyframes pulse { 50% { opacity: .35; } }
+@keyframes pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .tally-mark .dot { animation: none; }
-  .tally-mark, .chev { transition: none; }
 }
 @media (max-width: 900px) {
-  .hero-body { grid-template-columns: minmax(0, 1fr); }
+  .band { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .drop { left: auto; right: 24px; top: 20px; }
   .run { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
+  .band { border-radius: 26px; }
   .claim summary { grid-template-columns: auto minmax(0, 1fr) 24px; gap: 10px 14px; padding: 18px; }
   .claim summary .claim-text { grid-column: 1 / -1; grid-row: 2; }
-  .claim-summary { text-align: right; }
   .evidence { padding: 0 18px 14px; }
   .ev { grid-template-columns: minmax(0, 1fr); }
   .ev-head { display: none; }
-}
-@media (max-width: 600px) {
-  .top { gap: 12px 16px; }
-  .nav-links { order: 3; width: 100%; gap: 8px 20px; }
   .tally { padding: 20px; }
   .tally-count { font-size: 26px; }
   .panel { padding: 24px; }
@@ -148,49 +107,50 @@ footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap
 </style>
 </head>
 <body>
-<section class="hero" aria-label="Live proof">
-  <div class="wrap">
-    <nav class="top" aria-label="Main">
-      <a class="brand" href="/">
-        <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#3D4BE0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
-        <span>Byline</span>
-      </a>
-      <div class="nav-links">
-        <a href="/#agents">Agents</a>
-        <a href="/#how">How it works</a>
-        <a href="/proof" aria-current="page">Proof</a>
-        <a href="/judges">For judges</a>
-        <a href="https://github.com/bluebridgehq/Byline">GitHub</a>
-      </div>
-      <a class="button light" href="/verify">Verify your agent</a>
+<header class="site-head wrap">
+    <a class="brand" href="/">
+      <svg width="34" height="34" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="10" fill="#2B3CF0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span>byline</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/#agents">Agents</a>
+      <a href="/#how">How it works</a>
+      <a href="/proof" aria-current="page">Proof</a>
+      <a href="/judges">For judges</a>
+      <a href="https://github.com/bluebridgehq/Byline">GitHub</a>
     </nav>
-
-    <div class="hero-body">
-      <div class="hero-copy">
-        <div class="eyebrow">Live proof</div>
-        <h1>Every claim, rechecked against Concordium.</h1>
-        <p class="lede">Byline checks its own claims against Concordium testnet every six hours. Each row below names the transactions it read, so you can open them yourself.</p>
-      </div>
-
-      <div class="tally" aria-live="polite">
-        <div class="tally-head">
-          <span class="tally-mark" id="tally-mark"><span class="dot"></span></span>
-          <div>
-            <div class="tally-count" id="tally-count">Checking…</div>
-            <div class="tally-when" id="tally-when">The first check runs shortly after Byline starts.</div>
-          </div>
-        </div>
-        <div class="tally-actions">
-          <button class="button ghost" type="button" id="recheck">Recheck now</button>
-          <a class="button light" href="#run">Run it</a>
-        </div>
-        <p class="tally-note" id="tally-note">Anyone may recheck once every 5 minutes. The result is public at <a class="mono" href="/api/proof">/api/proof</a>.</p>
-      </div>
+    <div class="head-actions">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+      <a class="btn btn-contrast btn-sm" href="/verify">Verify your agent</a>
     </div>
-  </div>
-</section>
+  </header>
 
 <main class="wrap">
+  <section class="band" aria-label="Live proof">
+    <svg class="rings" width="520" height="520" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="209" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="2"/></svg>
+    <svg class="drop" width="64" height="64" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="dropP" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.4" stop-color="#B9C6FF"/><stop offset="1" stop-color="#1426C9"/></radialGradient></defs><circle cx="50" cy="50" r="40" fill="url(#dropP)"/><ellipse cx="38" cy="32" rx="12" ry="7" fill="#fff" opacity="0.8"/></svg>
+    <div class="band-copy">
+      <span class="kicker">Live proof</span>
+      <h1>Every claim, rechecked against Concordium.</h1>
+      <p class="lede">Byline checks its own claims against Concordium testnet every six hours. Each row below names the transactions it read, so you can open them yourself.</p>
+    </div>
+
+    <div class="tally" aria-live="polite">
+      <div class="tally-head">
+        <span class="tally-mark" id="tally-mark"><span class="dot"></span></span>
+        <div>
+          <div class="tally-count" id="tally-count">Checking…</div>
+          <div class="tally-when" id="tally-when">The first check runs shortly after Byline starts.</div>
+        </div>
+      </div>
+      <div class="tally-actions">
+        <button class="btn btn-primary btn-sm" type="button" id="recheck">Recheck now</button>
+        <a class="btn btn-outline btn-sm" href="#run">Run it yourself</a>
+      </div>
+      <p class="tally-note" id="tally-note">Anyone may recheck once every 5 minutes. The result is public at <a class="mono" href="/api/proof">/api/proof</a>.</p>
+    </div>
+  </section>
+
   <section class="claims" aria-labelledby="claims-title">
     <div class="claims-head">
       <h2 id="claims-title">What Byline claims</h2>
@@ -200,13 +160,13 @@ footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap
   </section>
 
   <section class="run" id="run" aria-label="Run it">
-    <div class="panel dark">
+    <div class="panel panel-ink">
       <h2>Run it.</h2>
       <p>The same checks run from a clone of the repo, against any Byline URL and Concordium testnet. No keys needed. It exits with an error if any claim fails.</p>
       <div class="cmd">pnpm check:live</div>
       <div class="cmd">pnpm check:live --url <span id="origin">https://byline-production-7e5da53f.up.railway.app</span></div>
     </div>
-    <div class="panel light">
+    <div class="panel panel-plain">
       <h2>What the checks cover</h2>
       <ul>
         <li>Every event in Byline's verdict log, from the first to the head, and every anchor posted for it.</li>
@@ -217,10 +177,33 @@ footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap
   </section>
 </main>
 
-<footer>
+<footer class="site-foot">
   <div class="wrap">
-    <span>Byline on Concordium testnet</span>
-    <span><a href="/api/proof">Raw result</a> · <a href="/api/log">The whole log</a></span>
+    <div class="foot-cols">
+      <div class="foot-col">
+        <span class="foot-name">Byline</span>
+        <p>Know who stands behind every agent pull request. Byline runs on Concordium testnet.</p>
+      </div>
+      <nav class="foot-col" aria-label="Product">
+        <span class="foot-title">Product</span>
+        <a href="/#agents">Agents</a>
+        <a href="/#how">How it works</a>
+        <a href="/proof">Proof</a>
+      </nav>
+      <nav class="foot-col" aria-label="Build">
+        <span class="foot-title">Build</span>
+        <a href="/verify">Verify your agent</a>
+        <a href="https://github.com/apps/byline-by-bluebridgehq">Add Byline to a repo</a>
+        <a href="https://github.com/bluebridgehq/Byline">Source on GitHub</a>
+      </nav>
+      <nav class="foot-col" aria-label="Judges">
+        <span class="foot-title">Judges</span>
+        <a href="/judges">For judges</a>
+        <a href="/api/proof">Raw proof result</a>
+        <a href="/api/log">The whole log</a>
+      </nav>
+    </div>
+    <div class="wordmark" aria-hidden="true">byline</div>
   </div>
 </footer>
 
@@ -233,7 +216,7 @@ footer .wrap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap
     if (text != null) n.textContent = text;
     return n;
   };
-  const LABEL = { pass: "PASS", fail: "FAIL", unchecked: "NOT CHECKED" };
+  const LABEL = { pass: "Pass", fail: "Fail", unchecked: "Not checked" };
   const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
   const short = (h) => (h.length > 16 ? `${h.slice(0, 8)}…${h.slice(-7)}` : h);
   const open = new Set();

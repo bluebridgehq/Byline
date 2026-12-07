@@ -10,6 +10,7 @@ import {
 } from "./proof.ts";
 import { pageCsp } from "./site.ts";
 import type { Store } from "./store.ts";
+import { themed } from "./theme.js";
 
 export const PROOF_INTERVAL_MS = 6 * 60 * 60_000;
 export const RECHECK_COOLDOWN_MS = 5 * 60_000;
@@ -114,7 +115,7 @@ export class ProofRunner {
   }
 }
 
-const PAGE = readFileSync(new URL("./web/proof.html", import.meta.url), "utf8");
+const PAGE = themed(readFileSync(new URL("./web/proof.html", import.meta.url), "utf8"));
 
 function send(res: ServerResponse, status: number, body: unknown): true {
   res

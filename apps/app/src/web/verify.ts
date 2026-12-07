@@ -434,6 +434,8 @@ function showProve(badge: string, label: string, need: string[] = []) {
   $("prove-explain").textContent = explainRanges();
   for (const s of STEPS) $(`s-${s}`).hidden = true;
   $("s-prove").hidden = false;
+  $("steps").hidden = true;
+  $("prove-rail").hidden = false;
   $("prove-agent").textContent = label;
   $<HTMLAnchorElement>("prove-page").href = `/a/${encodeURIComponent(badge)}`;
   showError(null);
@@ -571,7 +573,6 @@ const startBadge = query.get("prove");
 if (startBadge && /^[1-9A-HJ-NP-Za-km-z]{10,40}$/.test(startBadge)) {
   $("band-title").textContent = "Prove you stand behind your agent";
   $("band-intro").textContent = "Your agent is registered. This adds a Concordium ID proof to it.";
-  $("steps").hidden = true;
   showProve(startBadge, startBadge, (query.get("need") ?? "").split(","));
 } else {
   go("connect");

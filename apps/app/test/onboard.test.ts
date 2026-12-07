@@ -82,10 +82,15 @@ describe("the Verify your agent page", () => {
   it("is served with a strict content security policy", async () => {
     const res = await fetch(`${base}/verify`);
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-security-policy")).toContain(
-      "script-src 'self' 'wasm-unsafe-eval';",
-    );
-    expect(await res.text()).toContain('src="/verify/app.js"');
+    const csp = res.headers.get("content-security-policy") ?? "";
+    const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(csp).toContain(`script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval';`);
+    const html = await res.text();
+    expect(html).toContain('src="/verify/app.js"');
+    expect(html).toContain(`<script nonce="${nonce}">`);
+    expect(html).not.toContain("__NONCE__");
+    expect(html).not.toMatch(/\sstyle="/);
   });
 
   it("bundles its script for the browser", async () => {
