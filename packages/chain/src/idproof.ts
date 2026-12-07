@@ -21,12 +21,19 @@ export const OWNER_PROOF_LABELS = {
   id_valid: "ID document not expired",
   eu_nationality: "Nationality in the EU",
   eu_residence: "Resident in the EU",
+  business: "A verified business",
 } as const;
 
 export type OwnerProofStatement = keyof typeof OWNER_PROOF_LABELS;
 
 /** Every owner proof includes these, so any two proofs can be compared. */
 export const BASE_OWNER_PROOF: readonly OwnerProofStatement[] = ["adult", "id_valid"];
+
+/** Identity providers that issue company identities on testnet: Test IDP (Business) and Global FinReg. */
+export const BUSINESS_IDPS: readonly number[] = [2, 4];
+
+/** What a business proof reveals: public facts about the company, never about a person. */
+export const BUSINESS_ATTRIBUTES = ["legalName", "legalCountry"] as const;
 
 export const isOwnerProofStatement = (s: unknown): s is OwnerProofStatement =>
   typeof s === "string" && Object.hasOwn(OWNER_PROOF_LABELS, s);
@@ -44,6 +51,8 @@ export type OwnerProofRequest = {
 export type CheckedOwnerProof = {
   /** The account whose credential made the proof. */
   account: string;
+  /** Attribute values the proof revealed, such as a company's legal name. */
+  revealed: Record<string, string>;
   credId: string;
   issuer: string;
   record: VerificationAuditRecordV1.Type;
@@ -102,15 +111,19 @@ export class IdProofService {
       opts.contextString,
     );
     const today = yyyymmdd(opts.now ?? new Date());
+    const statements = opts.statements ?? BASE_OWNER_PROOF;
     const claims = VerificationRequestV1.claimsBuilder()
       .addAccountClaims(
-        this.idps.map((i) => new IdentityProviderDID("Testnet", i)),
+        (statements.includes("business") ? BUSINESS_IDPS : this.idps).map(
+          (i) => new IdentityProviderDID("Testnet", i),
+        ),
         (b) => {
-          for (const s of opts.statements ?? BASE_OWNER_PROOF) {
+          for (const s of statements) {
             if (s === "adult") b.addMinimumAge(18);
             else if (s === "id_valid") b.addRange("idDocExpiresAt", today, "99991231");
             else if (s === "eu_nationality") b.addEUNationality();
-            else b.addEUResidency();
+            else if (s === "eu_residence") b.addEUResidency();
+            else for (const a of BUSINESS_ATTRIBUTES) b.revealAttribute(a);
           }
         },
       )
@@ -148,7 +161,10 @@ export class IdProofService {
       verifiableCredential?: {
         type: string[];
         issuer: string;
-        credentialSubject: { id: string };
+        credentialSubject: {
+          id: string;
+          statement?: { type: string; attributeTag?: string; attributeValue?: unknown }[];
+        };
       }[];
     };
     const creds = json.verifiableCredential ?? [];
@@ -167,8 +183,15 @@ export class IdProofService {
 
     const credId = cred.credentialSubject.id.slice(cred.credentialSubject.id.lastIndexOf(":") + 1);
     const info = await this.client.getAccountInfo(CredentialRegistrationId.fromHexString(credId));
+    const revealed: Record<string, string> = {};
+    for (const st of cred.credentialSubject.statement ?? []) {
+      if (st.type === "AttributeValue" && st.attributeTag) {
+        revealed[st.attributeTag] = String(st.attributeValue ?? "");
+      }
+    }
     return {
       account: info.accountAddress.address,
+      revealed,
       credId,
       issuer: cred.issuer,
       record: checked.result,

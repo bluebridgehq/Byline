@@ -81,6 +81,7 @@ export function buildReport(
   }
 
   const proof = s.ownerAccount ? store.ownerProof(badge, s.ownerAccount) : undefined;
+  const business = s.ownerAccount ? store.ownerBusiness(badge, s.ownerAccount) : undefined;
 
   return {
     type: REPORT_TYPE,
@@ -110,6 +111,7 @@ export function buildReport(
           status: "proved",
           account: proof.account,
           proved: proof.proved,
+          ...(business ? { business } : {}),
           issuer: proof.issuer,
           requestTx: proof.requestTx,
           ...(proof.auditTx ? { auditTx: proof.auditTx } : {}),

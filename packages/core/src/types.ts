@@ -18,7 +18,8 @@ export type AgentIdentity = {
 };
 
 export type Verdict =
-  | { kind: "verified"; agent: AgentIdentity }
+  /** `business` is set when the owner proved a company identity: its legal name and country. */
+  | { kind: "verified"; agent: AgentIdentity; business?: string }
   | { kind: "unsigned" }
   | { kind: "unknown_key"; pubKeyHex: string }
   | { kind: "revoked"; agent: AgentIdentity }

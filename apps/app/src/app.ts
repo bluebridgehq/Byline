@@ -583,6 +583,11 @@ async function judge(
     verdict.kind === "verified"
       ? missingOwnerProof(policy, deps.store, verdict.agent.badge, verdict.agent.ownerAccount)
       : [];
+  if (verdict.kind === "verified" && !missing.length && policy.ownerProof.includes("business")) {
+    const b = deps.store.ownerBusiness(verdict.agent.badge, verdict.agent.ownerAccount);
+    if (b)
+      verdict = { ...verdict, business: b.country ? `${b.legalName}, ${b.country}` : b.legalName };
+  }
   if (verdict.kind === "verified" && missing.length) {
     const site = process.env.PUBLIC_URL;
     const extra = policy.ownerProof.filter((s) => !BASE_OWNER_PROOF.includes(s));

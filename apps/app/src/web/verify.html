@@ -210,14 +210,29 @@ form { display: flex; flex-direction: column; gap: 16px; }
       <li data-step="done"><div class="rail"><span class="node"><span class="n">5</span><svg class="node-tick" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#0E1230" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="wire"></span></div><div class="step-body"><span class="step-title">Turn on commit signing</span><span class="step-note" id="note-done">A few commands on the agent's machine</span></div></li>
     </ol>
     <div class="rail-group prove-rail" id="prove-rail" hidden>
-      <div class="rail-group">
+      <div class="rail-group for-business" hidden>
+        <span class="rail-label">What the proof shows</span>
+        <ul class="rail-list">
+          <li><span class="rail-mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#0E1230" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="rail-yes">The company's legal name</span></li>
+          <li><span class="rail-mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#0E1230" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="rail-yes">The country it is registered in</span></li>
+        </ul>
+      </div>
+      <div class="rail-group for-business" hidden>
+        <span class="rail-label">What stays private</span>
+        <ul class="rail-list">
+          <li><span class="rail-mark lock"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5.5a2.5 2.5 0 015 0V7" stroke="currentColor" stroke-width="1.6"/></svg></span><span class="rail-no">Its registration number and LEI</span></li>
+          <li><span class="rail-mark lock"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5.5a2.5 2.5 0 015 0V7" stroke="currentColor" stroke-width="1.6"/></svg></span><span class="rail-no">Who you are</span></li>
+        </ul>
+      </div>
+      <p class="band-note for-business" hidden>The legal name and country show on the agent's public page, so maintainers know which company runs it.</p>
+      <div class="rail-group for-person">
         <span class="rail-label">What the proof shows</span>
         <ul class="rail-list">
           <li><span class="rail-mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#0E1230" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="rail-yes">You are 18 or older</span></li>
           <li><span class="rail-mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#0E1230" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="rail-yes">Your ID document has not expired</span></li>
         </ul>
       </div>
-      <div class="rail-group">
+      <div class="rail-group for-person">
         <span class="rail-label">What stays private</span>
         <ul class="rail-list">
           <li><span class="rail-mark lock"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5.5a2.5 2.5 0 015 0V7" stroke="currentColor" stroke-width="1.6"/></svg></span><span class="rail-no">Your name</span></li>
@@ -225,7 +240,7 @@ form { display: flex; flex-direction: column; gap: 16px; }
           <li><span class="rail-mark lock"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5.5a2.5 2.5 0 015 0V7" stroke="currentColor" stroke-width="1.6"/></svg></span><span class="rail-no">Your ID documents</span></li>
         </ul>
       </div>
-      <p class="band-note">EU nationality or residence is added only if you tick it, and shows as one of the EU countries without saying which.</p>
+      <p class="band-note for-person">EU nationality or residence is added only if you tick it, and shows as one of the EU countries without saying which.</p>
     </div>
     <p class="band-foot" id="band-foot">Byline never sees your wallet keys or the agent's private key. Every step can be checked on CCDExplorer.</p>
   </aside>
@@ -342,14 +357,21 @@ form { display: flex; flex-direction: column; gap: 16px; }
     <section class="panel" id="s-prove" aria-labelledby="h-prove" hidden>
       <div class="head">
         <span class="kicker">Concordium ID proof</span>
-        <h2 id="h-prove" tabindex="-1">Prove you stand behind this agent</h2>
-        <p>Your wallet makes a zero knowledge proof from the identity behind your account: you are 18 or older, your ID document has not expired, and anything else you tick below. Byline checks it against the chain and records only that. Your name, birth date, country and documents stay private.</p>
+        <h2 id="h-prove" tabindex="-1"><span class="for-person">Prove you stand behind this agent</span><span class="for-business" hidden>Prove your business stands behind this agent</span></h2>
+        <p class="for-business" hidden>Your wallet makes a proof from the company identity behind your account. It reveals the company's legal name and the country it is registered in, which show on the agent's page. Its registration number, LEI and anything about you stay private.</p>
+        <p class="for-person">Your wallet makes a zero knowledge proof from the identity behind your account: you are 18 or older, your ID document has not expired, and anything else you tick below. Byline checks it against the chain and records only that. Your name, birth date, country and documents stay private.</p>
       </div>
       <div class="who">
         <span class="who-icon"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
         <div class="who-text"><span class="who-label">Agent</span><span class="who-value wraps" id="prove-agent"></span></div>
       </div>
-      <fieldset class="asks" id="prove-asks">
+      <fieldset class="asks for-business" hidden>
+        <legend>What the proof shows</legend>
+        <label><input type="checkbox" checked disabled> The company's legal name</label>
+        <label><input type="checkbox" checked disabled> The country it is registered in</label>
+        <span class="hint">Needs a company identity from a business identity provider, such as Test IDP (Business) on testnet.</span>
+      </fieldset>
+      <fieldset class="asks for-person" id="prove-asks">
         <legend>What the proof shows</legend>
         <label><input type="checkbox" checked disabled> 18 or older</label>
         <label><input type="checkbox" checked disabled> ID document not expired</label>
