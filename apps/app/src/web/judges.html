@@ -22,20 +22,25 @@ h2 { font-size: clamp(32px, 4vw, 48px); line-height: 1.04; text-wrap: balance; }
 .section-head { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .mono { font-family: var(--mono); font-size: 14px; }
 
-/* The blue band */
-.band { position: relative; overflow: hidden; border-radius: 32px; background: var(--blue); color: #fff; padding: clamp(36px, 6vw, 72px) clamp(20px, 4vw, 56px) clamp(28px, 4vw, 44px); display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; }
-.band > :not(.rings, .drop) { position: relative; }
-.rings { position: absolute; left: 50%; top: -420px; width: 900px; height: 900px; margin-left: -450px; opacity: 0.18; pointer-events: none; }
-.drop { position: absolute; right: 12%; top: 40px; pointer-events: none; }
-.band .kicker, [data-theme="dark"] .band .kicker { color: var(--on-blue-2); }
-.band h1 { font-size: clamp(44px, 6.4vw, 84px); line-height: 0.98; letter-spacing: -0.045em; text-wrap: balance; }
-.band-lede { margin: 0; max-width: 640px; font-size: clamp(17px, 1.5vw, 19px); color: var(--on-blue); }
-.stats { width: 100%; max-width: 900px; margin: 14px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.stat { display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 2px; padding: 18px 20px; border-radius: 22px; background: var(--surface); color: var(--ink); text-align: left; }
-[data-theme="dark"] .stat { box-shadow: inset 0 0 0 1px var(--line); }
-.stat dd { margin: 0; font: 500 40px/1.05 var(--display); letter-spacing: -0.04em; }
-.stat dt { font-size: 14px; color: var(--muted); }
-.stats-note { font-size: 13px; color: var(--on-blue-2); }
+/* The hero */
+.band { padding: clamp(28px, 5vw, 56px) clamp(20px, 4vw, 56px) 28px; display: flex; flex-direction: column; gap: 20px; }
+.band-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+.band-copy { display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
+.band h1 { font-size: clamp(44px, 6vw, 76px); line-height: 0.98; letter-spacing: -0.045em; text-wrap: balance; }
+.band .hero-lede { max-width: 520px; }
+.band-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.jmark { justify-self: end; margin-right: -24px; width: 620px; max-width: 100%; }
+.stats { margin: 20px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+.stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; padding: 22px 24px 4px; border-left: 1px solid var(--line); }
+.stat:first-child { border-left: none; padding-left: 0; }
+.stat dd { margin: 0; font: 500 48px/1 var(--display); letter-spacing: -0.04em; color: var(--ink); }
+.stat dt { display: inline-flex; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 600; color: var(--ink-3); }
+.stat dt::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--dot); transform: translateY(-1px); }
+.stat-agents { --dot: var(--blue); }
+.stat-prs { --dot: #e0a800; }
+.stat-anchors { --dot: #1faf6e; }
+.stat-proofs { --dot: var(--ink); }
+.stats-note { font-size: 13px; color: var(--muted); }
 
 /* Tour */
 .tour { padding-top: 88px; display: flex; flex-direction: column; gap: 28px; }
@@ -168,15 +173,18 @@ td:last-child { white-space: nowrap; font-weight: 600; }
 }
 
 @media (max-width: 900px) {
+  .band-top { grid-template-columns: minmax(0, 1fr); }
+  .jmark { justify-self: center; margin: 0; width: 420px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(3) { border-left: none; padding-left: 0; }
   .cards { grid-template-columns: minmax(0, 1fr); }
   .cards .card { min-height: 0; }
-  .drop { display: none; }
 }
 @media (max-width: 600px) {
   .band { border-radius: 26px; }
-  .stat { padding: 14px 16px; }
-  .stat dd { font-size: 30px; }
+  .jmark { width: 300px; }
+  .stat { padding: 16px 12px 4px 16px; }
+  .stat dd { font-size: 36px; }
   .tour-item { flex-direction: column; gap: 14px; padding: 22px 20px; }
   .cards .card { padding: 24px; }
   .live-side, .live-main { padding: 22px 20px; }
@@ -212,17 +220,24 @@ td:last-child { white-space: nowrap; font-weight: 600; }
 
 <main>
   <section class="wrap" aria-label="For judges">
-    <div class="band">
-      <svg class="rings" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="209" stroke="#fff" stroke-width="1.5"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="1.5"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="1.5"/></svg>
-      <svg class="drop" width="64" height="64" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="dropJ" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.4" stop-color="#B9C6FF"/><stop offset="1" stop-color="#1426C9"/></radialGradient></defs><circle cx="50" cy="50" r="40" fill="url(#dropJ)"/><ellipse cx="38" cy="32" rx="12" ry="7" fill="#fff" opacity="0.8"/></svg>
-      <span class="kicker">For judges</span>
-      <h1>Byline in five minutes.</h1>
-      <p class="band-lede">Everything here runs live on Concordium testnet, and every claim links to something you can check. No wallet needed, unless you want to verify an agent of your own.</p>
+    <div class="band hero-wash">
+      <div class="band-top">
+        <div class="band-copy">
+          <span class="hero-kicker">For judges</span>
+          <h1>Byline in five minutes.</h1>
+          <p class="hero-lede">Everything here runs live on Concordium testnet, and every claim links to something you can check. No wallet needed, unless you want to verify an agent of your own.</p>
+          <div class="band-actions">
+            <a class="btn btn-primary" href="#live" id="hero-live" hidden>Run it live</a>
+            <a class="btn btn-outline" href="#tour">Take the tour</a>
+          </div>
+        </div>
+        <svg class="mark3d jmark" viewBox="40 110 330 190" width="620" aria-hidden="true"><defs><linearGradient id="tubeJ" x1="0" y1="140" x2="0" y2="280" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C4D0FF"/><stop offset="0.45" stop-color="#4A62FF"/><stop offset="1" stop-color="#0E1CA0"/></linearGradient><filter id="blurJ" x="-40%" y="-50%" width="180%" height="220%"><feGaussianBlur stdDeviation="11"/></filter><filter id="softJ" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.2"/></filter><radialGradient id="dropJ" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.35" stop-color="#9DB0FF"/><stop offset="1" stop-color="#1426C9"/></radialGradient></defs><path class="shade" d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke-width="52" stroke-linecap="round" transform="translate(8 19)" filter="url(#blurJ)"/><path d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke="url(#tubeJ)" stroke-width="48" stroke-linecap="round"/><path d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="12" stroke-linecap="round" transform="translate(-3 -12)" filter="url(#softJ)"/><path d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke="#fff" stroke-opacity="0.9" stroke-width="4" stroke-linecap="round" transform="translate(-5 -15)"/><circle cx="330" cy="150" r="22" fill="url(#dropJ)"/><ellipse cx="323" cy="142" rx="7" ry="4" fill="#fff" opacity="0.85"/><circle cx="300" cy="128" r="9" fill="url(#dropJ)"/></svg>
+      </div>
       <dl class="stats" id="stats">
-        <div class="stat"><dt>verified agents</dt><dd id="stat-agents">…</dd></div>
-        <div class="stat"><dt>PRs judged</dt><dd id="stat-prs">…</dd></div>
-        <div class="stat"><dt>log anchors on chain</dt><dd id="stat-anchors">…</dd></div>
-        <div class="stat"><dt>owner ID proofs</dt><dd id="stat-proofs">…</dd></div>
+        <div class="stat stat-agents"><dt>verified agents</dt><dd id="stat-agents">…</dd></div>
+        <div class="stat stat-prs"><dt>PRs judged</dt><dd id="stat-prs">…</dd></div>
+        <div class="stat stat-anchors"><dt>log anchors on chain</dt><dd id="stat-anchors">…</dd></div>
+        <div class="stat stat-proofs"><dt>owner ID proofs</dt><dd id="stat-proofs">…</dd></div>
       </dl>
       <span class="stats-note" id="stats-note">Read live from this Byline as the page loads.</span>
     </div>
@@ -241,7 +256,7 @@ td:last-child { white-space: nowrap; font-weight: 600; }
     <p class="sr" id="live-say" aria-live="polite"></p>
   </section>
 
-  <section class="wrap narrow tour" aria-labelledby="tour-title">
+  <section class="wrap narrow tour" id="tour" aria-labelledby="tour-title">
     <div class="section-head"><span class="kicker">The tour</span><h2 id="tour-title">Five steps, about seven minutes.</h2></div>
     <ol>
       <li class="tour-item" id="tour-video" data-video="__DEMO_VIDEO__" hidden>
@@ -419,6 +434,7 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
 <script nonce="__NONCE__">
 (() => {
   const box = document.getElementById("live");
+  const heroLive = document.getElementById("hero-live");
   const side = document.getElementById("live-side");
   const main = document.getElementById("live-main");
   const say = document.getElementById("live-say");
@@ -649,8 +665,9 @@ pnpm verify:anchors --log demo/evidence/rehearsal-log.json</pre>
 
   async function refresh() {
     try { status = await call("/api/live"); } catch { status = null; }
-    if (!status?.enabled) { box.hidden = true; return; }
+    if (!status?.enabled) { box.hidden = true; heroLive.hidden = true; return; }
     box.hidden = false;
+    heroLive.hidden = false;
     if (!run && status.current) { run = status.current; follow(); return; }
     render();
   }

@@ -15,16 +15,14 @@
 .layout { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); align-items: stretch; gap: 56px; min-height: 100vh; }
 
 /* The agent's identity, on a soft panel flush with the window edge */
-.band { position: relative; overflow: hidden; background: var(--side); color: var(--side-ink); border-right: 1px solid var(--side-line); padding: 32px 32px 34px; display: flex; flex-direction: column; gap: 22px; }
+.band { position: sticky; top: 0; height: 100vh; overflow: hidden auto; background: var(--side); color: var(--side-ink); border-right: 1px solid var(--side-line); padding: 28px 32px; display: flex; flex-direction: column; gap: 16px; }
 .band a { color: var(--side-ink); }
 .band a:where(:hover) { color: var(--side-accent); }
-.band-rings { position: absolute; left: 100px; bottom: -150px; pointer-events: none; }
+.band-rings { position: absolute; left: 100px; bottom: 0; height: 310px; pointer-events: none; }
 .band-rings circle { stroke: var(--side-line); }
 .band > :not(.band-rings) { position: relative; }
 .band-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .band .brand, .band .brand:hover { color: var(--side-ink); }
-.band-back { font-size: 15px; font-weight: 500; text-decoration: none; }
-.band-back:hover { text-decoration: underline; }
 .identity { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .agent-name { margin: 0; font: 500 clamp(38px, 3.6vw, 48px)/1.02 var(--display); letter-spacing: -0.035em; overflow-wrap: anywhere; }
 .band .seal { background: var(--side-2); color: var(--side-ink); box-shadow: inset 0 0 0 1px var(--side-line); }
@@ -53,6 +51,12 @@
 
 /* The record */
 .content { min-width: 0; padding: 32px 32px 48px 0; display: flex; flex-direction: column; gap: 44px; }
+.top-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+.back-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px 0 14px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 15px; font-weight: 600; text-decoration: none; }
+.back-pill:hover { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+[data-theme="dark"] .back-pill { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.3); }
+[data-theme="dark"] .back-pill:hover { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.band-back { display: none; }
 .top-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 24px; font-size: 15px; font-weight: 500; }
 .top-links a { color: var(--ink-2); text-decoration: none; }
 .top-links a:hover { color: var(--ink); text-decoration: underline; }
@@ -159,6 +163,7 @@
 .card-block h3 { margin: 0; font: 500 24px/1.2 var(--display); letter-spacing: -0.02em; }
 .facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border-radius: 18px; overflow: hidden; background: var(--line); box-shadow: 0 0 0 1px var(--line); }
 .facts > div { padding: 18px 20px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .fact-label { font-size: 13px; color: var(--muted); }
 .fact-value { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .fact-value.mono { font: 14px var(--mono); }
@@ -183,8 +188,10 @@
 }
 @media (max-width: 959px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
-  .band { border-right: none; border-bottom: 1px solid var(--side-line); }
+  .band { position: relative; height: auto; overflow: hidden; border-right: none; border-bottom: 1px solid var(--side-line); }
   .content { padding: 0 20px 48px; }
+  .band-back { display: inline-flex; }
+  .top-bar .back-pill { display: none; }
 }
 @media (max-width: 560px) {
   .band { padding: 24px 20px 28px; }
@@ -204,19 +211,20 @@
         <svg width="34" height="34" viewBox="0 0 30 30" fill="none" aria-hidden="true"><rect width="30" height="30" rx="10" fill="#2B3CF0"/><path d="M7 19.5c2.4-1.1 3.7-7 5.6-7 1.7 0 .6 5.4 2.5 5.4 1.5 0 2.4-3.9 3.9-3.9 1.1 0 1.3 2.2 3.2 2.3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
         <span>byline</span>
       </a>
-      <a class="band-back" href="/#agents">All agents</a>
+      <a class="back-pill band-back" href="/#agents"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>All agents</a>
     </div>
     <p class="band-intro">Loading this agent's record…</p>
   </aside>
   <main class="content" id="content" aria-live="polite"></main>
 </div>
 
+<template id="icon-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
 <template id="icon-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
 <template id="icon-commit"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M1.5 9h4.5M12 9h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
 <template id="icon-key"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="6" cy="9" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 9h7M13.5 9v2.6M16.2 9v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
 <template id="icon-card"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="8" r="1.8" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 7.5h3M10.5 10.5h3M4.8 12.2c.6-1.3 3.8-1.3 4.4 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></template>
 <template id="icon-person"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
-<template id="band-art"><svg class="band-rings" width="460" height="460" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="208" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="2"/></svg></template>
+<template id="band-art"><svg class="band-rings" width="460" height="460" viewBox="0 0 420 420" preserveAspectRatio="xMidYMin slice" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="208" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="2"/></svg></template>
 <template id="theme-toggle"><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button></template>
 
 <script nonce="__NONCE__">
@@ -582,11 +590,13 @@
     const toggle = icon("theme-toggle");
     toggle.setAttribute("aria-pressed", String(document.documentElement.dataset.theme === "dark"));
     content.replaceChildren(
-      h("nav", { class: "top-links", "aria-label": "Page" },
-        h("a", { href: "/verify", text: "Verify your agent" }),
-        h("a", { href: "/#how", text: "How Byline works" }),
-        h("a", { href: "/proof", text: "Proof" }),
-        toggle),
+      h("div", { class: "top-bar" },
+        h("a", { class: "back-pill", href: "/#agents" }, icon("icon-back"), "All agents"),
+        h("nav", { class: "top-links", "aria-label": "Page" },
+          h("a", { href: "/verify", text: "Verify your agent" }),
+          h("a", { href: "/#how", text: "How Byline works" }),
+          h("a", { href: "/proof", text: "Proof" }),
+          toggle)),
       linkCards(s, prof),
       renderVerify(s),
       record,

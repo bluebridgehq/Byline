@@ -4,7 +4,14 @@ import type { AddressInfo } from "node:net";
 import { type AgentCard, type BadgeCheck, type Registry, RegistryUnreachable } from "@byline/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cardUri } from "../src/cards.ts";
-import { agentProfile, listAgents, NoSuchAgent, ProfileCache, siteHandler } from "../src/site.ts";
+import {
+  agentProfile,
+  hiddenAgents,
+  listAgents,
+  NoSuchAgent,
+  ProfileCache,
+  siteHandler,
+} from "../src/site.ts";
 import { Store } from "../src/store.ts";
 
 const PUBLIC = "https://byline.example";
@@ -184,6 +191,17 @@ describe("listAgents", () => {
       badgeValid: true,
     });
     expect(agents[1]).toMatchObject({ tokenId: "1646", prs: 1, badgeValid: true });
+  });
+
+  it("leaves out agents listed in HIDDEN_AGENTS, by token ID or badge", async () => {
+    const store = storeWithBoth();
+    const { reg } = registry();
+    const profileOf = (b: string) => agentProfile(store, reg, PUBLIC, b);
+    const hidden = hiddenAgents({ HIDDEN_AGENTS: " 1777 , " });
+    expect((await listAgents(store, profileOf, hidden)).map((a) => a.badge)).toEqual([OLD_BADGE]);
+    const byBadge = new Set([OLD_BADGE]);
+    expect((await listAgents(store, profileOf, byBadge)).map((a) => a.badge)).toEqual([NEW_BADGE]);
+    expect(hiddenAgents({}).size).toBe(0);
   });
 
   it("keeps the log's view when Concordium is down", async () => {
