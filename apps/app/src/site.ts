@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isBusinessAccount } from "@byline/chain";
 import {
   type CardDetails,
   cardDetails,
@@ -44,6 +45,8 @@ export type AgentProfile = {
   ownerProof: OwnerProofRecord | null;
   /** The company behind the agent, if its owner proved a business identity. */
   ownerBusiness: OwnerProofRecord["business"] | null;
+  /** The owner account holds a company identity, read from its identity provider on chain. */
+  ownerIsBusiness: boolean;
   checkedAt: string;
 };
 
@@ -76,6 +79,7 @@ export async function agentProfile(
   publicUrl: string | undefined,
   badge: string,
   now = new Date(),
+  providersOf?: (account: string) => Promise<number[]>,
 ): Promise<AgentProfile> {
   const check = await registry.checkBadge(badge);
   const agent = check.agent;
@@ -108,9 +112,16 @@ export async function agentProfile(
     }
   }
 
+  const network = networkOfBadge(badge) ?? "testnet";
+  // Only testnet providers are known here; a failed lookup just leaves the default, a person.
+  const ownerIsBusiness =
+    network === "testnet" && providersOf
+      ? await providersOf(agent.ownerAccount).then(isBusinessAccount, () => false)
+      : false;
+
   return {
     badge,
-    network: networkOfBadge(badge) ?? "testnet",
+    network,
     tokenId: agent.tokenId,
     ownerAccount: agent.ownerAccount,
     status: agent.status,
@@ -121,6 +132,7 @@ export async function agentProfile(
     ...(cardProblem ? { cardProblem } : {}),
     ownerProof: store.ownerProof(badge, agent.ownerAccount) ?? null,
     ownerBusiness: store.ownerBusiness(badge, agent.ownerAccount) ?? null,
+    ownerIsBusiness,
     checkedAt: now.toISOString(),
   };
 }
@@ -266,9 +278,10 @@ export function siteHandler(
   getStore: () => Store,
   getRegistry: () => Registry,
   publicUrl: string | undefined,
+  providersOf?: (account: string) => Promise<number[]>,
 ) {
   const profiles = new ProfileCache((badge) =>
-    agentProfile(getStore(), getRegistry(), publicUrl, badge),
+    agentProfile(getStore(), getRegistry(), publicUrl, badge, new Date(), providersOf),
   );
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     if (req.method !== "GET") return false;

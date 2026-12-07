@@ -32,6 +32,25 @@ export const BASE_OWNER_PROOF: readonly OwnerProofStatement[] = ["adult", "id_va
 /** Identity providers that issue company identities on testnet: Test IDP (Business) and Global FinReg. */
 export const BUSINESS_IDPS: readonly number[] = [2, 4];
 
+/** Testnet providers that issue only company identities, so any account they issued is a business's. */
+export const BUSINESS_ONLY_IDPS: readonly number[] = [2];
+
+/**
+ * The identity providers behind an account's credentials. Public on chain: it says what kind of
+ * identity the account has, nothing about who is behind it.
+ */
+export async function identityProvidersOf(
+  account: string,
+  client: Pick<ConcordiumGRPCNodeClient, "getAccountInfo"> = createGrpcClient(),
+): Promise<number[]> {
+  const info = await client.getAccountInfo(AccountAddress.fromBase58(account));
+  return Object.values(info.accountCredentials).map((c) => c.value.contents.ipIdentity);
+}
+
+/** True when every credential on the account comes from a business only provider. */
+export const isBusinessAccount = (idps: readonly number[]) =>
+  idps.length > 0 && idps.every((i) => BUSINESS_ONLY_IDPS.includes(i));
+
 /** What a business proof reveals: public facts about the company, never about a person. */
 export const BUSINESS_ATTRIBUTES = ["legalName", "legalCountry"] as const;
 

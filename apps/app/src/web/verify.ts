@@ -442,15 +442,33 @@ function explainRanges(now = new Date()): string {
   return `Your wallet shows this as two date ranges: born before ${day(bornBefore)}, and an ID that expires ${day(now)} or later. That is how 18 or older and not expired are proven without showing either date.${eu}`;
 }
 
+/** Shows the person or the business version of the proof. */
+function setProveMode(business: boolean) {
+  proveBusiness = business;
+  for (const el of document.querySelectorAll<HTMLElement>(".for-person")) el.hidden = business;
+  for (const el of document.querySelectorAll<HTMLElement>(".for-business")) el.hidden = !business;
+  $("band-title").textContent = business
+    ? "Prove your business stands behind your agent"
+    : "Prove you stand behind your agent";
+  $("prove-switch").textContent = business
+    ? "Proving as a person instead?"
+    : "Proving for a business instead?";
+  $("prove-explain").textContent = explainRanges();
+  if (proveOwner) $("prove-hint").textContent = ownerHint(proveOwner);
+}
+
+const ownerHint = (owner: string) =>
+  proveBusiness
+    ? `Select account ${short(owner)} in your wallet first: it must hold the company identity.`
+    : `Select account ${short(owner)} in your wallet first: the proof has to come from it.`;
+
 function showProve(badge: string, label: string, need: string[] = []) {
   proveBadge = badge;
   proveOwner = "";
-  proveBusiness = need.includes("business");
-  for (const el of document.querySelectorAll<HTMLElement>(".for-person")) el.hidden = proveBusiness;
-  for (const el of document.querySelectorAll<HTMLElement>(".for-business"))
-    el.hidden = !proveBusiness;
   for (const b of askBoxes()) b.checked = need.includes(b.value);
-  $("prove-explain").textContent = explainRanges();
+  setProveMode(need.includes("business"));
+  // With nothing asked, the owner account's identity provider picks the version.
+  const asked = need.some((s) => s);
   for (const s of STEPS) $(`s-${s}`).hidden = true;
   $("s-prove").hidden = false;
   $("steps").hidden = true;
@@ -460,16 +478,18 @@ function showProve(badge: string, label: string, need: string[] = []) {
   showError(null);
   $("h-prove").focus();
   // Name the agent and its owner, so the right account is picked in the wallet first.
-  api<{ tokenId: string; ownerAccount: string; card: { name?: string } | null }>(
-    `/api/agents/${encodeURIComponent(badge)}/profile`,
-  )
+  api<{
+    tokenId: string;
+    ownerAccount: string;
+    ownerIsBusiness?: boolean;
+    card: { name?: string } | null;
+  }>(`/api/agents/${encodeURIComponent(badge)}/profile`)
     .then((p) => {
       proveOwner = p.ownerAccount;
       $("prove-agent").textContent =
         `${p.card?.name ?? badge}, token ${p.tokenId}, owned by ${short(p.ownerAccount)}`;
-      $("prove-hint").textContent = proveBusiness
-        ? `Select account ${short(p.ownerAccount)} in your wallet first: it must hold the company identity.`
-        : `Select account ${short(p.ownerAccount)} in your wallet first: the proof has to come from it.`;
+      if (!asked && p.ownerIsBusiness && !state.busy) setProveMode(true);
+      $("prove-hint").textContent = ownerHint(p.ownerAccount);
     })
     .catch(() => {});
 }
@@ -580,6 +600,9 @@ $("key-continue").addEventListener("click", () => {
 $("sign").addEventListener("click", () => void sign());
 $("copy").addEventListener("click", () => void copyCommands());
 $("prove").addEventListener("click", () => void prove());
+$("prove-switch").addEventListener("click", () => {
+  if (!state.busy) setProveMode(!proveBusiness);
+});
 for (const b of askBoxes()) {
   b.addEventListener("change", () => {
     $("prove-explain").textContent = explainRanges();
@@ -594,9 +617,6 @@ const query = new URLSearchParams(window.location.search);
 const startBadge = query.get("prove");
 if (startBadge && /^[1-9A-HJ-NP-Za-km-z]{10,40}$/.test(startBadge)) {
   const need = (query.get("need") ?? "").split(",");
-  $("band-title").textContent = need.includes("business")
-    ? "Prove your business stands behind your agent"
-    : "Prove you stand behind your agent";
   $("band-intro").textContent = "Your agent is registered. This adds a Concordium ID proof to it.";
   showProve(startBadge, startBadge, need);
 } else {
