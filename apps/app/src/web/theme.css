@@ -35,6 +35,13 @@
   --display: "Bricolage Grotesque", system-ui, sans-serif;
   --text: Figtree, system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --side: #e7eafb;
+  --side-2: #ffffff;
+  --side-ink: #0e1230;
+  --side-ink-2: #3a4064;
+  --side-muted: #5a6080;
+  --side-line: #cdd2ef;
+  --side-accent: #2b3cf0;
   --gutter: clamp(16px, 3vw, 32px);
 }
 [data-theme="dark"] {
@@ -62,10 +69,21 @@
   --glow: rgba(43, 60, 240, 0.55);
   --shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
   --shadow-lift: 0 30px 60px rgba(0, 0, 0, 0.5);
+  --side: #0e1335;
+  --side-2: rgba(255, 255, 255, 0.06);
+  --side-ink: #ffffff;
+  --side-ink-2: #c2c7e4;
+  --side-muted: #8a91b8;
+  --side-line: #232a5c;
+  --side-accent: #8fa3ff;
 }
 
 * {
   box-sizing: border-box;
+}
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: the hidden attribute has to beat every layout class */
+  display: none !important;
 }
 html {
   scroll-behavior: smooth;
@@ -346,18 +364,17 @@ select {
 
 /* Footer */
 .site-foot {
-  background: var(--blue);
-  color: #fff;
+  background: var(--side);
+  color: var(--side-ink);
+  border-top: 1px solid var(--side-line);
   overflow: hidden;
 }
-.site-foot a,
-[data-theme="dark"] .site-foot a {
-  color: #fff;
+.site-foot a {
+  color: var(--side-ink);
   text-decoration: none;
 }
-.site-foot a:hover,
-[data-theme="dark"] .site-foot a:hover {
-  color: #fff;
+.site-foot a:hover {
+  color: var(--side-accent);
   text-decoration: underline;
 }
 .foot-cols {
@@ -369,7 +386,7 @@ select {
 .foot-cols p {
   margin: 0;
   max-width: 320px;
-  color: var(--on-blue);
+  color: var(--side-ink-2);
 }
 .foot-col {
   display: flex;
@@ -378,7 +395,7 @@ select {
 }
 .foot-title {
   font-weight: 700;
-  color: var(--on-blue-2);
+  color: var(--side-muted);
   font-size: 14px;
 }
 .foot-name {
@@ -388,6 +405,7 @@ select {
 .wordmark {
   margin-top: 48px;
   margin-bottom: -0.12em;
+  color: var(--blue);
   font: 800 clamp(110px, 25vw, 380px) / 0.78 var(--display);
   letter-spacing: -0.06em;
   white-space: nowrap;
@@ -400,7 +418,7 @@ select {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px 24px;
-  color: var(--on-blue);
+  color: var(--side-ink-2);
   font-size: 15px;
 }
 
