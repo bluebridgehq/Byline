@@ -13,18 +13,16 @@
 /*__THEME_CSS__*/
 h1, h2 { margin: 0; font-family: var(--display); font-weight: 500; letter-spacing: -0.035em; }
 
-/* The blue band with the tally */
-.band { position: relative; overflow: hidden; border-radius: 32px; background: var(--blue); color: #fff; padding: clamp(28px, 5vw, 56px); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: end; }
-.band > :not(.rings, .drop) { position: relative; }
-.rings { position: absolute; right: -150px; bottom: -190px; opacity: 0.2; pointer-events: none; }
-.drop { position: absolute; left: 52%; top: 28px; pointer-events: none; }
+/* The hero with the tally */
+.band { padding: clamp(28px, 5vw, 48px) clamp(20px, 4vw, 56px); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: center; }
 .band-copy { display: flex; flex-direction: column; gap: 18px; }
-.kicker { font-weight: 600; color: var(--on-blue-2); }
 .band h1 { font-size: clamp(40px, 5.4vw, 68px); line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
-.lede { margin: 0; max-width: 560px; font-size: 18px; color: var(--on-blue); }
+.band .hero-lede { max-width: 560px; }
+.tally-wrap { position: relative; padding-top: 150px; }
+.tally-wrap .mark3d { position: absolute; right: -30px; top: -56px; width: 480px; max-width: 105%; }
 
-.tally { padding: 26px; border-radius: 26px; background: var(--surface); color: var(--ink); display: flex; flex-direction: column; gap: 18px; box-shadow: var(--shadow-lift); }
-[data-theme="dark"] .tally { box-shadow: inset 0 0 0 1px var(--line), var(--shadow-lift); }
+.tally { position: relative; padding: 26px; border-radius: 26px; background: var(--surface-2); color: var(--ink); display: flex; flex-direction: column; gap: 18px; box-shadow: inset 0 0 0 1px var(--line); }
+[data-theme="dark"] .tally { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-lift); }
 .tally-head { display: flex; align-items: center; gap: 16px; }
 .tally-mark { flex: none; display: inline-flex; width: 56px; height: 56px; border-radius: 999px; align-items: center; justify-content: center; background: var(--surface-3); color: #fff; transition: background 0.35s ease; }
 .tally-mark.pass { background: var(--mint); color: #0E1230; }
@@ -90,7 +88,8 @@ h1, h2 { margin: 0; font-family: var(--display); font-weight: 500; letter-spacin
 }
 @media (max-width: 900px) {
   .band { grid-template-columns: minmax(0, 1fr); align-items: start; }
-  .drop { left: auto; right: 24px; top: 20px; }
+  .tally-wrap { padding-top: 120px; }
+  .tally-wrap .mark3d { width: 380px; top: -40px; right: -20px; }
   .run { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
@@ -126,15 +125,15 @@ h1, h2 { margin: 0; font-family: var(--display); font-weight: 500; letter-spacin
   </header>
 
 <main class="wrap">
-  <section class="band" aria-label="Live proof">
-    <svg class="rings" width="520" height="520" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="209" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="2"/></svg>
-    <svg class="drop" width="64" height="64" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="dropP" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.4" stop-color="#B9C6FF"/><stop offset="1" stop-color="#1426C9"/></radialGradient></defs><circle cx="50" cy="50" r="40" fill="url(#dropP)"/><ellipse cx="38" cy="32" rx="12" ry="7" fill="#fff" opacity="0.8"/></svg>
+  <section class="band hero-wash" aria-label="Live proof">
     <div class="band-copy">
-      <span class="kicker">Live proof</span>
+      <span class="hero-kicker">Live proof</span>
       <h1>Every claim, rechecked against Concordium.</h1>
-      <p class="lede">Byline checks its own claims against Concordium testnet every six hours. Each row below names the transactions it read, so you can open them yourself.</p>
+      <p class="hero-lede">Byline checks its own claims against Concordium testnet every six hours. Each row below names the transactions it read, so you can open them yourself.</p>
     </div>
 
+    <div class="tally-wrap">
+      <svg class="mark3d " viewBox="40 110 330 190" width="480" aria-hidden="true"><defs><linearGradient id="tubeP" x1="0" y1="140" x2="0" y2="280" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C4D0FF"/><stop offset="0.45" stop-color="#4A62FF"/><stop offset="1" stop-color="#0E1CA0"/></linearGradient><filter id="blurP" x="-40%" y="-50%" width="180%" height="220%"><feGaussianBlur stdDeviation="11"/></filter><filter id="softP" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.2"/></filter><radialGradient id="dropP" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.35" stop-color="#9DB0FF"/><stop offset="1" stop-color="#1426C9"/></radialGradient></defs><path class="shade" d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke-width="52" stroke-linecap="round" transform="translate(8 19)" filter="url(#blurP)"/><path d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke="url(#tubeP)" stroke-width="48" stroke-linecap="round"/><path d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="12" stroke-linecap="round" transform="translate(-3 -12)" filter="url(#softP)"/><path d="M84 234c29-13 44-84 67-84 20 0 7 65 30 65 18 0 29-47 47-47 13 0 16 26 38 28" fill="none" stroke="#fff" stroke-opacity="0.9" stroke-width="4" stroke-linecap="round" transform="translate(-5 -15)"/><circle cx="330" cy="150" r="22" fill="url(#dropP)"/><ellipse cx="323" cy="142" rx="7" ry="4" fill="#fff" opacity="0.85"/><circle cx="300" cy="128" r="9" fill="url(#dropP)"/></svg>
     <div class="tally" aria-live="polite">
       <div class="tally-head">
         <span class="tally-mark" id="tally-mark"><span class="dot"></span></span>
@@ -148,6 +147,7 @@ h1, h2 { margin: 0; font-family: var(--display); font-weight: 500; letter-spacin
         <a class="btn btn-outline btn-sm" href="#run">Run it yourself</a>
       </div>
       <p class="tally-note" id="tally-note">Anyone may recheck once every 5 minutes. The result is public at <a class="mono" href="/api/proof">/api/proof</a>.</p>
+    </div>
     </div>
   </section>
 
