@@ -145,10 +145,21 @@ export class ProfileCache {
   }
 }
 
+/** Token IDs or badges in HIDDEN_AGENTS (comma separated) stay off the public list; their pages still work. */
+export function hiddenAgents(env = process.env): Set<string> {
+  return new Set(
+    (env.HIDDEN_AGENTS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
+
 /** Agents Byline knows: those in its log and those whose card it hosts. Newest first. */
 export async function listAgents(
   store: Store,
   profileOf: (badge: string) => Promise<AgentProfile>,
+  hidden: ReadonlySet<string> = hiddenAgents(),
 ): Promise<ListedAgent[]> {
   const since = new Map<string, string>();
   const keep = (badge: string, at: string) => {
@@ -188,6 +199,7 @@ export async function listAgents(
   );
   return listed
     .filter((a): a is ListedAgent => a !== null)
+    .filter((a) => !hidden.has(a.badge) && !(a.tokenId && hidden.has(a.tokenId)))
     .sort((a, b) => b.since.localeCompare(a.since));
 }
 
