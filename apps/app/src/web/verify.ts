@@ -52,7 +52,6 @@ declare global {
   }
 }
 
-const KEY_FILE = "byline_agent_ed25519";
 const EXPLORER = "https://ccdexplorer.io/testnet/transaction/";
 
 const state = {
@@ -68,6 +67,8 @@ const state = {
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const pubHex = () => (state.pub ? toHex(state.pub) : "");
+// Named after the key itself, so a second agent's key never lands on top of the first one's.
+const keyFile = () => `byline_agent_${pubHex().slice(0, 8)}_ed25519`;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-6)}`;
 
 function showError(message: string | null) {
@@ -174,6 +175,7 @@ function setKey(seed: Uint8Array, pub: Uint8Array, saved: boolean) {
   $("key-public").textContent = publicKeyLine(pub, "byline-agent");
   $("key-box").hidden = false;
   $("key-make-row").hidden = true;
+  $("key-saved-note").textContent = `Saves ${keyFile()} to your downloads.`;
   if (saved) keySaved("Using the key file you chose.");
 }
 
@@ -181,7 +183,7 @@ function keySaved(note: string) {
   $("key-saved-note").textContent = note;
   $<HTMLButtonElement>("key-continue").disabled = false;
   $("key-continue-hint").textContent = "The key is saved.";
-  $("note-key").textContent = `${KEY_FILE} saved`;
+  $("note-key").textContent = `${keyFile()} saved`;
   $("key-or").hidden = true;
   $("key-load-row").hidden = true;
 }
@@ -198,10 +200,10 @@ function saveKey() {
   const url = URL.createObjectURL(new Blob([pem], { type: "application/octet-stream" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = KEY_FILE;
+  a.download = keyFile();
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  keySaved(`Saved ${KEY_FILE} to your downloads. Keep it private.`);
+  keySaved(`Saved ${keyFile()} to your downloads. Keep it private.`);
 }
 
 async function loadKey(event: Event) {
@@ -366,11 +368,12 @@ function finish(s: Status) {
   $("note-sign").textContent = `Token ${s.agent.tokenId}`;
   $("prove-from-done").dataset.badge = s.agent.badge;
   $("band-intro").textContent = `Token ${s.agent.tokenId}, badge ${s.agent.badge}`;
+  const file = keyFile();
   $("commands").textContent = [
-    `mv ~/Downloads/${KEY_FILE} ~/.ssh/ && chmod 600 ~/.ssh/${KEY_FILE}`,
-    `ssh-keygen -y -f ~/.ssh/${KEY_FILE} > ~/.ssh/${KEY_FILE}.pub`,
+    `mv -n ~/Downloads/${file} ~/.ssh/ && chmod 600 ~/.ssh/${file}`,
+    `ssh-keygen -y -f ~/.ssh/${file} > ~/.ssh/${file}.pub`,
     "git config gpg.format ssh",
-    `git config user.signingkey ~/.ssh/${KEY_FILE}.pub`,
+    `git config user.signingkey ~/.ssh/${file}.pub`,
     "git config commit.gpgsign true",
   ].join("\n");
   const checks = $("badge-checks");
