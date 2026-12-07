@@ -63,3 +63,7 @@ docker build -t byline-app .
 docker run --rm -p 3000:3000 -e APP_ID=... -e WEBHOOK_SECRET=... -e PRIVATE_KEY="$(cat apps/app/byline.private-key.pem)" byline-app
 curl localhost:3000/ping
 ```
+
+## Releasing the GitHub Action
+
+The Action's source is `apps/action`; `pnpm --filter @byline/action build` writes `action/dist/index.mjs`, and CI fails if the committed bundle is stale. Users run it from `bluebridgehq/byline-action`, so a release copies `action/action.yml` and `action/dist/index.mjs` into that repo (at its root and in `dist/`), commits, tags the new version (for example `v1.0.1`), moves the `v1` tag to it, and publishes a GitHub release with "Publish this Action to the GitHub Marketplace" ticked.
