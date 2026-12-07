@@ -35,7 +35,13 @@ export type IdProofs<Req = unknown, Pres = unknown> = {
     request: Req,
     presentation: Pres,
     expect: { resourceId: string; connectionId: string },
-  ): Promise<{ account: string; credId: string; issuer: string; record: unknown }>;
+  ): Promise<{
+    account: string;
+    credId: string;
+    issuer: string;
+    revealed: Record<string, string>;
+    record: unknown;
+  }>;
   anchorRecord(record: unknown): Promise<string>;
 };
 
@@ -49,11 +55,15 @@ type Pending<Req> = {
   expires: number;
 };
 
-/** The base statements plus the extra ones asked for, in catalogue order. */
+/**
+ * The base statements plus the extra ones asked for, in catalogue order. A business proof stands
+ * alone: it comes from a company identity, which has no age or ID document to prove.
+ */
 export function statementsFor(asked: unknown): OwnerProofStatement[] {
   const extra = Array.isArray(asked) ? asked : [];
   const bad = extra.find((s) => !isOwnerProofStatement(s));
   if (bad !== undefined) throw new Refused(400, `cannot prove ${JSON.stringify(bad)}`);
+  if (extra.includes("business")) return ["business"];
   const wanted = new Set<OwnerProofStatement>([...BASE_OWNER_PROOF, ...extra]);
   return (Object.keys(OWNER_PROOF_LABELS) as OwnerProofStatement[]).filter((s) => wanted.has(s));
 }
@@ -89,7 +99,9 @@ export function ownerProofHandler<Req, Pres>(
     const agent = await ownerOf(badge);
     const connectionId = randomUUID();
     const resourceId = `${publicUrl}/a/${badge}`;
-    const contextString = `Byline: the owner of agent #${agent.tokenId} proves they stand behind it`;
+    const contextString = statements.includes("business")
+      ? `Byline: the business that owns agent #${agent.tokenId} proves it stands behind it`
+      : `Byline: the owner of agent #${agent.tokenId} proves they stand behind it`;
     const { json, txHash, request } = await proofs.createRequest({
       nonce: new Uint8Array(randomBytes(32)),
       connectionId,
@@ -151,6 +163,12 @@ export function ownerProofHandler<Req, Pres>(
         `the proof came from account ${checked.account}, but agent ${badge} is owned by ${owner}`,
       );
     }
+    let business: OwnerProofRecord["business"];
+    if (p.statements.includes("business")) {
+      const legalName = checked.revealed.legalName?.trim().slice(0, 120);
+      if (!legalName) throw new Refused(422, "the proof did not reveal the business's legal name");
+      business = { legalName, country: checked.revealed.legalCountry?.trim().slice(0, 8) ?? "" };
+    }
     let auditTx: string | undefined;
     try {
       auditTx = await proofs.anchorRecord(checked.record);
@@ -164,6 +182,7 @@ export function ownerProofHandler<Req, Pres>(
       issuer: checked.issuer,
       credId: checked.credId,
       requestTx: p.requestTx,
+      ...(business ? { business } : {}),
       ...(auditTx ? { auditTx } : {}),
       at: new Date(clock()).toISOString(),
     };

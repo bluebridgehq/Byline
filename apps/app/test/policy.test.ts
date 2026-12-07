@@ -63,6 +63,12 @@ describe("parsePolicy", () => {
     expect(proof(false)).toEqual([]);
   });
 
+  it("asks only for a business proof when the list names one", () => {
+    const proof = (v: unknown) => parsePolicy({ require_owner_proof: v }).ownerProof;
+    expect(proof(["business"])).toEqual(["business"]);
+    expect(proof(["eu_nationality", "business"])).toEqual(["business"]);
+  });
+
   it("only takes a vouch file path inside the repo", () => {
     const file = (f: string) => parsePolicy({ vouch: { enabled: true, file: f } }).vouch.file;
     expect(file("VOUCHED.td")).toBe("VOUCHED.td");

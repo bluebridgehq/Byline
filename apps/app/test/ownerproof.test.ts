@@ -40,7 +40,10 @@ function fakeProofs(opts: { anchorFails?: boolean } = {}) {
     requests: [] as { resourceId: string; contextString: string; statements: readonly string[] }[],
     anchors: 0,
   };
-  const proofs: IdProofs<{ connectionId: string }, { account: string; ok: boolean }> = {
+  const proofs: IdProofs<
+    { connectionId: string },
+    { account: string; ok: boolean; revealed?: Record<string, string> }
+  > = {
     createRequest: async (o) => {
       calls.requests.push({
         resourceId: o.resourceId,
@@ -61,6 +64,7 @@ function fakeProofs(opts: { anchorFails?: boolean } = {}) {
         account: presentation.account,
         credId: "c".repeat(96),
         issuer: "did:ccd:testnet:idp:0",
+        revealed: presentation.revealed ?? {},
         record: {},
       };
     },
@@ -133,6 +137,46 @@ describe("owner proofs", () => {
       "Nationality in the EU",
     ]);
     expect([...store.ownerProved(BADGE, OWNER)]).toContain("Nationality in the EU");
+  });
+
+  it("asks a business for its company identity alone, and records its legal name", async () => {
+    const { body } = await post(requestPath, { statements: ["eu_nationality", "business"] });
+    expect(calls.requests.at(-1)).toMatchObject({
+      statements: ["business"],
+      contextString: "Byline: the business that owns agent #1777 proves it stands behind it",
+    });
+    expect(body.proving).toEqual(["A verified business"]);
+    const r = await post(proofPath, {
+      id: body.id,
+      presentation: JSON.stringify({
+        account: OWNER,
+        ok: true,
+        revealed: { legalName: " Bluebridge Ltd ", legalCountry: "DK" },
+      }),
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      proved: ["A verified business"],
+      business: { legalName: "Bluebridge Ltd", country: "DK" },
+    });
+    // A later personal proof does not hide the business.
+    const next = await post(requestPath);
+    await post(proofPath, {
+      id: next.body.id,
+      presentation: JSON.stringify({ account: OWNER, ok: true }),
+    });
+    const profile = await agentProfile(store, registry, PUBLIC, BADGE);
+    expect(profile.ownerBusiness).toEqual({ legalName: "Bluebridge Ltd", country: "DK" });
+  });
+
+  it("refuses a business proof that does not reveal a legal name", async () => {
+    const { body } = await post(requestPath, { statements: ["business"] });
+    const r = await post(proofPath, {
+      id: body.id,
+      presentation: JSON.stringify({ account: OWNER, ok: true, revealed: { legalName: " " } }),
+    });
+    expect(r.status).toBe(422);
+    expect(String(r.body.error)).toContain("legal name");
   });
 
   it("refuses a statement it cannot ask for", async () => {

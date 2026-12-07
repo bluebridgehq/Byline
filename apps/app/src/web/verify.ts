@@ -396,21 +396,33 @@ function finish(s: Status) {
 // Optional: the owner proves with Concordium ID that they are 18 or older with a valid ID,
 // plus EU nationality or residence when a repo asks for them.
 
-type OwnerProof = { proved: string[]; requestTx: string; auditTx?: string };
+type OwnerProof = {
+  proved: string[];
+  business?: { legalName: string; country: string };
+  requestTx: string;
+  auditTx?: string;
+};
 
 const askBoxes = () => [
   ...document.querySelectorAll<HTMLInputElement>('#prove-asks input[name="ask"]'),
 ];
-const asked = () =>
-  askBoxes()
-    .filter((b) => b.checked)
-    .map((b) => b.value);
-
 let proveBadge = "";
 let proveOwner = "";
+// A repo can ask for a business instead of a person: a company identity proves its legal name.
+let proveBusiness = false;
+
+const asked = () =>
+  proveBusiness
+    ? ["business"]
+    : askBoxes()
+        .filter((b) => b.checked)
+        .map((b) => b.value);
 
 /** The wallet shows the proof as date ranges; this says what they mean, with today's dates. */
 function explainRanges(now = new Date()): string {
+  if (proveBusiness) {
+    return "Your wallet shows the legal name and country as revealed. They are public facts about the company; nothing about you as a person is shared.";
+  }
   const day = (d: Date) =>
     d.toLocaleDateString("en-GB", {
       day: "numeric",
@@ -430,6 +442,10 @@ function explainRanges(now = new Date()): string {
 function showProve(badge: string, label: string, need: string[] = []) {
   proveBadge = badge;
   proveOwner = "";
+  proveBusiness = need.includes("business");
+  for (const el of document.querySelectorAll<HTMLElement>(".for-person")) el.hidden = proveBusiness;
+  for (const el of document.querySelectorAll<HTMLElement>(".for-business"))
+    el.hidden = !proveBusiness;
   for (const b of askBoxes()) b.checked = need.includes(b.value);
   $("prove-explain").textContent = explainRanges();
   for (const s of STEPS) $(`s-${s}`).hidden = true;
@@ -448,8 +464,9 @@ function showProve(badge: string, label: string, need: string[] = []) {
       proveOwner = p.ownerAccount;
       $("prove-agent").textContent =
         `${p.card?.name ?? badge}, token ${p.tokenId}, owned by ${short(p.ownerAccount)}`;
-      $("prove-hint").textContent =
-        `Select account ${short(p.ownerAccount)} in your wallet first: the proof has to come from it.`;
+      $("prove-hint").textContent = proveBusiness
+        ? `Select account ${short(p.ownerAccount)} in your wallet first: it must hold the company identity.`
+        : `Select account ${short(p.ownerAccount)} in your wallet first: the proof has to come from it.`;
     })
     .catch(() => {});
 }
@@ -523,7 +540,9 @@ async function prove() {
       presentation: presentationText(presentation),
     });
     setRow(rows.check, "done", "", proof.auditTx ?? proof.requestTx);
-    $("prove-hint").textContent = `Proved: ${proof.proved.join(", ")}.`;
+    $("prove-hint").textContent = proof.business
+      ? `Proved: ${proof.business.legalName}${proof.business.country ? `, ${proof.business.country}` : ""}.`
+      : `Proved: ${proof.proved.join(", ")}.`;
     $<HTMLAnchorElement>("prove-audit").href = `${EXPLORER}${proof.auditTx ?? proof.requestTx}`;
     $("prove-done").hidden = false;
     button.hidden = true;
@@ -571,9 +590,12 @@ $("prove-from-done").addEventListener("click", () => {
 const query = new URLSearchParams(window.location.search);
 const startBadge = query.get("prove");
 if (startBadge && /^[1-9A-HJ-NP-Za-km-z]{10,40}$/.test(startBadge)) {
-  $("band-title").textContent = "Prove you stand behind your agent";
+  const need = (query.get("need") ?? "").split(",");
+  $("band-title").textContent = need.includes("business")
+    ? "Prove your business stands behind your agent"
+    : "Prove you stand behind your agent";
   $("band-intro").textContent = "Your agent is registered. This adds a Concordium ID proof to it.";
-  showProve(startBadge, startBadge, (query.get("need") ?? "").split(","));
+  showProve(startBadge, startBadge, need);
 } else {
   go("connect");
 }

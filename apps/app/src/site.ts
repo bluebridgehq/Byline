@@ -42,6 +42,8 @@ export type AgentProfile = {
   cardProblem?: string;
   /** The owner's Concordium ID proof, if the current owner made one. */
   ownerProof: OwnerProofRecord | null;
+  /** The company behind the agent, if its owner proved a business identity. */
+  ownerBusiness: OwnerProofRecord["business"] | null;
   checkedAt: string;
 };
 
@@ -118,6 +120,7 @@ export async function agentProfile(
     card,
     ...(cardProblem ? { cardProblem } : {}),
     ownerProof: store.ownerProof(badge, agent.ownerAccount) ?? null,
+    ownerBusiness: store.ownerBusiness(badge, agent.ownerAccount) ?? null,
     checkedAt: now.toISOString(),
   };
 }
@@ -287,7 +290,8 @@ export function siteHandler(
       const profile = await profiles.get(badge, url.searchParams.has("fresh"));
       // A new owner proof shows at once, without waiting for the cached profile to expire.
       const ownerProof = getStore().ownerProof(badge, profile.ownerAccount) ?? null;
-      return send(res, 200, { ...profile, ownerProof });
+      const ownerBusiness = getStore().ownerBusiness(badge, profile.ownerAccount) ?? null;
+      return send(res, 200, { ...profile, ownerProof, ownerBusiness });
     } catch (err) {
       if (err instanceof NoSuchAgent) return send(res, 404, { error: err.message });
       if (err instanceof RegistryUnreachable) {

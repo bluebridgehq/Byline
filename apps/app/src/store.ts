@@ -35,6 +35,8 @@ export type OwnerProofRecord = {
   issuer: string;
   credId: string;
   requestTx: string;
+  /** For a business proof: what the company identity revealed. */
+  business?: { legalName: string; country: string };
   /** The audit record's anchor, when it landed. */
   auditTx?: string;
   at: string;
@@ -127,6 +129,18 @@ export class Store {
       )
       .get(badge, account) as { body: string } | undefined;
     return row ? (JSON.parse(row.body) as OwnerProofRecord) : undefined;
+  }
+
+  /** The newest business this owner proved for this agent, if any. */
+  ownerBusiness(badge: string, account: string): OwnerProofRecord["business"] {
+    const rows = this.db
+      .prepare("SELECT body FROM owner_proofs WHERE badge = ? AND account = ? ORDER BY id DESC")
+      .all(badge, account) as { body: string }[];
+    for (const r of rows) {
+      const b = (JSON.parse(r.body) as OwnerProofRecord).business;
+      if (b) return b;
+    }
+    return undefined;
   }
 
   /** Everything the owner has proved for this agent, across all their proofs. */

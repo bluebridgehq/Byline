@@ -120,10 +120,14 @@ export function parsePolicy(raw: unknown): Policy {
   };
 }
 
-/** `true` asks for the base statements; a list asks for those statements on top of them. */
+/**
+ * `true` asks for the base statements; a list asks for those statements on top of them. A list
+ * with `business` asks only for a business proof, which a company identity makes on its own.
+ */
 function ownerProofOf(raw: unknown): OwnerProofStatement[] {
   if (raw === true) return [...BASE_OWNER_PROOF];
   if (!Array.isArray(raw)) return [];
+  if (raw.includes("business")) return ["business"];
   const wanted = new Set<OwnerProofStatement>([
     ...BASE_OWNER_PROOF,
     ...raw.filter(isOwnerProofStatement),

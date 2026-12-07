@@ -106,7 +106,7 @@ bounty:
 vouch:
   enabled: false # open a PR adding verified agents to the repo's Vouch file
   file: .github/VOUCHED.td # optional, defaults to .github/VOUCHED.td then VOUCHED.td
-require_owner_proof: false # true: owner proved 18 or older with an ID not expired. Or a list adding [eu_nationality, eu_residence]
+require_owner_proof: false # true: owner proved 18 or older with an ID not expired. Or a list adding [eu_nationality, eu_residence]. Or [business]
 ```
 
 ### Commands
@@ -173,6 +173,14 @@ Each repo sets what it needs. With `require_owner_proof: true`, a registered age
 ```yaml
 require_owner_proof: [eu_nationality] # or [eu_residence], or both
 ```
+
+A repo that wants to know which company runs an agent asks for a business instead:
+
+```yaml
+require_owner_proof: [business]
+```
+
+The owner proves it from a company identity in Concordium Wallet for Web, issued by a business identity provider. The proof reveals the company's legal name and the country it is registered in, nothing else. The agent page then says which business stands behind the agent, and so does the check on every PR.
 
 The check names only what the owner is missing and links them straight to the page that makes it, with those items already ticked. Proofs add up: an owner who proved 18 or older last week only has to prove EU nationality now. Each proof counts from then on, for every repo.
 
