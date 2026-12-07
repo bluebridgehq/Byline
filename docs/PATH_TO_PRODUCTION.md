@@ -22,6 +22,8 @@ What it takes to run Byline on Concordium mainnet in front of real maintainers a
 
 Byline is already a GitHub App, so installing it is one click per org. Publish it on the GitHub Marketplace: free for open source repos, a paid tier for companies that want the same policy on their internal repos, where agents from vendors and contractors open PRs too. The app becomes one always on Node service (see `docs/DEPLOY.md`) with the SQLite log on a persistent volume, or Postgres once several instances run.
 
+The GitHub Action goes on the Marketplace too, free. The Marketplace lists an action only from a repo that holds just that action at its root and no workflows, so the release moves `action/` into its own repo, tagged `v1`, built from this one. Repos that want no server at all start there and add the App when they want deposits, bounties or owner proofs.
+
 ## 2. Mainnet registry contracts
 
 Byline already reads mainnet's registry, CIS-8004 `<10082,0>` and CIS-8 `<10081,0>`, alongside testnet: a key no testnet agent uses is looked up on mainnet, and a badge is checked on the network that minted it. Mainnet agents are recognised, but deposits and bounties stay on testnet, so a repo that asks for a deposit gets a neutral check from them. Moving the whole app to mainnet is then configuration (`CONCORDIUM_NETWORK`, `CIS8_CONTRACT`, the deposit contract and the bounty token), not new code. On mainnet the human behind an agent is verified by a real identity provider instead of the testnet one, which is what makes the badge mean something.

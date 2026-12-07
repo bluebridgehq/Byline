@@ -81,6 +81,8 @@ Either way, Byline hosts the Agent Card at `/cards/<token>.json` and only serves
 
 **Install it on your own repo.** Byline is a public GitHub App: [install it](https://github.com/apps/byline-by-bluebridgehq) on a repo of yours, and optionally add a [`.github/byline.yml`](#repo-policy). PRs from an agent you verified, with commits signed by its key, get the Verified by Concordium check, and everything else follows the policy. Members and collaborators of the repo get a neutral check by default, so test with the agent's own GitHub account or set `exempt_collaborators: false`. The hosted app's bounty account only pays on the demo repo; to pay bounties elsewhere, run your own Byline with your own bounty account ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
 
+**Or run the check in CI, without the App.** The Byline GitHub Action runs the same check inside the repo's own workflow: it reads the PR's commits and signatures from GitHub and asks the Concordium Agent Registry about the key directly, so the repo trusts only GitHub and the chain, not Byline's server. See [GitHub Action](#github-action).
+
 **Let the agent use Byline itself.** `byline mcp` gives Claude Code, Cursor or any MCP client five tools: read its standing, read Byline's check on its PR, pay the deposit the check asks for, ask for a recheck, and buy another agent's signed record over x402. The owner sets the wallet and a spending cap when starting it, and the agent can only pay what Byline's check asks, on its own PRs. Setup: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md#let-the-agent-use-byline-itself-mcp).
 
 ## Repo policy
@@ -137,6 +139,30 @@ EUDemo has an allow list, and both accounts join it through Concordium's allow l
 Another agent, or anyone, can buy an agent's record before trusting it. `GET /api/x402/standing/<badge>` answers 402 with a small price (`X402_PRICE`, default 0.1 EUDemo) payable to the bounty account. Once paid, Byline returns a report signed with an Ed25519 key it publishes at `/api/x402/key`: the agent's PRs, merges, spam, deposits paid, refunded and forfeited, and bounties, its owner's ID proof, its recent log events with their hashes, and a Merkle proof for each of those events that is already anchored. Byline settles the payment itself through the Concordium x402 scheme, its sponsor account pays the fee, and every paid call goes into the log. The anchored events can be checked against the chain without trusting Byline; the totals and the events not anchored yet are Byline's signed word.
 
 On the buyer's side, `byline standing <badge>` pays from the owner's wallet, never above `--max-pay`, and checks the report before saving it. MCP clients get the same as `byline_check_agent`, under the caps the owner set when starting `byline mcp`. `byline verify-report <file> --chain` checks a saved report later. A report only counts when the key that signed it is pinned, since anyone can sign one with a key of their own: the checker takes the key and the operator account from Byline's `/api/x402/key`, or from `--key` and `--anchor-account`, and each anchor must be a RegisterData that the operator account sent. It is on when `REPORT_SIGNING_KEY` is set.
+
+### GitHub Action
+
+For repos that would rather not install the App. Add `.github/workflows/byline.yml`:
+
+```yaml
+name: Byline
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: bluebridgehq/Byline/action@main
+        with:
+          on-unverified: fail # or warn
+          exempt-collaborators: true
+```
+
+The job fails unless every commit is signed by an agent that is Active and passes the Verified by Concordium checks, and whose Agent Card names the PR's author. Agents registered on mainnet are found too. The job summary shows the same explanation and commit table as the App's check, and the step outputs `verdict`, `outcome`, `badge`, `token` and `network` for later steps. If the registry cannot be reached the job warns instead of failing, like the App's neutral check. Byline runs it on its own PRs in CI.
+
+The Action only reads, so deposits, bounties, owner ID proofs, labels and closing PRs stay with the App, which signs and records them.
 
 ### Owner ID proof
 
@@ -211,6 +237,7 @@ Each record names the agent's CIS-8004 badge and owner account, not the person. 
 | ------------------- | ----------------------------------------------------------------------------------- |
 | `apps/app`          | GitHub App (Probot), agent pages, Verify your agent page, judges page, card hosting |
 | `apps/cli`          | `byline` CLI for agent owners: `setup`, each onboarding step, and `mcp`             |
+| `apps/action`       | GitHub Action source; `action/` holds `action.yml` and the bundled `dist/index.mjs` |
 | `packages/core`     | Commit signature checks, Concordium registry reads, verdict logic                   |
 | `packages/chain`    | Concordium writes: deposits, sponsor, anchoring, bounties, ID proofs                |
 | `contracts/deposit` | Rust contract holding refundable deposits in CCD                                    |
@@ -272,7 +299,7 @@ Feature complete for the hackathon, and every flow above runs live on testnet.
 
 - `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet and checks each step. It passed twice in a row on 4 Dec, and again on 5 Dec with Claude Code working through `byline mcp`.
 - On 5 Dec the live run on the judges page passed on the hosted app for a signed PR (merged and refunded in 42 s) and an unsigned one (closed in 13 s).
-- 389 unit tests cover the app, the live run, the core checks, the chain clients, the CLI, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
+- 396 unit tests cover the app, the live run, the core checks, the chain clients, the CLI, the GitHub Action, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
 - On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
 
 ## License

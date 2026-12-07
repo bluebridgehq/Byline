@@ -61,6 +61,10 @@ For each distinct key that signed the PR's commits:
 
 Any unsigned commit makes the whole PR `unsigned`. The one exception is a merge commit that GitHub itself made and signed, as the **Update branch** button does: it only brings the base branch in, so it is listed but not counted, and the PR still needs at least one commit signed by the agent. Any registry or card host failure gives `registry_unreachable`, never `verified`. Lookups are cached for 60s (15s for "not found"), failures are never cached. Every call passes `network: "testnet"` because the registry defaults to mainnet.
 
+## GitHub Action (`apps/action`)
+
+The same verification without the App. `runCheck` reads the `pull_request` event, lists the PR's commits through the GitHub API with the job token (no token is needed for a public repo), runs `checkCommit` and `decide` from `packages/core` against the testnet registry with mainnet reads, and explains the verdict with the same `reason` and `commitRow` the App uses. `main.ts` writes the job summary, the step outputs and one annotation, and fails the job on an enforced verdict unless `on-unverified: warn`. esbuild bundles it into `action/dist/index.mjs` (about 22 KB, no runtime dependencies), and CI fails if the committed bundle differs from a fresh build.
+
 ## Deposits
 
 A repo can ask agents that have no merged PR yet (or that were flagged as spam) for a refundable CCD deposit. The deposit is locked in `byline_deposit` under the PR key, `owner/repo#number`, together with the agent's CIS-8004 token. Only the agent's owner or its registered agent wallet can deposit under that token, so nobody else can take the slot. A deposit counts if it is at least `min_ccd` and its forfeit account is the repo's `maintainer_account`. When a held deposit does not count, Byline refunds it at once and asks for a new one. Each deposit on the same PR and agent after a settled one is the next round, and a verdict names its round.
