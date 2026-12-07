@@ -11,6 +11,7 @@ import {
 import { cardUri } from "./cards.ts";
 import { agentStanding } from "./standing.ts";
 import type { OwnerProofRecord, Store } from "./store.ts";
+import { themed } from "./theme.js";
 
 const BADGE = /^[1-9A-HJ-NP-Za-km-z]{10,40}$/;
 const PROFILE_TTL_MS = 5 * 60_000;
@@ -190,8 +191,8 @@ export async function listAgents(
     .sort((a, b) => b.since.localeCompare(a.since));
 }
 
-const HOME = readFileSync(new URL("./web/home.html", import.meta.url), "utf8");
-const JUDGES = readFileSync(new URL("./web/judges.html", import.meta.url), "utf8");
+const HOME = themed(readFileSync(new URL("./web/home.html", import.meta.url), "utf8"));
+const JUDGES = themed(readFileSync(new URL("./web/judges.html", import.meta.url), "utf8"));
 
 /** The demo video link for the judges page, only when it is a plain https URL. */
 function demoVideo(env = process.env): string {
