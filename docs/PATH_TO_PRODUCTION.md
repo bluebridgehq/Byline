@@ -22,7 +22,7 @@ What it takes to run Byline on Concordium mainnet in front of real maintainers a
 
 Byline is already a GitHub App, so installing it is one click per org. Publish it on the GitHub Marketplace: free for open source repos, a paid tier for companies that want the same policy on their internal repos, where agents from vendors and contractors open PRs too. The app becomes one always on Node service (see `docs/DEPLOY.md`) with the SQLite log on a persistent volume, or Postgres once several instances run.
 
-The GitHub Action goes on the Marketplace too, free. The Marketplace lists an action only from a repo that holds just that action at its root and no workflows, so the release moves `action/` into its own repo, tagged `v1`, built from this one. Repos that want no server at all start there and add the App when they want deposits, bounties or owner proofs.
+The GitHub Action goes on the Marketplace too, free. The Marketplace lists an action only from a public repo with a single `action.yml` at its root, so it is released from [`bluebridgehq/byline-action`](https://github.com/bluebridgehq/byline-action), tagged `v1`, with the bundle built here. Repos that want no server at all start there and add the App when they want deposits, bounties or owner proofs.
 
 ## 2. Mainnet registry contracts
 
@@ -87,4 +87,4 @@ What mainnet adds:
 
 ## 15. Owner proofs from a business identity
 
-Today a repo can ask an agent's owner to prove, with their personal Concordium ID, that they are 18 or older with a valid ID, and optionally EU nationality or residence. Many agents belong to companies, not people. On mainnet a repo should be able to ask that the owning account carries a company identity (Global FinReg, with the LEI fast track) and prove facts about the company, such as where it is registered, with the same request, wallet and audit record flow. The policy would gain items like `company` and `eu_company`. This is left out for now because company credentials are not issued on testnet.
+Today a repo can ask an agent's owner to prove, with their personal Concordium ID, that they are 18 or older with a valid ID, and optionally EU nationality or residence. Many agents belong to companies, not people. Global FinReg, Concordium's company identity provider, already issues business identities on testnet, so the next step is a repo asking that the owning account carries one and proving facts about the company, such as its legal name and where it is registered, with the same request, wallet and audit record flow. The policy would gain items like `company` and `eu_company`. On mainnet the LEI fast track makes getting that identity quick for an existing company.
