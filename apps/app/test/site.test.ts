@@ -135,6 +135,19 @@ describe("agentProfile", () => {
     expect(p.cardProblem).toMatch(/could not be read: cards.example: HTTP 502/);
   });
 
+  it("tells a company owner from a person by the owner account's identity provider", async () => {
+    const { reg } = registry();
+    const run = (lookup?: (a: string) => Promise<number[]>) =>
+      agentProfile(storeWithBoth(), reg, PUBLIC, OLD_BADGE, new Date(0), lookup);
+    expect((await run(async () => [2])).ownerIsBusiness).toBe(true);
+    expect((await run(async () => [0])).ownerIsBusiness).toBe(false);
+    expect((await run(async () => [2, 0])).ownerIsBusiness).toBe(false);
+    expect((await run(async () => Promise.reject(new Error("node down")))).ownerIsBusiness).toBe(
+      false,
+    );
+    expect((await run()).ownerIsBusiness).toBe(false);
+  });
+
   it("refuses a badge the registry does not know", async () => {
     const { reg } = registry();
     await expect(agentProfile(new Store(), reg, PUBLIC, "JyP9NoSuchAgentXXXXXX")).rejects.toThrow(

@@ -8,6 +8,7 @@ import {
   ConcordiumMcpClient,
   ConcordiumReader,
   IdProofService,
+  identityProvidersOf,
   loadWalletFile,
   OWNER_PROOF_LABELS,
   parsePresentation,
@@ -290,7 +291,14 @@ export function createApp(deps: AppDeps = {}) {
       // Card hosting reads the chain fresh: a cached entry could still hold the old hash.
       const publicUrl = process.env.PUBLIC_URL;
       const fresh = () => new RegistryClient(registryConfigFromEnv());
-      options?.addHandler(siteHandler(getStore, () => reader(fresh()), publicUrl));
+      options?.addHandler(
+        siteHandler(
+          getStore,
+          () => reader(fresh()),
+          publicUrl,
+          (a) => identityProvidersOf(a),
+        ),
+      );
       if (options?.addHandler) {
         const [index = 13265, subindex = 0] = (process.env.DEPOSIT_CONTRACT ?? "13265,0")
           .split(",")

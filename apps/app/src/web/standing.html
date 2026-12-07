@@ -248,6 +248,7 @@
   const countryName = (code) => {
     try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) || code; } catch { return code; }
   };
+  const proveHref = (badge, business) => `/verify?prove=${encodeURIComponent(badge)}${business ? "&need=business" : ""}`;
   const bizName = (b) => (b.country ? `${b.legalName}, ${countryName(b.country)}` : b.legalName);
   const short = (s, a = 8, b = 5) => (s && s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s || "");
   const ccd = (micro) => {
@@ -320,22 +321,23 @@
         extra.person ? null : state?.cloneNode(true));
     const proof = p?.ownerProof;
     const biz = p?.ownerBusiness;
+    const company = Boolean(biz || p?.ownerIsBusiness);
     const person = biz
       ? h("span", { class: "link-note" }, h("strong", { text: bizName(biz) }), ". Its company identity was checked by a Concordium identity provider. ",
           h("a", { href: explorerTx(proof.auditTx || proof.requestTx), text: proof.auditTx ? "Audit record on chain" : "Request on chain" }))
       : proof
       ? h("span", { class: "link-note" }, `${proof.proved.join(", ")}. Nothing else is revealed. `,
           h("a", { href: explorerTx(proof.auditTx || proof.requestTx), text: proof.auditTx ? "Audit record on chain" : "Request on chain" }))
-      : h("span", { class: "link-note" }, "Checked by a Concordium identity provider. ",
-          p ? h("a", { href: `/verify?prove=${encodeURIComponent(s.badge)}`, text: "Owner? Add a Concordium ID proof" }) : null);
+      : h("span", { class: "link-note" }, company ? "Its company identity was checked by a Concordium identity provider. " : "Checked by a Concordium identity provider. ",
+          p ? h("a", { href: proveHref(s.badge, company), text: company ? "Owner? Add a business proof" : "Owner? Add a Concordium ID proof" }) : null);
     return h("section", { "aria-labelledby": "chain-title" },
-      h("h2", { class: "section-title", id: "chain-title", text: biz ? "How this agent links to a real business" : "How this agent links to a real person" }),
+      h("h2", { class: "section-title", id: "chain-title", text: company ? "How this agent links to a real business" : "How this agent links to a real person" }),
       h("div", { class: "links" },
         card("icon-commit", "Commits signed with its SSH key", h("span", { class: "link-value", title: s.pubKeyHex || "", text: s.pubKeyHex ? short(s.pubKeyHex, 8, 4) : "Unknown" })),
         card("icon-key", "Key bound to an owner account (CIS-8)",
           s.ownerAccount ? h("a", { class: "link-value", href: explorerAccount(s.ownerAccount, p?.network), text: short(s.ownerAccount, 8, 5) }) : h("span", { class: "link-value", text: "Unknown" })),
         card("icon-card", `Agent #${s.tokenId || "?"} in the registry (CIS-8004)`, h("span", { class: "link-value", text: s.badge })),
-        card("icon-person", biz ? "A verified business, proved with Concordium ID" : proof ? "A verified person, proved with Concordium ID" : "A verified person, kept private", person, { person: true })));
+        card("icon-person", biz ? "A verified business, proved with Concordium ID" : company ? "A verified business, name not shown yet" : proof ? "A verified person, proved with Concordium ID" : "A verified person, kept private", person, { person: true })));
   }
 
   function renderBand(s, name, p) {
@@ -365,6 +367,8 @@
         s.githubLogin ? h("p", { class: "band-github" }, "On GitHub as ", h("a", { href: `https://github.com/${s.githubLogin}`, text: `@${s.githubLogin}` })) : null),
       h("p", { class: "band-intro", text: p?.ownerBusiness
         ? `${bizName(p.ownerBusiness)} proved its company identity with Concordium to stand behind this agent.`
+        : p?.ownerIsBusiness
+        ? "A business with a company identity checked by Concordium stands behind this agent. Its name shows here once it proves it."
         : "A real person proved their identity to stand behind this agent. Byline shows what Concordium can prove and keeps who that person is private." }),
       h("div", { class: "badge-box" },
         h("span", { class: "badge-label", text: "Badge address" }),
@@ -643,7 +647,7 @@
           prof.ownerBusiness ? fact("Run by, proved with Concordium ID", bizName(prof.ownerBusiness)) : null,
           fact("Owner's Concordium ID proof", prof.ownerProof
             ? h("a", { href: explorerTx(prof.ownerProof.auditTx || prof.ownerProof.requestTx), text: `${prof.ownerProof.proved.join(", ")}, ${prof.ownerProof.at.slice(0, 10)}` })
-            : h("a", { href: `/verify?prove=${encodeURIComponent(prof.badge)}`, text: "None yet. Owner? Add one" })),
+            : h("a", { href: proveHref(prof.badge, prof.ownerIsBusiness), text: "None yet. Owner? Add one" })),
           fact("Card version", c.version || "Not set"))),
       h("div", { class: c.matchesChain ? "integrity" : "integrity bad" },
         h("div", { class: "integrity-head" },
