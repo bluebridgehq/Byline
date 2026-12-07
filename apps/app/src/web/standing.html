@@ -15,10 +15,10 @@
 .layout { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); align-items: stretch; gap: 56px; min-height: 100vh; }
 
 /* The agent's identity, on a soft panel flush with the window edge */
-.band { position: relative; overflow: hidden; background: var(--side); color: var(--side-ink); border-right: 1px solid var(--side-line); padding: 32px 32px 34px; display: flex; flex-direction: column; gap: 22px; }
+.band { position: sticky; top: 0; height: 100vh; overflow: hidden auto; background: var(--side); color: var(--side-ink); border-right: 1px solid var(--side-line); padding: 28px 32px; display: flex; flex-direction: column; gap: 16px; }
 .band a { color: var(--side-ink); }
 .band a:where(:hover) { color: var(--side-accent); }
-.band-rings { position: absolute; left: 100px; bottom: -150px; pointer-events: none; }
+.band-rings { position: absolute; left: 100px; bottom: 0; height: 310px; pointer-events: none; }
 .band-rings circle { stroke: var(--side-line); }
 .band > :not(.band-rings) { position: relative; }
 .band-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -162,6 +162,7 @@
 .card-block { display: flex; flex-direction: column; gap: 12px; }
 .card-block h3 { margin: 0; font: 500 24px/1.2 var(--display); letter-spacing: -0.02em; }
 .facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border-radius: 18px; overflow: hidden; background: var(--line); box-shadow: 0 0 0 1px var(--line); }
+.facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .facts > div { padding: 18px 20px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fact-label { font-size: 13px; color: var(--muted); }
 .fact-value { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -187,7 +188,7 @@
 }
 @media (max-width: 959px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
-  .band { border-right: none; border-bottom: 1px solid var(--side-line); }
+  .band { position: relative; height: auto; overflow: hidden; border-right: none; border-bottom: 1px solid var(--side-line); }
   .content { padding: 0 20px 48px; }
   .band-back { display: inline-flex; }
   .top-bar .back-pill { display: none; }
@@ -223,7 +224,7 @@
 <template id="icon-key"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="6" cy="9" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 9h7M13.5 9v2.6M16.2 9v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
 <template id="icon-card"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="8" r="1.8" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 7.5h3M10.5 10.5h3M4.8 12.2c.6-1.3 3.8-1.3 4.4 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></template>
 <template id="icon-person"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5c.8-3 2.9-4.4 5.5-4.4s4.7 1.4 5.5 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></template>
-<template id="band-art"><svg class="band-rings" width="460" height="460" viewBox="0 0 420 420" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="208" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="2"/></svg></template>
+<template id="band-art"><svg class="band-rings" width="460" height="460" viewBox="0 0 420 420" preserveAspectRatio="xMidYMin slice" fill="none" aria-hidden="true"><circle cx="210" cy="210" r="208" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="150" stroke="#fff" stroke-width="2"/><circle cx="210" cy="210" r="91" stroke="#fff" stroke-width="2"/></svg></template>
 <template id="theme-toggle"><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button></template>
 
 <script nonce="__NONCE__">
