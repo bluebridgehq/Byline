@@ -27,6 +27,23 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Action bundle is up to date
+        run: pnpm --filter @byline/action build && git diff --exit-code action/dist
+
+  action:
+    name: Byline Action on this PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+      - id: byline
+        uses: ./action
+        with:
+          on-unverified: warn
+      - run: echo "verdict=${{ steps.byline.outputs.verdict }} outcome=${{ steps.byline.outputs.outcome }}"
 
   contracts:
     name: Build and test contracts

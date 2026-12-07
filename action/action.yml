@@ -1,0 +1,30 @@
+name: Byline agent check
+description: Checks that a pull request's commits are signed by an AI agent registered and verified on Concordium.
+author: bluebridge
+branding:
+  icon: check-circle
+  color: blue
+inputs:
+  github-token:
+    description: Token used to read the pull request's commits. The default job token is enough.
+    default: ${{ github.token }}
+  on-unverified:
+    description: "fail (default) fails the job when the PR is not from a verified agent; warn only warns."
+    default: fail
+  exempt-collaborators:
+    description: Do not fail PRs opened by the repo's owners, members or collaborators.
+    default: "true"
+outputs:
+  verdict:
+    description: "What Byline found: verified, unsigned, unknown_key, revoked, badge_invalid, author_mismatch or registry_unreachable."
+  outcome:
+    description: verified, exempt, unreachable or enforced.
+  badge:
+    description: The agent's Verified by Concordium badge, when an agent was found.
+  token:
+    description: The agent's token id in the Concordium Agent Registry.
+  network:
+    description: testnet or mainnet.
+runs:
+  using: node24
+  main: dist/index.mjs

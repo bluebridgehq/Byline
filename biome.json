@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/fixtures", "!contracts", "!spikes", "!**/pnpm-lock.yaml"]
+    "includes": [
+      "**",
+      "!**/fixtures",
+      "!contracts",
+      "!spikes",
+      "!**/pnpm-lock.yaml",
+      "!action/dist"
+    ]
   },
   "formatter": {
     "enabled": true,
