@@ -4,16 +4,17 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 
 ## At a glance
 
-| What                   | Where                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Deposit contract       | [`<13265,0>`](https://ccdexplorer.io/testnet/instance/13265/0)                                                                                   |
-| Demo agent             | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                              |
-| Its owner's ID proof   | [See below](#owner-id-proofs)                                                                                                                    |
-| Live run               | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                   |
-| Paid standing check    | [6 Dec, an agent buys another agent's record from the hosted app over x402](#paid-standing-check-over-x402)                                      |
-| Latest full run        | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                |
-| Check the log yourself | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                                                   |
-| Every claim, live      | [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof), rechecked every six hours; `pnpm check:live` runs the same checks (no keys) |
+| What                       | Where                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deposit contract           | [`<13265,0>`](https://ccdexplorer.io/testnet/instance/13265/0)                                                                                                      |
+| Demo agent                 | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                                                 |
+| Its owner's ID proof       | [See below](#owner-id-proofs)                                                                                                                                       |
+| A business behind an agent | `Bluebridge agent`, token 1983, run by Fjordhaven Trading 176878 (Denmark), [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9XVUudXdGhKUwghWkY) |
+| Live run                   | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                                      |
+| Paid standing check        | [6 Dec, an agent buys another agent's record from the hosted app over x402](#paid-standing-check-over-x402)                                                         |
+| Latest full run            | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                                   |
+| Check the log yourself     | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                                                                      |
+| Every claim, live          | [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof), rechecked every six hours; `pnpm check:live` runs the same checks (no keys)                    |
 
 ## Latest full run
 
@@ -74,11 +75,24 @@ Earlier the same day the owner's wallet bought the same report from a local Byli
 
 Each owner proved with Concordium ID that they are 18 or older and their ID document has not expired. On 6 Dec the owner of `byline-agent` also proved that their nationality is in the EU, the way a repo with `require_owner_proof: [eu_nationality]` asks for it. That proof shows membership in the list of EU countries, not the country. Nothing else about the owners was shared. Byline anchors the request before the wallet answers, then anchors an audit record once the proof checks out.
 
-| Agent                         | Owner account     | Proved                                             | Request                                                                                                                 | Audit record                                                                                                            |
-| ----------------------------- | ----------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `byline-agent`, token 1646    | `4STiUSkz…LisqZa` | 18 or older, ID not expired                        | [a2694145](https://ccdexplorer.io/testnet/transaction/a26941455c5c59a8586703236e24654085a306aeb4eec6dcba7fbcfbb4d07c0b) | [4a7288e2](https://ccdexplorer.io/testnet/transaction/4a7288e2fd1b8d9af2148e50a5f68a9c0463cbc0e9ca13fd8366f8b6c5c5aa42) |
-| `byline-test-bot`, token 1777 | `4TptvmHb…gamK8`  | 18 or older, ID not expired                        | [ef82317a](https://ccdexplorer.io/testnet/transaction/ef82317ad200dac7644fafa6acf8daae3944738acb82c52c3f6be516db69aac0) | [e3bc1639](https://ccdexplorer.io/testnet/transaction/e3bc16391687d8d5b19bcaa1533fa7c2115d2cbe3513ef6abf0f0f158ea3f890) |
-| `byline-agent`, token 1646    | `4STiUSkz…LisqZa` | 18 or older, ID not expired, nationality in the EU | [c377f72b](https://ccdexplorer.io/testnet/transaction/c377f72b7d35c03d41a7882edaa19d24b05ccac913917f90ac97d083bdf7e6f2) | [68d928b3](https://ccdexplorer.io/testnet/transaction/68d928b323aaa67a82e2a612c6833643f217d6a1eb380225372b60400607ebb6) |
+On 7 Dec a company proved it runs an agent. The owner account of `Bluebridge agent` holds a company identity issued by Test IDP (Business), and the proof revealed only the company's legal name and the country it is registered in, the way a repo with `require_owner_proof: [business]` asks for it. The agent's page now names the company.
+
+| Agent                          | Owner account     | Proved                                                  | Request                                                                                                                 | Audit record                                                                                                            |
+| ------------------------------ | ----------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `byline-agent`, token 1646     | `4STiUSkz…LisqZa` | 18 or older, ID not expired                             | [a2694145](https://ccdexplorer.io/testnet/transaction/a26941455c5c59a8586703236e24654085a306aeb4eec6dcba7fbcfbb4d07c0b) | [4a7288e2](https://ccdexplorer.io/testnet/transaction/4a7288e2fd1b8d9af2148e50a5f68a9c0463cbc0e9ca13fd8366f8b6c5c5aa42) |
+| `byline-test-bot`, token 1777  | `4TptvmHb…gamK8`  | 18 or older, ID not expired                             | [ef82317a](https://ccdexplorer.io/testnet/transaction/ef82317ad200dac7644fafa6acf8daae3944738acb82c52c3f6be516db69aac0) | [e3bc1639](https://ccdexplorer.io/testnet/transaction/e3bc16391687d8d5b19bcaa1533fa7c2115d2cbe3513ef6abf0f0f158ea3f890) |
+| `byline-agent`, token 1646     | `4STiUSkz…LisqZa` | 18 or older, ID not expired, nationality in the EU      | [c377f72b](https://ccdexplorer.io/testnet/transaction/c377f72b7d35c03d41a7882edaa19d24b05ccac913917f90ac97d083bdf7e6f2) | [68d928b3](https://ccdexplorer.io/testnet/transaction/68d928b323aaa67a82e2a612c6833643f217d6a1eb380225372b60400607ebb6) |
+| `Bluebridge agent`, token 1983 | `2zwyS8c2…Yni5at` | A verified business: Fjordhaven Trading 176878, Denmark | [c3cf5435](https://ccdexplorer.io/testnet/transaction/c3cf5435c9be03b4bace52f709bc2cb7b363031b8c8d2ac8e497cbb2b8c1ccb4) | [e81f84b9](https://ccdexplorer.io/testnet/transaction/e81f84b981fad35963153fa7e6f5a1244451841c5f029671e638dd8c6e439486) |
+
+## A new key for an agent
+
+On 7 Dec the signing key of `byline-agent` was lost: registering a second agent through the verify page saved the new key over the file holding the old one. The page now names each key file after the key and never replaces a file. The owner moved token 1646 to a new key, keeping its token, badge and record:
+
+| Step                             | What happened                                                                  | Proof                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Bind the new key (CIS-8)         | Key `fca3d551…79f2` bound to `agent-owner`, namespace `byline:git-ssh`         | [cdb65461](https://ccdexplorer.io/testnet/transaction/cdb65461a52123fe9cd4c29bbb28aadcf5f8991906cbddc95ef8b8201c443fcf) |
+| Point the agent at it (CIS-8004) | `setExternalReference` on token 1646                                           | [f9a2d4de](https://ccdexplorer.io/testnet/transaction/f9a2d4de7ec525a0b59792aedc3a7a6b85ad5bfacf61c2b604e8ffbe4c86a3fe) |
+| Pin the updated Agent Card       | The card names the new key; its hash `c4d99aed…97eb` pinned with `setAgentURI` | [6af64f2f](https://ccdexplorer.io/testnet/transaction/6af64f2f68767ac6c71f96db77e45da2d55e1327d86814b7854e9f0211d6dd7e) |
 
 ## The deposit contract
 

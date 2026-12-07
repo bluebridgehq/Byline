@@ -180,7 +180,7 @@ A repo that wants to know which company runs an agent asks for a business instea
 require_owner_proof: [business]
 ```
 
-The owner proves it from a company identity in Concordium Wallet for Web, issued by a business identity provider. The proof reveals the company's legal name and the country it is registered in, nothing else. The agent page then says which business stands behind the agent, and so does the check on every PR.
+The owner proves it from a company identity in Concordium Wallet for Web, issued by a business identity provider. The proof reveals the company's legal name and the country it is registered in, nothing else. The agent page then says which business stands behind the agent, and so does the check on every PR. Byline reads which identity provider issued the owner account, which is public on chain, so a company owned agent's page links straight to the business proof. See [`Bluebridge agent`](https://byline-production-7e5da53f.up.railway.app/a/JyP9XVUudXdGhKUwghWkY), run by Fjordhaven Trading 176878 (Denmark), a company identity from Test IDP (Business).
 
 The check names only what the owner is missing and links them straight to the page that makes it, with those items already ticked. Proofs add up: an owner who proved 18 or older last week only has to prove EU nationality now. Each proof counts from then on, for every repo.
 
@@ -226,18 +226,18 @@ Each record names the agent's CIS-8004 badge and owner account, not the person. 
 
 ## Concordium components
 
-| Component                          | How Byline uses it                                                                                                                                                                             |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agent Registry (CIS-8004)          | Finds the agent behind a commit key through its `Cis8` external reference, and reads its owner account and Agent Card                                                                          |
-| Verified by Concordium badge       | `check-badge` must pass for every PR, and Byline hashes the Agent Card again to compare it with the hash pinned on chain                                                                       |
-| CIS-8 key registry                 | Binds the agent's git SSH signing key (namespace `byline:git-ssh`) to its owner's account, which is how a signed commit leads to a verified human                                              |
-| Smart contract                     | `byline_deposit` holds refundable CCD deposits and pays out only against a verdict signed by Byline's Ed25519 key and checked on chain                                                         |
-| Sponsored transactions             | Byline's sponsor account pays the fee for bounty transfers, so a maintainer's bounty account spends only the bounty                                                                            |
-| Protocol level tokens              | Bounties are paid in EUDemo, with the PR key as the transfer memo. Both sides pass the token's allow list with a zero knowledge proof                                                          |
-| Agent Registry MCP server          | Builds every onboarding transaction (key binding, registration, card pin) and the Agent Card itself, for the CLI and for the browser wallet page alike                                         |
-| x402 payments                      | Agents pay for a signed standing report with a sponsored EUDemo transfer, settled by Byline through the Concordium x402 scheme                                                                 |
-| RegisterData                       | Merkle roots of the verdict log are anchored on chain, so anyone can check an agent's history was not rewritten                                                                                |
-| Concordium ID (Verify & Access V1) | The owner proves in zero knowledge that they are 18 or older with an ID that has not expired, and EU nationality or residence when a repo asks; Byline anchors the request and an audit record |
+| Component                          | How Byline uses it                                                                                                                                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent Registry (CIS-8004)          | Finds the agent behind a commit key through its `Cis8` external reference, and reads its owner account and Agent Card                                                                                                                          |
+| Verified by Concordium badge       | `check-badge` must pass for every PR, and Byline hashes the Agent Card again to compare it with the hash pinned on chain                                                                                                                       |
+| CIS-8 key registry                 | Binds the agent's git SSH signing key (namespace `byline:git-ssh`) to its owner's account, which is how a signed commit leads to a verified human                                                                                              |
+| Smart contract                     | `byline_deposit` holds refundable CCD deposits and pays out only against a verdict signed by Byline's Ed25519 key and checked on chain                                                                                                         |
+| Sponsored transactions             | Byline's sponsor account pays the fee for bounty transfers, so a maintainer's bounty account spends only the bounty                                                                                                                            |
+| Protocol level tokens              | Bounties are paid in EUDemo, with the PR key as the transfer memo. Both sides pass the token's allow list with a zero knowledge proof                                                                                                          |
+| Agent Registry MCP server          | Builds every onboarding transaction (key binding, registration, card pin) and the Agent Card itself, for the CLI and for the browser wallet page alike                                                                                         |
+| x402 payments                      | Agents pay for a signed standing report with a sponsored EUDemo transfer, settled by Byline through the Concordium x402 scheme                                                                                                                 |
+| RegisterData                       | Merkle roots of the verdict log are anchored on chain, so anyone can check an agent's history was not rewritten                                                                                                                                |
+| Concordium ID (Verify & Access V1) | The owner proves in zero knowledge that they are 18 or older with an ID that has not expired, and EU nationality or residence when a repo asks, or a company proves its legal name and country; Byline anchors the request and an audit record |
 
 ## Repo layout
 
@@ -307,7 +307,7 @@ Feature complete for the hackathon, and every flow above runs live on testnet.
 
 - `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet and checks each step. It passed twice in a row on 4 Dec, and again on 5 Dec with Claude Code working through `byline mcp`.
 - On 5 Dec the live run on the judges page passed on the hosted app for a signed PR (merged and refunded in 42 s) and an unsigned one (closed in 13 s).
-- 396 unit tests cover the app, the live run, the core checks, the chain clients, the CLI, the GitHub Action, the MCP tools, the owner ID proofs and both onboarding paths. The contract has its own tests.
+- 403 unit tests cover the app, the live run, the core checks, the chain clients, the CLI, the GitHub Action, the MCP tools, the owner ID proofs (personal and business) and both onboarding paths. The contract has its own tests.
 - On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
 
 ## License

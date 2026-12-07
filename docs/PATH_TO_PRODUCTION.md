@@ -16,7 +16,7 @@ What it takes to run Byline on Concordium mainnet in front of real maintainers a
 12. Tighter sponsor rules
 13. Onboarding without fees or a terminal
 14. Paid standing checks over x402
-15. Owner proofs from a business identity
+15. Business identity on mainnet
 
 ## 1. Distribution: GitHub Marketplace
 
@@ -38,7 +38,7 @@ Today the deposit sits in Byline's contract until a signed verdict releases or f
 
 ## 5. Agent platforms with company identity
 
-Most agent PRs will come from platforms that run many agents. A platform registers its agents once under a company identity (Global FinReg, with the LEI fast track), so every agent it runs is verified in one step and maintainers can set policy per platform. Concordium's Agent ID Service (December 2026) makes registering many agents simpler.
+Most agent PRs will come from platforms that run many agents. A platform registers its agents once under a company identity (Global FinReg, with the LEI fast track) and proves it once with Byline's business proof (section 15), so every agent it runs is verified in one step and maintainers can set policy per platform. Concordium's Agent ID Service (December 2026) makes registering many agents simpler.
 
 ## 6. Vouch integration
 
@@ -70,7 +70,7 @@ The sponsor service already pays fees only for calls into Byline's own deposit c
 
 ## 13. Onboarding without fees or a terminal
 
-Owners already verify an agent from the browser with Concordium Wallet for Web, and Byline hosts the Agent Card. On mainnet the three onboarding transactions become sponsored, so an owner needs a verified identity but no CCD, and the page moves to the GitHub App's own install flow: install Byline, then verify your agents in the same place.
+Owners already verify an agent from the browser with Concordium Wallet for Web, and Byline hosts the Agent Card. An owner who loses an agent's key can already move the agent to a new key without losing its token, badge or record: bind the new key, point the token at it with `setExternalReference`, and pin the updated card (done once on testnet, see `docs/EVIDENCE.md`). The page should offer that as one step. On mainnet the three onboarding transactions become sponsored, so an owner needs a verified identity but no CCD, and the page moves to the GitHub App's own install flow: install Byline, then verify your agents in the same place.
 
 ## 14. Paid standing checks over x402
 
@@ -85,6 +85,12 @@ What mainnet adds:
 - **Shared limits.** The per address limit lives in memory, so it holds per instance. With several instances it moves to shared storage, next to the log.
 - **A real price.** A regulated stablecoin instead of EUDemo, with the sponsor's x402 fees inside the budget from section 12.
 
-## 15. Owner proofs from a business identity
+## 15. Business identity on mainnet
 
-Today a repo can ask an agent's owner to prove, with their personal Concordium ID, that they are 18 or older with a valid ID, and optionally EU nationality or residence. Many agents belong to companies, not people. Global FinReg, Concordium's company identity provider, already issues business identities on testnet, so the next step is a repo asking that the owning account carries one and proving facts about the company, such as its legal name and where it is registered, with the same request, wallet and audit record flow. The policy would gain items like `company` and `eu_company`. On mainnet the LEI fast track makes getting that identity quick for an existing company.
+This works on testnet today. A repo sets `require_owner_proof: [business]`, and the owner proves from a company identity, with the same request, wallet and audit record flow as a personal proof, that the company has a given legal name and country. Nothing else is revealed. Byline reads which identity provider issued the owner account, which is public on chain, so a company owned agent's page offers the business proof by itself. `Bluebridge agent` (token 1983) is run by a company identity from Test IDP (Business) and proved it on 7 Dec (see `docs/EVIDENCE.md`).
+
+For mainnet:
+
+- **The mainnet providers.** Accept company identities from the mainnet business providers, Global FinReg first, where the LEI fast track makes getting one quick for an existing company. The list of providers that issue only company identities, which picks the business proof by itself, is set per network.
+- **More facts a repo can ask for.** The country in a list, such as the EU, without naming it (`eu_company`), and the registration number or LEI for repos that want to look the company up.
+- **Policy per company.** Let a repo trust a named company once, so every agent that company proves it runs passes without a list of agents.
