@@ -10,7 +10,7 @@ const REGISTRY_URL = "https://agent-registry-mcp.concordium.com";
 const login = (l: string) => `\`${l.replace(/[`\r\n]/g, "")}\``;
 
 // A company's legal name comes from its identity provider, so it is shown as plain words, never markdown.
-const plain = (s: string) => s.replace(/[^\p{L}\p{N} .,&'()-]/gu, "").slice(0, 120);
+const plainWords = (s: string) => s.replace(/[^\p{L}\p{N} .,&'()-]/gu, "").slice(0, 120);
 
 export function badgeLink(badge: string): string {
   const network = networkOfBadge(badge) ?? "testnet";
@@ -21,7 +21,7 @@ export function badgeLink(badge: string): string {
 export function reason(v: Verdict): string {
   switch (v.kind) {
     case "verified":
-      return `Signed by Concordium${v.agent.network === "mainnet" ? " mainnet" : ""} agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}). ${v.business ? `A verified business stands behind it: ${plain(v.business)}.` : "A verified human stands behind it."}`;
+      return `Signed by Concordium${v.agent.network === "mainnet" ? " mainnet" : ""} agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}). ${v.business ? `A verified business stands behind it: ${plainWords(v.business)}.` : "A verified human stands behind it."}`;
     case "unsigned":
       return "Some commits are not signed with an SSH key, so Byline cannot tell which agent wrote them.";
     case "unknown_key":

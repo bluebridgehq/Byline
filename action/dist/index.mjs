@@ -355,6 +355,7 @@ async function resolveKey(pubKeyHex, prAuthor, registry) {
 // ../../packages/core/src/reason.ts
 var REGISTRY_URL = "https://agent-registry-mcp.concordium.com";
 var login = (l) => `\`${l.replace(/[`\r\n]/g, "")}\``;
+var plainWords = (s) => s.replace(/[^\p{L}\p{N} .,&'()-]/gu, "").slice(0, 120);
 function badgeLink(badge) {
   const network = networkOfBadge(badge) ?? "testnet";
   return `[\`${badge}\`](${REGISTRY_URL}/v1/check-badge/${badge}?network=${network})`;
@@ -362,7 +363,7 @@ function badgeLink(badge) {
 function reason(v) {
   switch (v.kind) {
     case "verified":
-      return `Signed by Concordium${v.agent.network === "mainnet" ? " mainnet" : ""} agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}). A verified human stands behind it.`;
+      return `Signed by Concordium${v.agent.network === "mainnet" ? " mainnet" : ""} agent ${badgeLink(v.agent.badge)} (token ${v.agent.tokenId}). ${v.business ? `A verified business stands behind it: ${plainWords(v.business)}.` : "A verified human stands behind it."}`;
     case "unsigned":
       return "Some commits are not signed with an SSH key, so Byline cannot tell which agent wrote them.";
     case "unknown_key":
