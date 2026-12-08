@@ -8,6 +8,7 @@ set -euo pipefail
 BYLINE_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 AGENT_DIR=${E2E_AGENT_DIR:-$HOME/Hackatons/byline-demo-agent}
 WALLET=${E2E_OWNER_WALLET:-$HOME/byline-wallets/agent-owner.export}
+KEY=${E2E_AGENT_KEY:-$HOME/.ssh/byline_agent_1646_ed25519}
 GH_TOKEN=$(cat "${E2E_AGENT_TOKEN:-$HOME/byline-wallets/byline-agent.token}")
 export GH_TOKEN
 BRANCH=${AGENT_BRANCH:-agent/$(date -u +%Y%m%d%H%M%S)}
@@ -22,7 +23,7 @@ prompt=$(sed -e "s|{{BRANCH}}|$BRANCH|g" -e "s|{{WALLET}}|$WALLET|g" -e "s|{{BYL
 # Byline's MCP server gets the owner's wallet and a 10 CCD cap; the agent never sees the wallet.
 mcp_config=$(cat <<JSON
 {"mcpServers":{"byline":{"command":"pnpm","args":["--silent","--dir","$BYLINE_DIR","cli","mcp",
-"--wallet","$WALLET","--github","byline-agent","--max-deposit","10"],"env":{"GH_TOKEN":"\${GH_TOKEN}"}}}}
+"--wallet","$WALLET","--key","$KEY","--github","byline-agent","--max-deposit","10"],"env":{"GH_TOKEN":"\${GH_TOKEN}"}}}}
 JSON
 )
 
