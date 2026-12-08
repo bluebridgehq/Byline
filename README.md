@@ -305,10 +305,10 @@ cargo concordium test --out concordium-out/module.wasm.v1
 
 Feature complete for the hackathon, and every flow above runs live on testnet.
 
-- `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet and checks each step. It passed twice in a row on 4 Dec, and again on 5 Dec with Claude Code working through `byline mcp`.
+- `pnpm demo:e2e` runs the whole demo against the app, GitHub and testnet and checks each step. It passed twice in a row on 4 Dec, on 5 Dec with Claude Code working through `byline mcp`, and again on the hosted app on 8 Dec for the demo video ([evidence](docs/EVIDENCE.md#latest-full-run)).
 - On 5 Dec the live run on the judges page passed on the hosted app for a signed PR (merged and refunded in 42 s) and an unsigned one (closed in 13 s).
 - 403 unit tests cover the app, the live run, the core checks, the chain clients, the CLI, the GitHub Action, the MCP tools, the owner ID proofs (personal and business) and both onboarding paths. The contract has its own tests.
-- On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769.
+- On 5 Dec both onboarding paths took a new agent to a valid badge on testnet: `byline setup` for token 1768 and the browser page for token 1769. On 8 Dec an owner verified token 2047 on the hosted verify page with the real Concordium Wallet for Web.
 
 ## License
 

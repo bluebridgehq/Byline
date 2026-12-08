@@ -13,7 +13,7 @@ How to run the live demo for the video, by hand, on `bluebridgehq/byline-demo`. 
 
 ## Before recording
 
-Record against the hosted app on Railway, so the agent page in the video is the one judges open. The whole story passed there on 5 Dec. The agent keeps its record, and since it was flagged as spam before, the repo still asks it for a deposit.
+Record against the hosted app on Railway, so the agent page in the video is the one judges open. The whole story passed there on 5 Dec and again on 8 Dec, when the video was recorded. The agent keeps its record, and since it was flagged as spam before, the repo still asks it for a deposit.
 
 1. Rehearse once: `E2E_APP_URL=https://byline-production-7e5da53f.up.railway.app pnpm demo:e2e --ai`. Every line must say PASS.
 2. Clear up for the take: `E2E_APP_URL=https://byline-production-7e5da53f.up.railway.app pnpm demo:e2e --reset-only`. This closes leftover `byline-agent` PRs and the open Vouch PR, and deletes the `byline/vouch-byline-agent` branch, so Byline can open a new Vouch PR on camera.
@@ -101,10 +101,12 @@ On CCDExplorer show, in this order: the agent token, the deposit contract with t
 
 ## If something goes wrong
 
-| Symptom                                         | Fix                                                                                         |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| No check appears on a new PR                    | Check the Railway logs (`railway logs`). On a laptop, smee dropped: restart `pnpm dev:app`. |
-| Still **deposit needed** after paying           | The deposit was not finalized yet. Wait 10 seconds and comment `/byline recheck` again.     |
-| No Vouch PR after the merge                     | `byline-agent` is already in `VOUCHED.td`, or the old branch exists. Run `--reset-only`.    |
-| A good PR goes green with no deposit asked for  | On a laptop, the log still has an earlier merge for this agent. Run the reset.              |
-| Standing page says anchors **not anchored yet** | Wait for the next batch (`ANCHOR_INTERVAL_SEC`).                                            |
+| Symptom                                           | Fix                                                                                                                                                               |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No check appears on a new PR                      | Check the Railway logs (`railway logs`). On a laptop, smee dropped: restart `pnpm dev:app`.                                                                       |
+| Still **deposit needed** after paying             | The deposit was not finalized yet. Wait 10 seconds and comment `/byline recheck` again.                                                                           |
+| The agent refuses to pay: "this agent is token …" | Byline's MCP server read the wrong signing key. `demo/agent/run.sh` passes `--key`; point `E2E_AGENT_KEY` at the key the agent signs commits with.                |
+| GitHub marks the agent's commits **Unverified**   | GitHub does not know the agent's current key. Add its public key as an SSH signing key on the `byline-agent` account. Byline's own check does not depend on this. |
+| No Vouch PR after the merge                       | `byline-agent` is already in `VOUCHED.td`, or the old branch exists. Run `--reset-only`.                                                                          |
+| A good PR goes green with no deposit asked for    | On a laptop, the log still has an earlier merge for this agent. Run the reset.                                                                                    |
+| Standing page says anchors **not anchored yet**   | Wait for the next batch (`ANCHOR_INTERVAL_SEC`).                                                                                                                  |
