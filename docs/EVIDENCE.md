@@ -11,14 +11,33 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 | Its owner's ID proof       | [See below](#owner-id-proofs)                                                                                                                                       |
 | A business behind an agent | `Bluebridge agent`, token 1983, run by Fjordhaven Trading 176878 (Denmark), [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9XVUudXdGhKUwghWkY) |
 | Live run                   | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                                      |
-| Paid standing check        | [6 Dec, an agent buys another agent's record from the hosted app over x402](#paid-standing-check-over-x402)                                                         |
-| Latest full run            | [5 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                                   |
+| Paid standing check        | [6 and 8 Dec, an agent buys another agent's record from the hosted app over x402](#paid-standing-check-over-x402)                                                   |
+| Latest full run            | [8 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                                   |
+| Agent verified in a wallet | `Release notes bot`, token 2047, [8 Dec through the verify page](#an-agent-verified-in-concordium-wallet-for-web)                                                   |
 | Check the log yourself     | `pnpm verify:anchors --log demo/evidence/rehearsal-log.json` (no app, no keys)                                                                                      |
 | Every claim, live          | [`/proof`](https://byline-production-7e5da53f.up.railway.app/proof), rechecked every six hours; `pnpm check:live` runs the same checks (no keys)                    |
 
 ## Latest full run
 
-**5 Dec 2026.** `pnpm demo:e2e --ai` on the hosted app. Claude Code worked as `byline-agent` and used Byline's MCP tools (`byline mcp`) to read the check and pay its own deposit. The wallet stayed with the MCP server, capped at 10 CCD, so the agent never saw it. Every step passed in about 7 minutes.
+**8 Dec 2026.** `pnpm demo:e2e --reset --ai` on the hosted app, run 202612082019, recorded for the demo video. Claude Code worked as `byline-agent` through Byline's MCP tools, as on 5 Dec. Every step passed in 471 s.
+
+| Step                    | What happened                                                                                                            | Proof                                                                                                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Unsigned PR             | The commit was not signed, so Byline closed the PR                                                                       | [PR 35](https://github.com/bluebridgehq/byline-demo/pull/35)                                                                                                                                                                                     |
+| Junk PR, deposit        | Byline asked for 10 CCD, and the script paid it                                                                          | [PR 36](https://github.com/bluebridgehq/byline-demo/pull/36), [a77713e4](https://ccdexplorer.io/testnet/transaction/a77713e458fa1efb733eca1c61a99ed74469049a924bfe6ad44686204564fbee)                                                            |
+| Marked as spam          | `/byline spam` paid the 10 CCD to the maintainer                                                                         | [502aeba8](https://ccdexplorer.io/testnet/transaction/502aeba8659ffbe40b3f7e5f19b3ac78139ec0fb63b1fd3f45f7663fbcd44948)                                                                                                                          |
+| Good PR, the agent pays | Claude Code wrote the PR, read Byline's check, paid its own deposit through `byline_pay_deposit` and asked for a recheck | [PR 37](https://github.com/bluebridgehq/byline-demo/pull/37), [2a74b482](https://ccdexplorer.io/testnet/transaction/2a74b48248ab32cae4bc81c578d6175c9fff3010bc30566606b058c4918784ef)                                                            |
+| Merged, refunded        | The deposit went back to the agent's owner                                                                               | [fef8a98f](https://ccdexplorer.io/testnet/transaction/fef8a98faf8bf0b9d0f82166b0d2fae9bbb781951deff25710941f24b598a1ba)                                                                                                                          |
+| Bounty                  | 5 EUDemo with the PR as memo, fee paid by Byline's sponsor account                                                       | [4f308e98](https://ccdexplorer.io/testnet/transaction/4f308e98fa893953e563120b0fffe0b5b7f476bb7d476368b19c1d288c388580)                                                                                                                          |
+| Vouch PR                | Byline asked to add `byline-agent` to the repo's Vouch file                                                              | [PR 38](https://github.com/bluebridgehq/byline-demo/pull/38)                                                                                                                                                                                     |
+| Evidence pack           | `/byline report` posted everything Byline recorded about PR 37                                                           | [comment](https://github.com/bluebridgehq/byline-demo/pull/37#issuecomment-7530079582)                                                                                                                                                           |
+| Log anchored            | Both batches check out through the standing API                                                                          | [56d5c79b](https://ccdexplorer.io/testnet/transaction/56d5c79b12ad1768588cbf585afce46956bb6387f10c42a23004f2565009ff17), [25b67d18](https://ccdexplorer.io/testnet/transaction/25b67d183181b56bc3656e4e0531f716c4eb0164c5a62f5b1cd75447abef05c9) |
+
+The run before it, 202612082013, stopped at the good PR ([PR 34](https://github.com/bluebridgehq/byline-demo/pull/34)), and correctly so: since the key change on 7 Dec, the MCP server read the default key file, which now holds another agent's key, so it took itself for token 1983 and refused to pay a deposit asked of token 1646. `demo/agent/run.sh` now hands the MCP server the agent's own key ([PR 55](https://github.com/bluebridgehq/Byline/pull/55)), and the rerun above passed.
+
+### 5 Dec
+
+`pnpm demo:e2e --ai` on the hosted app. Claude Code worked as `byline-agent` and used Byline's MCP tools (`byline mcp`) to read the check and pay its own deposit. The wallet stayed with the MCP server, capped at 10 CCD, so the agent never saw it. Every step passed in about 7 minutes.
 
 | Step                    | What happened                                                                                                            | Proof                                                                                                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -67,6 +86,10 @@ pnpm cli verify-report demo/evidence/x402-standing-report-hosted.json --chain \
   --anchor-account 4n3gia6rs5pA1siMbCMjt2AcpWibAzLoZwpQQUNzmEqwpb64zc
 ```
 
+### Second paid check, 8 Dec
+
+The same purchase on the hosted app, filmed for the demo video: payment [7b6fb6f9](https://ccdexplorer.io/testnet/transaction/7b6fb6f9db5c2a28e2fc6ea4e508d4a024af1a7c228483c2cee909fcd3a74a92), written into the log as entry 56, report [`demo/evidence/x402-standing-report-hosted-8dec.json`](../demo/evidence/x402-standing-report-hosted-8dec.json). It shows 12 PRs, 5 merged, 6 marked as spam, 11 deposits (5 refunded, 6 forfeited) and 3 bounties, and all 20 events in it are proven against 6 anchors. The command above checks it with the file name changed.
+
 ### First paid check, on a local Byline
 
 Earlier the same day the owner's wallet bought the same report from a local Byline, seeded with the committed rehearsal log: payment [e85e4cc4](https://ccdexplorer.io/testnet/transaction/e85e4cc4db717c40fe980ad6109777a9c5057d154fc13f35a22f1910aadf88e0), report [`demo/evidence/x402-standing-report.json`](../demo/evidence/x402-standing-report.json). It predates per event proofs, so it proves one of its nine events (event 10, in the batch anchored by [3923a315](https://ccdexplorer.io/testnet/transaction/3923a3156126b9578ab73ffedba38a20694c68b34f544978dfd18370cb45caa8)). The same command checks it with the file name changed.
@@ -93,6 +116,14 @@ On 7 Dec the signing key of `byline-agent` was lost: registering a second agent 
 | Bind the new key (CIS-8)         | Key `fca3d551…79f2` bound to `agent-owner`, namespace `byline:git-ssh`         | [cdb65461](https://ccdexplorer.io/testnet/transaction/cdb65461a52123fe9cd4c29bbb28aadcf5f8991906cbddc95ef8b8201c443fcf) |
 | Point the agent at it (CIS-8004) | `setExternalReference` on token 1646                                           | [f9a2d4de](https://ccdexplorer.io/testnet/transaction/f9a2d4de7ec525a0b59792aedc3a7a6b85ad5bfacf61c2b604e8ffbe4c86a3fe) |
 | Pin the updated Agent Card       | The card names the new key; its hash `c4d99aed…97eb` pinned with `setAgentURI` | [6af64f2f](https://ccdexplorer.io/testnet/transaction/6af64f2f68767ac6c71f96db77e45da2d55e1327d86814b7854e9f0211d6dd7e) |
+
+## An agent verified in Concordium Wallet for Web
+
+On 8 Dec an owner verified a new agent end to end on the hosted [`/verify`](https://byline-production-7e5da53f.up.railway.app/verify) page, with the real Concordium Wallet for Web, and filmed it for the demo video. The page made the agent's key in the browser and the wallet approved the three transactions: binding the key (CIS-8), registering the agent (CIS-8004) and pinning its Agent Card. The card is hosted by Byline and matches the pinned hash.
+
+| Agent               | Token | Owner account    | Check                                                                                                                                                                                                  |
+| ------------------- | ----- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Release notes bot` | 2047  | `4TptvmHb…gamK8` | [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9YhXjFBYfoJgwcDTbM), [badge check](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YhXjFBYfoJgwcDTbM?network=testnet) |
 
 ## The deposit contract
 
