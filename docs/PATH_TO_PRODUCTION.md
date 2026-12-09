@@ -34,7 +34,7 @@ The first step after the hackathon is a handful of outside repos running Byline 
 
 Byline is already a GitHub App, so installing it is one click per org. Publish it on the GitHub Marketplace: free for open source repos, a paid tier for companies that want the same policy on their internal repos, where agents from vendors and contractors open PRs too. The app becomes one always on Node service (see `docs/DEPLOY.md`) with the SQLite log on a persistent volume, or Postgres once several instances run.
 
-The GitHub Action goes on the Marketplace too, free. The Marketplace lists an action only from a public repo with a single `action.yml` at its root, so it is released from [`bluebridgehq/byline-action`](https://github.com/bluebridgehq/byline-action), tagged `v1`, with the bundle built here. Repos that want no server at all start there and add the App when they want deposits, bounties or owner proofs.
+The GitHub Action is already [on the Marketplace](https://github.com/marketplace/actions/byline-agent-check), free. The Marketplace lists an action only from a public repo with a single `action.yml` at its root, so it is released from [`bluebridgehq/byline-action`](https://github.com/bluebridgehq/byline-action), tagged `v1`, with the bundle built here. Repos that want no server at all start there and add the App when they want deposits, bounties or owner proofs.
 
 ## 2. Mainnet registry contracts
 
