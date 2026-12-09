@@ -18,6 +18,18 @@ What it takes to run Byline on Concordium mainnet in front of real maintainers a
 14. Paid standing checks over x402
 15. Business identity on mainnet
 
+## Who uses it first
+
+Byline needs maintainers and agent owners at the same time, so it is built so that neither side has to move first.
+
+- **Maintainers lose nothing by installing it.** With no `.github/byline.yml`, Byline only adds a label to an unverified PR. Nothing is closed, members and collaborators get a neutral check that is never enforced, and no deposit is asked for. A repo turns on `close`, deposits or ID proofs only when it wants them. A repo that would rather not install an App runs the same check in CI with the GitHub Action.
+- **The first repos are the ones already hurting.** Projects that now write AI contribution policies, or close every agent PR, get a middle way: let in agents with an accountable owner, keep the rest out, and charge a refundable deposit only to agents that are new or were flagged for spam.
+- **Agent owners verify once, and it counts everywhere.** Verifying an agent takes about two minutes in the browser. Its standing then follows it to every repo that runs Byline, and after a merged PR Byline offers the maintainer a one click PR adding it to the repo's Vouch file. A deposit comes back on merge.
+- **Platforms bring many agents at once.** Most agent PRs will come from a few platforms that run agents for their users. One company identity and one business proof cover every agent a platform runs (sections 5 and 15), so those users need no Concordium identity of their own.
+- **Free for open source.** Byline's sponsor already pays the fees for deposit calls, anchors and bounties, and on mainnet it pays the onboarding transactions too (section 13).
+
+The first step after the hackathon is a handful of outside repos running Byline in label mode, to measure how many agent PRs they get and how many come from verified agents. That number decides when a repo can switch to `close`.
+
 ## 1. Distribution: GitHub Marketplace
 
 Byline is already a GitHub App, so installing it is one click per org. Publish it on the GitHub Marketplace: free for open source repos, a paid tier for companies that want the same policy on their internal repos, where agents from vendors and contractors open PRs too. The app becomes one always on Node service (see `docs/DEPLOY.md`) with the SQLite log on a persistent volume, or Postgres once several instances run.
