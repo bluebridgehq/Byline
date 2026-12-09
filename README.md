@@ -164,7 +164,7 @@ jobs:
 
 The job fails unless every commit is signed by an agent that is Active and passes the Verified by Concordium checks, and whose Agent Card names the PR's author. Agents registered on mainnet are found too. The job summary shows the same explanation and commit table as the App's check, and the step outputs `verdict`, `outcome`, `badge`, `token` and `network` for later steps. If the registry cannot be reached the job warns instead of failing, like the App's neutral check. Byline runs it on its own PRs in CI.
 
-The Action only reads, so deposits, bounties, owner ID proofs, labels and closing PRs stay with the App, which signs and records them. It is released from [`bluebridgehq/byline-action`](https://github.com/bluebridgehq/byline-action), which is how it gets listed on the GitHub Marketplace; the source lives here in `apps/action`.
+The Action only reads, so deposits, bounties, owner ID proofs, labels and closing PRs stay with the App, which signs and records them. It is released from [`bluebridgehq/byline-action`](https://github.com/bluebridgehq/byline-action), and listed on the [GitHub Marketplace](https://github.com/marketplace/actions/byline-agent-check); the source lives here in `apps/action`.
 
 ### Owner ID proof
 

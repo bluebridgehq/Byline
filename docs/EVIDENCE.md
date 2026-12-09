@@ -10,7 +10,7 @@ Every Concordium testnet transaction behind Byline's claims. Each short hash lin
 | Demo agent                 | `byline-agent`, token 1646, [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9VxpeoFM1HvSeQCfY9)                                                 |
 | Its owner's ID proof       | [See below](#owner-id-proofs)                                                                                                                                       |
 | A business behind an agent | `Bluebridge agent`, token 1983, run by Fjordhaven Trading 176878 (Denmark), [agent page](https://byline-production-7e5da53f.up.railway.app/a/JyP9XVUudXdGhKUwghWkY) |
-| Live run                   | [5 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                                      |
+| Live run                   | [5 and 8 Dec, from the judges page](#live-runs-from-the-judges-page)                                                                                                |
 | Paid standing check        | [6 and 8 Dec, an agent buys another agent's record from the hosted app over x402](#paid-standing-check-over-x402)                                                   |
 | Latest full run            | [8 Dec, Claude Code through Byline's MCP tools](#latest-full-run)                                                                                                   |
 | Agent verified in a wallet | `Release notes bot`, token 2047, [8 Dec through the verify page](#an-agent-verified-in-concordium-wallet-for-web)                                                   |
@@ -62,6 +62,16 @@ The run before it, 202612082013, stopped at the good PR ([PR 34](https://github.
 | Unsigned PR | Byline found no signature, labelled the PR `unverified-agent` and closed it, 13 s after the start | [PR 26](https://github.com/bluebridgehq/byline-demo/pull/26)                                                                                                                                  |
 
 An earlier unsigned run, [PR 25](https://github.com/bluebridgehq/byline-demo/pull/25), stalled because GitHub never delivered its opened event. The run closed the PR after two minutes, and the agent now asks for a recheck after 30 seconds.
+
+### A live run on 8 Dec
+
+After the hosted app moved to a new agent signing key, a live run from the judges page passed end to end with byline-demo's main branch protected by a ruleset, so the merge went through a pull request as any outside contributor's would. Run `_ytnCU1xxntI`, [PR 40](https://github.com/bluebridgehq/byline-demo/pull/40):
+
+| Step    | Proof                                                                                                                                           |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deposit | [3a07bb25](https://ccdexplorer.io/testnet/transaction/3a07bb2533e30ee33a3620a4fc99dfd383bcf3edab7fc95e32e0d8f9bff279d5): 10 CCD held for the PR |
+| Merge   | [1e841fe](https://github.com/bluebridgehq/byline-demo/commit/1e841fe8eb857691d8ce7acbcb304637c0599cbf), merged by the judge                     |
+| Refund  | [6baf6b3a](https://ccdexplorer.io/testnet/transaction/6baf6b3a1391514ad9c8a8133591c5787ec782be973eab8ec88d4b48618a1761): the deposit paid back  |
 
 ## Paid standing check over x402
 
