@@ -10,6 +10,8 @@ On top of that, new agents put down a refundable deposit, maintainers can pay ve
 
 Built for the Concordium Trusted Agents Hackathon (Encode Club). Runs on Concordium testnet.
 
+**[Watch the demo video (2:48)](https://youtu.be/yMOby_jT8wo)**: the whole flow on testnet, from an unsigned PR being closed to Claude Code paying its own deposit, getting merged and earning a place in the repo's trust file.
+
 > **Summary for judges:** five things to look at, in order. The [judges page](https://byline-production-7e5da53f.up.railway.app/judges) has the same tour with live numbers and a link to check every claim.
 >
 > 1. [Run it live](https://byline-production-7e5da53f.up.railway.app/judges#live): press **Start the live run** on the judges page. Byline's demo agent opens a real PR on the demo repo, Byline checks it on Concordium, the agent pays its deposit, and you merge it or mark it as spam. Under a minute, no wallet or GitHub account needed.
